@@ -81,6 +81,8 @@ body:has(dialog[open]) { overflow: hidden; }
 .qr-actions > * { min-height: 28px; }
 .qr-actions .icon, #pay-scan .icon { width: 16px; height: 16px; }
 #copy-note { text-align: center; }
+.guest-link { margin: 10px auto 0; font-size: 13px; color: var(--green); }
+#storage-note { margin-top: 15px; padding: 12px 16px; background: #fff1d8; color: #734926; font-size: 14px; border-radius: 12px; }
 
 /* Local receipts */
 .activity { margin-top: 20px; padding: 21px 28px 7px; }

@@ -1,7 +1,7 @@
 import { dollars, quantityOf, quantityText, valueInCents, type Asset } from "./portfolio.ts";
 import {
   address, assetFor, confirm, networks, parseAmount, readRequest, review, routes, spendable,
-  startSession, type Draft, type Network, type Payment, type Session,
+  startSession, type Draft, type Entry, type Network, type Payment, type Session,
 } from "./payments.ts";
 import { drawRequest, scanFile } from "./qr.ts";
 import type { Balance } from "./transfer.ts";
@@ -43,7 +43,8 @@ function chooseAsset(token: Asset, route?: Network) {
   find("#pay-unit").textContent = token.symbol;
 }
 
-function details(payment: Payment, complete: boolean, masked = false) {
+function details(payment: Payment | Entry, masked = false) {
+  const complete = "time" in payment;
   const { draft, amount: units, fee, remaining } = payment;
   const token = assetFor(draft.symbol);
   const sending = draft.direction === "send";
@@ -68,7 +69,8 @@ function details(payment: Payment, complete: boolean, masked = false) {
   }
   fact("Network", networks[draft.network].label);
   fact(sending ? "Recipient" : "Your address", draft.recipient);
-  if (!draft.recipient.startsWith("KODO-")) fact("Address check", "Format only · owner unknown");
+  if (complete) fact("Recorded", new Date(payment.time).toLocaleString());
+  if (!complete && !draft.recipient.startsWith("KODO-")) fact("Address check", "Format only · owner unknown");
   if (sending) {
     fact("Simulated fee", feeText(draft.network) + " (" + usd(payment.feeUsd) + ")");
     fact("Total debit", redact(token.symbol === draft.network ? money(units + fee, token)
@@ -76,8 +78,8 @@ function details(payment: Payment, complete: boolean, masked = false) {
   } else fact("Fee to you", "None");
   fact(complete ? "Balance after transfer" : "New balance", balancesHidden ? "••••••" : money(remaining, token));
   find("#pay-result-note").textContent = complete
-    ? "Recorded in this session only. Refreshing clears the demo."
-    : "Only demo balances will change. No funds will move on the network.";
+    ? "Demo receipt only. No funds moved on the network."
+    : "No real funds will move. Demo history stays in this browser. Public addresses are shortened before saving.";
   find("#pay-edit").hidden = complete;
   finish.textContent = complete ? "Done" : "Confirm simulation";
   if (!dialog.open) dialog.showModal();
@@ -108,7 +110,7 @@ export function drawActivity(session: Session, masked: boolean) {
     button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", () => {
       dialog.dataset.mode = direction;
-      details(payment, true, masked);
+      details(payment, masked);
     });
     row.append(button);
     list.append(row);
@@ -121,9 +123,9 @@ export function drawActivity(session: Session, masked: boolean) {
   };
 }
 
-export function setupPayments(refresh: () => void) {
-  const id = crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).toUpperCase().padStart(8, "0");
-  const wallet = { session: startSession(id), receipt: null as Balance | null };
+export function setupPayments(session: Session, refresh: () => void) {
+  const id = session.account;
+  const wallet = { session, receipt: null as Balance | null };
   let mode: Draft["direction"] = "send";
   let pending: Payment | null = null;
   let revision = 0;
@@ -301,7 +303,7 @@ export function setupPayments(refresh: () => void) {
         direction: mode, symbol: asset().symbol, network: network(),
         recipient: mode === "send" ? recipient.value : mine(), amount: amount.value,
       }, wallet.session, wallet.receipt!);
-      details(pending, false);
+      details(pending);
     } catch (reason) {
       setError(message(reason));
     }
@@ -322,10 +324,13 @@ export function setupPayments(refresh: () => void) {
       return;
     }
     refresh();
-    details(approved, true);
+    recipient.value = "";
+    details(wallet.session.entries.at(-1)!, balancesHidden);
   });
   find("#pay-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    recipient.value = "";
+    find("#pay-facts").replaceChildren();
     revision++;
     pending = null;
   });

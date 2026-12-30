@@ -82,10 +82,12 @@ export type Payment = Readonly<{
   feeUsd: bigint;
 }>;
 
+export type Entry = Payment & Readonly<{ time: number; opening: bigint }>;
+
 export type Session = Readonly<{
   account: string;
   changes: Changes;
-  entries: readonly Payment[];
+  entries: readonly Entry[];
 }>;
 
 export function startSession(account: string): Session {
@@ -107,13 +109,19 @@ export function review(draft: Draft, session: Session, receipt: Balance): Paymen
   if (network !== request.network) throw new Error("The address is for " + networks[request.network].label + ".");
   if (direction === "send" && request.recipient === mine) throw new Error("This is your own demo address.");
   if (direction === "receive" && request.recipient !== mine) throw new Error("Use your own receive address.");
+  if (request.amount && parseAmount(request.amount, asset) !== parseAmount(draft.amount, asset)) {
+    throw new Error("The requested amount differs from your entry.");
+  }
+  return quote({ ...draft, amount: draft.amount.trim(), recipient: request.recipient }, session, receipt);
+}
+
+function quote(draft: Draft, session: Session, receipt: Balance): Payment {
   if (receipt.stale || receipt.status === "Review") {
     throw new Error("Resume the transfer simulator until balances are current.");
   }
+  const { symbol, network, direction } = draft;
+  const asset = assetFor(symbol);
   const amount = parseAmount(draft.amount, asset);
-  if (request.amount && parseAmount(request.amount, asset) !== amount) {
-    throw new Error("The requested amount differs from your entry.");
-  }
   if (direction === "receive" && valueInCents(amount, asset.decimals, asset.price) > 100_000_000n) {
     throw new Error("Keep each simulated deposit within $1,000,000.");
   }
@@ -126,13 +134,13 @@ export function review(draft: Draft, session: Session, receipt: Balance): Paymen
   if (remaining < 0n) throw new Error("Insufficient " + symbol + " after fees. Try Max or a smaller amount.");
   if (fee > quantityOf(native, wallet)) throw new Error("Insufficient " + network + " for the fee. Choose another network.");
   return {
-    id: session.entries.length + 1, draft: { ...draft, recipient: request.recipient },
+    id: session.entries.length + 1, draft,
     amount, fee, remaining, usd: valueInCents(amount, asset.decimals, asset.price),
     feeUsd: valueInCents(fee, native.decimals, native.price),
   };
 }
 
-export function confirm(payment: Payment, session: Session, receipt: Balance): Session {
+export function confirm(payment: Payment, session: Session, receipt: Balance, time = Date.now()): Session {
   // Confirm only the next reviewed entry. A repeat click cannot post it again.
   if (payment.id <= session.entries.length) return session;
   const current = review(payment.draft, session, receipt);
@@ -140,6 +148,22 @@ export function confirm(payment: Payment, session: Session, receipt: Balance): S
       payment.fee !== current.fee || payment.amount !== current.amount) {
     throw new Error("Balances changed. Review this transfer again.");
   }
+  const raw = current.draft.recipient;
+  const recipient = raw.startsWith("KODO-") ? raw : raw.slice(0, 8) + "…" + raw.slice(-6);
+  return post({ ...current, draft: { ...current.draft, recipient }, time, opening: receipt.available }, session);
+}
+
+// A shortened recipient is a display label. Only replay can accept one.
+export function restoreEntry(draft: Draft, session: Session, receipt: Balance, time: number): Session {
+  if (draft.direction === "send" && /^[A-Za-z0-9]{8}…[A-Za-z0-9]{6}$/.test(draft.recipient)) {
+    address(assetFor(draft.symbol), draft.network, session.account);
+    return post({ ...quote(draft, session, receipt), time, opening: receipt.available }, session);
+  }
+  if (!draft.recipient.startsWith("KODO-") || draft.recipient.includes("?")) throw new Error("Invalid receipt");
+  return post({ ...review(draft, session, receipt), time, opening: receipt.available }, session);
+}
+
+function post(current: Entry, session: Session): Session {
   const { symbol, direction, network } = current.draft;
   const changes = { ...session.changes };
   changes[symbol] = (changes[symbol] ?? 0n) + (direction === "send" ? -current.amount : current.amount);

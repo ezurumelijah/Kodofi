@@ -58,6 +58,7 @@
       <a href="https://github.com/ezurumelijah/Kodofi" aria-label="View source on GitHub" class="source"><svg class="icon"><use href="#github"/></svg><span>View source</span><svg class="icon up"><use href="#arrow"/></svg></a>
     </div>
   </div></header>
+  <p id="storage-note" class="wrap" role="status" hidden></p>
   <main class="wrap" id="dashboard">
     <div class="row page-heading">
       <h1>Wallet overview</h1>
@@ -92,7 +93,7 @@
       </section>
     </div>
     <section class="surface activity" id="activity" hidden aria-labelledby="activity-title">
-      <div class="row"><h2 id="activity-title">Session activity</h2><button id="reset-payments">Reset transfers</button></div>
+      <div class="row"><h2 id="activity-title">Recent activity</h2><button id="reset-payments">Reset transfers</button></div>
       <ul id="payment-list"></ul>
       <button id="more-payments" hidden>Show all</button>
     </section>
@@ -240,6 +241,7 @@
           <a id="pay-save" download="Kodofi-request.png"><svg class="icon"><use href="#save"/></svg>Save QR</a>
         </div>
         <p id="copy-note" role="status"></p>
+        <a class="guest-link" href="?guest=1" target="_blank" rel="noopener">Try this QR in a temporary wallet ↗</a>
       </div>
       <div class="row field-header">
         <label for="pay-amount">Amount</label>
@@ -266,8 +268,8 @@
     </div>
   </dialog>
   <dialog id="reset-dialog" aria-labelledby="reset-title">
-    <h2 id="reset-title">Reset session transfers?</h2>
-    <p>Remove all sends, receipts and fees from this session. Your USDC simulator stays at its current step.</p>
+    <h2 id="reset-title">Reset demo transfers?</h2>
+    <p>Remove all sends, receipts and fees from this demo wallet. Your USDC simulator stays at its current step.</p>
     <div class="flex confirm-actions">
       <button id="keep-payments">Cancel</button>
       <button id="clear-payments" class="primary">Reset transfers</button>

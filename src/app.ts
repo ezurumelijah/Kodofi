@@ -1,22 +1,36 @@
-import { format, project, TARGET, units } from "./transfer.ts";
+import { format, TARGET, units } from "./transfer.ts";
 import { scenarios } from "./scenarios.ts";
-import { OPENING_USDC } from "./portfolio.ts";
+import { balanceAt, openWallet, storageKey } from "./storage.ts";
 import { find } from "./ui.ts";
 import { showBalance } from "./dashboard.ts";
 import { canReplay } from "./payments.ts";
 import { setupPayments } from "./payment-ui.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
-const opening = OPENING_USDC;
-let amount = units("125");
-let active = 0;
-let cursor = 0;
-const wallet = setupPayments(() => render());
+const guest = new URLSearchParams(location.search).get("guest") === "1";
+function storageNote(text: string) {
+  const note = find("#storage-note");
+  note.textContent = text;
+  note.hidden = false;
+}
+if (guest) storageNote("Temporary wallet · Reloading clears this wallet. Your saved wallet stays separate.");
+const store = openWallet(guest ? null : {
+  getItem: key => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+}, storageNote);
+if (!guest) window.addEventListener("storage", event => {
+  if (event.key === storageKey || event.key === null) {
+    storageNote("Another tab changed this wallet. Reload to see its activity before continuing.");
+  }
+});
+let { amount, active, cursor, time } = store.wallet.replay;
+const wallet = setupPayments(store.wallet.session, () => render());
 
 function render(index = active, stepIndex = cursor, deposit = amount) {
   const { steps } = scenarios[index]!;
-  const history = steps.slice(0, stepIndex + 1).map(step => step.event);
-  const view = project({ opening, amount: deposit }, history);
+  const changed = index !== active || stepIndex !== cursor || deposit !== amount;
+  const replay = { active: index, cursor: stepIndex, amount: deposit, time: changed ? Date.now() : time };
+  const view = balanceAt(replay);
   const session = wallet.session;
   const valid = canReplay(session, view);
   find("#replay-warning").hidden = valid;
@@ -24,7 +38,9 @@ function render(index = active, stepIndex = cursor, deposit = amount) {
   active = index;
   cursor = stepIndex;
   amount = deposit;
+  time = replay.time;
   wallet.receipt = view;
+  store.save({ session, replay });
   showBalance(view, session);
   const available = view.available + (session.changes.USDC ?? 0n);
   const last = cursor === steps.length - 1;
