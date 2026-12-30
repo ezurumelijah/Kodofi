@@ -23,7 +23,7 @@ const page = html
   .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts, receive, wallet].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))
   .replace("<!doctype html>", () => "<!doctype html>\n<!-- Copyright 2026 Kodofi contributors\n"
-    + "Kodofi, jsQR, @solana-program/system and Wallet Standard are distributed under Apache 2.0.\n"
+    + "Kodofi, jsQR, @solana-program/system, @solana-program/token and Wallet Standard are distributed under Apache 2.0.\n"
     + license + "\n" + notices.join("\n") + "\n-->");
 await mkdir("dist", { recursive: true });
 await writeFile("dist/index.html", page);

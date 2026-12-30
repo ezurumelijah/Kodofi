@@ -4,6 +4,7 @@ import { hex, networkClient, object, publicId, sepoliaId, type Chain } from "./t
 import { TransferError, UncertainSubmission } from "./sepolia.ts";
 import { withVault, VaultError, type Addresses } from "./vault.ts";
 import type { Connection } from "./wallets.ts";
+import { decodeUsdc } from "./usdc.ts";
 
 export const idleLimit = 5 * 60_000;
 
@@ -118,7 +119,7 @@ export function localConnection(chain: Chain, accounts: Addresses, backup: strin
         const signals = [lifetime.signal, AbortSignal.timeout(15_000)];
         if (approval) signals.push(approval.signal);
         const client = () => networkClient("sepolia", AbortSignal.any(signals), request);
-        if (["eth_getBalance", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
+        if (["eth_getBalance", "eth_call", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
           return (await client()).rpc(method, params);
         }
         if (method !== "eth_sendTransaction") throw new TransferError("Unsupported request.");
@@ -127,12 +128,15 @@ export function localConnection(chain: Chain, accounts: Addresses, backup: strin
         let hash: string;
         try {
           const tx = object(params?.[0]);
+          const token = decodeUsdc(tx.to, tx.data);
           if (tx.from !== address || tx.chainId !== sepoliaId || tx.type !== "0x2" ||
-            typeof tx.to !== "string" || Object.keys(tx).length !== 8 || hex(tx.value) === 0n) throw new Error();
+            typeof tx.to !== "string" || Object.keys(tx).length !== (token ? 9 : 8) ||
+            (token ? hex(tx.value) !== 0n || token.value < 1n : hex(tx.value) === 0n || "data" in tx)) throw new Error();
           const to = publicId("sepolia", "address", tx.to);
           const { rpc } = await client();
           const nonce = hex(await rpc("eth_getTransactionCount", [address, "pending"]));
           const unsigned = Transaction.prepare({ chainId: BigInt(sepoliaId), nonce, to, value: hex(tx.value),
+            ...(token ? { data: String(tx.data) } : {}),
             gasLimit: hex(tx.gas), maxPriorityFeePerGas: hex(tx.maxPriorityFeePerGas), maxFeePerGas: hex(tx.maxFeePerGas) });
           const signed = await sign(async keys => unsigned.signBy(keys.subarray(0, 32)));
           if (signed.sender !== address) throw new Error();

@@ -1,10 +1,12 @@
 import {
-  address, appendTransactionMessageInstruction, assertIsFullySignedTransaction, blockhash, compileTransaction,
+  address, appendTransactionMessageInstructions, assertIsFullySignedTransaction, blockhash, compileTransaction,
   createNoopSigner, createTransactionMessage, getBase64Decoder, getBase64EncodedWireTransaction,
   getPublicKeyFromAddress, getSignatureFromTransaction, getTransactionDecoder, getTransactionEncoder,
   isOffCurveAddress, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash, verifySignature,
 } from "@solana/kit";
 import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
+import { getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, getTokenSize } from "@solana-program/token";
+import { solUsdc, usdc } from "./usdc.ts";
 import { examples } from "./addresses.ts";
 import { assetFor, parseAmount } from "./payments.ts";
 import { TransferError } from "./sepolia.ts";
@@ -19,7 +21,7 @@ function requireSol(ok: unknown, message: string): asserts ok {
 }
 
 export async function estimateSol(signer: SolanaSigner, from: string, destination: string, amount: string,
-  signal: AbortSignal, request: typeof fetch = fetch) {
+  signal: AbortSignal, request: typeof fetch = fetch, token = false) {
   const to = destination.trim();
   requireSol(validAccount("devnet", to), "Enter a valid Solana wallet address.");
   requireSol(to !== from && to !== examples.SOL && to !== chains.devnet.address && to !== SYSTEM_PROGRAM_ADDRESS,
@@ -29,12 +31,13 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   requireSol(!isOffCurveAddress(target), "Choose a Solana wallet address instead of a program address.");
   let value: bigint;
   try {
-    value = parseAmount(amount, assetFor("SOL"));
+    value = parseAmount(amount, assetFor(token ? "USDC" : "SOL"));
   } catch (error) {
     throw new TransferError((error as Error).message);
   }
-  requireSol(value <= 0xffff_ffff_ffff_ffffn, "Amount exceeds the SOL transfer limit.");
-  const transfer = Object.freeze({ from, to, value });
+  requireSol(value <= 0xffff_ffff_ffff_ffffn, "Amount exceeds the " + (token ? "USDC" : "SOL") + " transfer limit.");
+  requireSol(target !== usdc.devnet, "Choose a wallet instead of a token mint.");
+  const transfer = Object.freeze({ from, to, value, ...(token ? { token } : {}) });
   function active() {
     signal.throwIfAborted();
     requireSol(signer.active(), "Wallet account changed. Reconnect and review again.");
@@ -49,12 +52,26 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   const lastValidBlockHeight = count(latest.lastValidBlockHeight);
   requireSol(typeof latest.blockhash === "string", "Missing Devnet blockhash. Estimate again.");
   const lifetime = { blockhash: blockhash(latest.blockhash), lastValidBlockHeight: BigInt(lastValidBlockHeight) };
-  const instruction = getTransferSolInstruction({ source: createNoopSigner(source), destination: target, amount: value });
+  const authority = createNoopSigner(source);
+  async function tokenAccounts() {
+    const [sender, recipient] = await Promise.all([solUsdc(rpc, from), solUsdc(rpc, to)]);
+    requireSol(sender.balance >= value, "Insufficient Devnet USDC in your associated token account.");
+    return { sender, recipient };
+  }
+  const accounts = token ? await tokenAccounts() : undefined;
+  const create = accounts && !accounts.recipient.exists;
+  const rent = create ? BigInt(count(await rpc("getMinimumBalanceForRentExemption", [getTokenSize(), { commitment }]))) : 0n;
+  const instructions = accounts ? [
+    ...(create ? [getCreateAssociatedTokenIdempotentInstruction({ payer: authority, ata: accounts.recipient.ata,
+      owner: target, mint: usdc.devnet })] : []),
+    getTransferCheckedInstruction({ source: accounts.sender.ata, destination: accounts.recipient.ata,
+      mint: usdc.devnet, authority, amount: value, decimals: 6 }),
+  ] : [getTransferSolInstruction({ source: authority, destination: target, amount: value })];
   const message = pipe(
     createTransactionMessage({ version: "legacy" }),
     tx => setTransactionMessageFeePayer(source, tx),
     tx => setTransactionMessageLifetimeUsingBlockhash(lifetime, tx),
-    tx => appendTransactionMessageInstruction(instruction, tx),
+    tx => appendTransactionMessageInstructions(instructions, tx),
   );
   const unsigned = compileTransaction(message);
   const encoded = getBase64Decoder().decode(unsigned.messageBytes);
@@ -68,7 +85,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   const receiver = object(account).value;
   const reserve = BigInt(count(minimum));
   if (receiver === null) {
-    requireSol(value >= reserve, "A new account needs at least " + reserve + " lamports. Increase the amount.");
+    requireSol(token || value >= reserve, "A new account needs at least " + reserve + " lamports. Increase the amount.");
   } else {
     const info = object(receiver);
     requireSol(info.owner === SYSTEM_PROGRAM_ADDRESS && info.executable === false && info.space === 0,
@@ -77,7 +94,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   const quoted = object(response).value;
   requireSol(quoted !== null, "Devnet could not quote this blockhash. Estimate again.");
   const fee = BigInt(count(quoted));
-  const total = value + fee;
+  const total = (token ? rent : value) + fee;
   function affordable(funds: bigint) {
     requireSol(funds >= total, "Insufficient Devnet SOL for the transfer and fee.");
     requireSol(funds === total || funds - total >= reserve, "Leave enough SOL for the sender’s rent reserve.");
@@ -100,6 +117,10 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
     consumed = true;
     await ensureFresh();
     affordable(await balance());
+    if (accounts) {
+      const again = await tokenAccounts();
+      requireSol(again.recipient.exists === accounts.recipient.exists, "Recipient account changed. Review again.");
+    }
     checkReview();
     let signedBytes: Uint8Array;
     try {
@@ -135,5 +156,5 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
       return { id, uncertain: true };
     }
   }
-  return Object.freeze({ transfer, available, fee, total, lastValidBlockHeight, expires, submit });
+  return Object.freeze({ transfer, available, fee, total, tokenBalance: accounts?.sender.balance, rent, lastValidBlockHeight, expires, submit });
 }

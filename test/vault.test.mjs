@@ -5,6 +5,7 @@ import { createVault, unlockVault, withVault, VaultError } from "../src/vault.ts
 import { localConnection, idleLimit } from "../src/local-wallet.ts";
 import { chains, validAccount, sepoliaId } from "../src/testnets.ts";
 import { estimate, UncertainSubmission } from "../src/sepolia.ts";
+import { decodeUsdc, usdc } from "../src/usdc.ts";
 
 const password = crypto.randomUUID();
 const { accounts, backup } = await createVault(password);
@@ -82,6 +83,11 @@ function setup() {
     let result;
     switch (method) {
       case "eth_chainId": result = state.chainId; break;
+      case "eth_call":
+        assert.equal(params[0].to, usdc.sepolia);
+        assert.equal(params[0].data, "0x70a08231" + accounts.sepolia.slice(2).toLowerCase().padStart(64, "0"));
+        result = "0x" + (state.balance ?? 2000000n).toString(16).padStart(64, "0");
+        break;
       case "eth_getBalance": result = "0xde0b6b3a7640000"; break;
       case "eth_estimateGas": result = "0x5208"; break;
       case "eth_feeHistory": result = { baseFeePerGas: ["0x1", "0x20"] }; break;
@@ -107,6 +113,24 @@ function setup() {
   const approve = (q, secret = password) => wallet.local.approve(secret, signal, q.expires, q.submit);
   return { state, wallet, quote, approve, signal };
 }
+
+test("local Sepolia signs a fixed USDC transfer with zero native value and rechecks tokens", async () => {
+  const { state, wallet, signal, approve } = setup();
+  const quote = () => estimate(wallet.ethereum, wallet.address, recipient, "1.000001", signal, true);
+  const q = await quote();
+  assert.equal(q.total, q.maxFee);
+  assert.equal(q.tokenBalance, 2000000n);
+  await approve(q);
+  const [tx] = state.submissions;
+  assert.equal(tx.raw.value, 0n);
+  assert.equal(tx.raw.to.toLowerCase(), usdc.sepolia.toLowerCase());
+  assert.deepEqual(decodeUsdc(tx.raw.to, tx.raw.data), { to: recipient, value: 1000001n });
+  const stale = await quote();
+  state.balance = 0n;
+  await assert.rejects(approve(stale), /USDC balance changed/);
+  await assert.rejects(quote(), /Insufficient/);
+  assert.equal(state.submissions.length, 1);
+});
 
 test("local Sepolia approval signs the exact reviewed transfer once", async () => {
   const { state, quote, approve } = setup();

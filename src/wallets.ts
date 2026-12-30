@@ -13,7 +13,7 @@ export type Ethereum = Events & {
   isMetaMask?: boolean;
   request(options: {
     method: "eth_chainId" | "eth_requestAccounts" | "eth_accounts" | "eth_getBalance" | "eth_estimateGas"
-      | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction" | "wallet_switchEthereumChain";
+      | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction" | "wallet_switchEthereumChain" | "eth_call";
     params?: unknown[];
   }): Promise<unknown>;
 };

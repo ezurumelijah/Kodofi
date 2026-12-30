@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chains, publicId, explorerLink, lookup } from "../src/testnets.ts";
 import { matchesNetwork } from "../src/addresses.ts";
+import { usdc, encodeUsdc, tokenAddress } from "../src/usdc.ts";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 
 const identity = {
   sepolia: "0xaa36a7",
@@ -104,6 +106,30 @@ test("a reverted Sepolia transaction is failed even with multiple confirmations"
   await assert.rejects(fixture("sepolia", "tx", [receipt, "0xc", { ...tx, blockHash: "0x" + "b".repeat(64) }]).result);
   await assert.rejects(fixture("sepolia", "tx", [receipt, "0x9"]).result);
   await assert.rejects(fixture("sepolia", "tx", [{ ...receipt, transactionHash: "wrong" }]).result);
+});
+
+test("USDC receipts match contract logs on Sepolia and associated accounts on Devnet", async () => {
+  const from = chains.sepolia.address;
+  const to = "0x" + "a".repeat(40);
+  const common = { from, to: usdc.sepolia, blockNumber: "0x2", blockHash: "0x" + "a".repeat(64) };
+  const tx = { ...common, hash: chains.sepolia.tx, value: "0x0", input: encodeUsdc(to, 17n) };
+  const log = { address: common.to, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+    "0x" + from.slice(2).padStart(64, "0"), "0x" + to.slice(2).padStart(64, "0")], data: "0x" + "11".padStart(64, "0") };
+  const eth = logs => fixture("sepolia", "tx", [{ ...common, logs, transactionHash: chains.sepolia.tx,
+    status: "0x1", gasUsed: "0x1", effectiveGasPrice: "0x1" }, "0x3", tx]).result;
+  assert.deepEqual((await eth([log])).receipt.token, { to, value: 17n });
+  assert.equal((await eth([])).receipt.token, undefined);
+  const authority = chains.devnet.address;
+  const owner = "1".repeat(32);
+  const info = { authority, source: await tokenAddress(authority), destination: await tokenAddress(owner),
+    mint: usdc.devnet, tokenAmount: { amount: "77", decimals: 6 } };
+  const record = { slot: 85, meta: { err: null, fee: 5000, postTokenBalances: [{ accountIndex: 0, mint: usdc.devnet, owner }] },
+    transaction: { signatures: [chains.devnet.tx], message: { accountKeys: [{ pubkey: info.destination }],
+      instructions: [{ programId: TOKEN_PROGRAM_ADDRESS, parsed: { type: "transferChecked", info } }] } } };
+  const sol = () => fixture("devnet", "tx", [{ value: [{ confirmationStatus: "finalized", confirmations: null, err: null, slot: 85 }] }, record]).result;
+  assert.deepEqual((await sol()).receipt.transfer, { from: authority, to: owner, token: true, value: 77n });
+  info.mint = authority;
+  assert.equal((await sol()).receipt.transfer, undefined);
 });
 
 test("Devnet handles finality, failed instructions, unknown signatures and unsafe numbers", async () => {

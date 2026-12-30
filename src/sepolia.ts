@@ -3,6 +3,7 @@ import { assetFor, parseAmount } from "./payments.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, hex, publicId, sepoliaId } from "./testnets.ts";
 import type { Ethereum } from "./wallets.ts";
+import { encodeUsdc, ethUsdc, usdc } from "./usdc.ts";
 
 export const ethText = (wei: bigint) => quantityText(wei, 18) + " ETH";
 const encode = (wei: bigint) => "0x" + wei.toString(16);
@@ -48,27 +49,33 @@ async function verifySigner(provider: Ethereum, from: string, signal: AbortSigna
   signal.throwIfAborted();
 }
 
-export type Transfer = Readonly<{ from: string; to: string; value: bigint }>;
+export type Transfer = Readonly<{ from: string; to: string; value: bigint; token?: boolean }>;
 export type Quote = Awaited<ReturnType<typeof estimate>>;
 
 // Keep the exact reviewed transaction and its provider together. A quote can
 // prompt a wallet at most once, including when it rejects or loses the response.
 export async function estimate(provider: Ethereum, account: string, destination: string, amount: string,
-  signal: AbortSignal) {
+  signal: AbortSignal, token = false) {
   const from = publicId("sepolia", "address", account);
   const to = recipient(destination, from);
   let value: bigint;
   try {
-    value = parseAmount(amount, assetFor("ETH"));
+    value = parseAmount(amount, assetFor(token ? "USDC" : "ETH"));
   } catch (reason) {
     throw new TransferError((reason as Error).message);
   }
-  const transfer = Object.freeze({ from, to, value });
-  const base = { from, to, value: encode(value) };
+  requireTransfer(!same(to, usdc.sepolia), "Choose a wallet address instead of the USDC contract.");
+  const transfer = Object.freeze({ from, to, value, ...(token ? { token } : {}) });
+  const native = token ? 0n : value;
+  const base = token ? { from, to: usdc.sepolia, value: "0x0", data: encodeUsdc(to, value) }
+    : { from, to, value: encode(value) };
+  const tokens = () => ethUsdc((_, params) => provider.request({ method: "eth_call", params }), from);
   const balance = async () => hex(await provider.request({ method: "eth_getBalance", params: [from, "pending"] }));
   await verifySigner(provider, from, signal);
   const available = await balance();
-  requireTransfer(available > value, "Insufficient Sepolia ETH for the amount and gas.");
+  requireTransfer(available > native, "Insufficient Sepolia ETH for the amount and gas.");
+  const tokenBalance = token ? await tokens() : undefined;
+  requireTransfer(tokenBalance === undefined || tokenBalance >= value, "Insufficient Sepolia USDC.");
   signal.throwIfAborted();
   const [gasResult, history, priorityResult] = await Promise.all([
     provider.request({ method: "eth_estimateGas", params: [{ ...base }] }),
@@ -78,16 +85,17 @@ export async function estimate(provider: Ethereum, account: string, destination:
   signal.throwIfAborted();
   const fees = (history as { baseFeePerGas?: unknown } | null)?.baseFeePerGas;
   requireTransfer(Array.isArray(fees) && fees.length === 2, "Missing Sepolia base fee. Estimate again.");
-  const gas = hex(gasResult);
+  const estimate = hex(gasResult);
+  const gas = token ? (estimate * 12n + 9n) / 10n : estimate;
   const nextBase = hex(fees[1]);
   const priority = hex(priorityResult);
   requireTransfer(gas >= 21000n && nextBase > 0n, "Invalid gas estimate. Estimate again.");
   // Allow room for a base fee increase. These exact limits are sent to the
   // wallet for final review, which can still reject or edit the request.
   const maxPrice = 2n * nextBase + priority;
-  const estimatedFee = gas * (nextBase + priority);
+  const estimatedFee = estimate * (nextBase + priority);
   const maxFee = gas * maxPrice;
-  const total = value + maxFee;
+  const total = native + maxFee;
   requireTransfer(available >= total, "Insufficient Sepolia ETH for the amount and maximum fee.");
   const expires = Date.now() + reviewLifetime;
   let consumed = false;
@@ -99,6 +107,7 @@ export async function estimate(provider: Ethereum, account: string, destination:
     fresh();
     await verifySigner(provider, from, signal);
     requireTransfer(await balance() >= total, "Wallet balance changed. Review a fresh estimate.");
+    if (token) requireTransfer(await tokens() >= value, "USDC balance changed. Review again.");
     await verifySigner(provider, from, signal);
     fresh();
     signal.throwIfAborted();
@@ -118,5 +127,5 @@ export async function estimate(provider: Ethereum, account: string, destination:
     if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new UncertainSubmission();
     return hash.toLowerCase();
   }
-  return Object.freeze({ transfer, gas, available, estimatedFee, maxFee, total, expires, submit });
+  return Object.freeze({ transfer, gas, available, estimatedFee, maxFee, total, tokenBalance, expires, submit });
 }

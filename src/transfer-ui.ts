@@ -4,6 +4,7 @@ import { quantityText } from "./portfolio.ts";
 import { downloadText, element, find } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
 import { estimateSol, type SolQuote } from "./devnet.ts";
+import { usdcText } from "./usdc.ts";
 
 const form = find<HTMLFormElement>("#sepolia-form");
 const recipient = find<HTMLInputElement>("#sepolia-to");
@@ -38,33 +39,35 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   if (!receipt) return;
   if ("signature" in receipt) {
     const { transfer, signature, slot, fee, finalized, failed } = receipt;
-    if (expected && (expected.from !== transfer?.from || expected.to !== transfer.to || expected.value !== transfer.value)) {
-      rows(receiptFacts, [["Warning", "The record differs from the reviewed SOL transfer. Check Solana Explorer."]]);
+    if (expected && (expected.from !== transfer?.from || expected.to !== transfer.to || expected.value !== transfer.value || expected.token !== transfer.token)) {
+      rows(receiptFacts, [["Warning", "Could not match this transfer to the review. Check Solana Explorer."]]);
       return;
     }
     const details = [
       ...(transfer ? [["From", transfer.from], ["To", transfer.to],
-        [failed ? "Attempted value" : "Transfer amount", solText(transfer.value)]] : []),
+        [failed ? "Attempted value" : "Transfer amount", transfer.token ? usdcText(transfer.value) : solText(transfer.value)]] : []),
       ["Actual fee", solText(fee)], ["Commitment", finalized ? "Finalized" : "Confirmed"],
     ];
     rows(receiptFacts, details);
     save.hidden = false;
     save.onclick = () => downloadText("Kodofi-Devnet-" + signature.slice(0, 12) + ".txt", [
-      "KODOFI   /   SOLANA DEVNET   /   TESTNET RECEIPT", "Test SOL only. No mainnet payment.",
+      "KODOFI   /   SOLANA DEVNET   /   TESTNET RECEIPT", "Test " + (transfer?.token ? "USDC" : "SOL") + " only. No mainnet payment.",
       "Execution  " + (failed ? "Failed" : "Successful"), "Signature  " + signature, "Slot  " + slot,
       ...details.map(pair => pair.join("  ")), "Actual fee in lamports  " + fee, explorerLink("devnet", "tx", signature), "",
     ].join("\n"));
     return;
   }
-  const { from, to, value, hash, failed, gas, fee, height, confirmations, blockHash } = receipt;
-  if (expected && (expected.from.toLowerCase() !== from.toLowerCase() ||
+  const { from, hash, failed, gas, fee, height, confirmations, blockHash, token } = receipt;
+  const to = token?.to ?? receipt.to;
+  const value = token?.value ?? receipt.value;
+  if (expected && (!!expected.token !== !!token || expected.from.toLowerCase() !== from.toLowerCase() ||
     expected.to.toLowerCase() !== to?.toLowerCase() || expected.value !== value)) {
     rows(receiptFacts, [["Warning", "The network record differs from the review. Check the transaction in your wallet."]]);
     return;
   }
   const details = [
     ["From", from], ["To", to ?? "Contract creation"],
-    [failed ? "Attempted value" : "Transaction value", ethText(value)],
+    [failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : ethText(value)],
     ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", ethText(fee)],
   ];
   rows(receiptFacts, details);
@@ -72,7 +75,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   save.onclick = () => {
     const lines = [
       "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
-      "Test ETH only. No mainnet payment.",
+      "Test " + (token ? "USDC" : "ETH") + " only. No mainnet payment.",
       "Execution  " + (failed ? "Failed. Value reverted. Gas charged." : "Successful"),
       "Transaction  " + hash, "Block  " + height, "Block hash  " + blockHash,
       "Confirmations at lookup  " + confirmations, ...details.map(pair => pair.join("  ")),

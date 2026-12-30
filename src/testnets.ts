@@ -1,5 +1,7 @@
 import { base58 } from "@scure/base";
 import { matchesNetwork } from "./addresses.ts";
+import { decodeUsdc, tokenAddress, usdc, usdcEvent } from "./usdc.ts";
+import { TOKEN_PROGRAM_ADDRESS, ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 
 export const chains = {
   sepolia: {
@@ -54,10 +56,11 @@ export function explorerLink(chain: Chain, kind: Kind, input: string) {
 
 export type DevnetReceipt = Readonly<{
   signature: string; slot: number; fee: bigint; failed: boolean; finalized: boolean;
-  transfer?: { from: string; to: string; value: bigint };
+  transfer?: { from: string; to: string; value: bigint; token?: boolean };
 }>;
 
 export type SepoliaReceipt = Readonly<{
+  token?: { to: string; value: bigint };
   hash: string; from: string; to: string | null; value: bigint; fee: bigint;
   gas: bigint; height: number; blockHash: string; confirmations: number; failed: boolean;
 }>;
@@ -157,7 +160,9 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     check(typeof tx.from === "string" && validAccount("sepolia", tx.from) && tx.from === receipt.from);
     check((tx.to === null || typeof tx.to === "string" && validAccount("sepolia", tx.to)) && tx.to === receipt.to);
     const gas = hex(receipt.gasUsed);
+    const token = hex(tx.value) === 0n ? decodeUsdc(tx.to, tx.input) : undefined;
     const record: SepoliaReceipt = {
+      ...(token && (receipt.status === "0x0" || usdcEvent(receipt.logs, tx.from, token.to, token.value)) ? { token } : {}),
       hash: id.toLowerCase(), from: tx.from, to: tx.to, value: hex(tx.value),
       fee: gas * hex(receipt.effectiveGasPrice), gas, height, blockHash: tx.blockHash,
       confirmations: tip - height + 1, failed: receipt.status === "0x0",
@@ -184,7 +189,7 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
       const result = await rpc("getTransaction", [id, {
         encoding: "jsonParsed", commitment: state, maxSupportedTransactionVersion: 0,
       }]);
-      if (result !== null) receipt = devnetReceipt(result, id, slot, tx.err !== null, state === "finalized");
+      if (result !== null) receipt = await devnetReceipt(result, id, slot, tx.err !== null, state === "finalized");
     }
     return { kind, status, detail: "Slot " + slot.toLocaleString("en-US"), ...(receipt ? { receipt } : {}),
       ...(tx.confirmations === null ? {} : { confirmations: count(tx.confirmations) }) };
@@ -210,15 +215,29 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
   return inclusion(count(status.block_height), count(Number(height)));
 }
 
-function devnetReceipt(data: unknown, signature: string, slot: number, failed: boolean, finalized: boolean): DevnetReceipt {
+async function devnetReceipt(data: unknown, signature: string, slot: number, failed: boolean, finalized: boolean): Promise<DevnetReceipt> {
   const result = object(data);
   const meta = object(result.meta);
   const tx = object(result.transaction);
   check(result.slot === slot && Array.isArray(tx.signatures) && tx.signatures[0] === signature);
   check("err" in meta && (meta.err !== null) === failed);
   const summary = { signature, slot, failed, finalized, fee: BigInt(count(meta.fee)) };
-  // Only describe a single plain System transfer as a payment.
+  // Accept a direct payment, optionally preceded by creation of the recipient ATA.
   const instructions = object(tx.message).instructions;
+  if (Array.isArray(instructions) && instructions.length <= 2 && instructions.at(-1)?.programId === TOKEN_PROGRAM_ADDRESS) {
+    const { type, info } = instructions.at(-1).parsed ?? {};
+    if (type !== "transferChecked" || info?.mint !== usdc.devnet || info.tokenAmount?.decimals !== 6 ||
+      !/^\d{1,20}$/.test(info.tokenAmount.amount) || typeof info.authority !== "string") return summary;
+    const keys = object(tx.message).accountKeys;
+    if (!Array.isArray(keys) || !Array.isArray(meta.postTokenBalances)) return summary;
+    const destination = meta.postTokenBalances.find(item => item.mint === usdc.devnet &&
+      keys[item.accountIndex]?.pubkey === info.destination)?.owner;
+    if (typeof destination !== "string" || !validAccount("devnet", destination) || !validAccount("devnet", info.authority) ||
+      await tokenAddress(destination) !== info.destination || await tokenAddress(info.authority) !== info.source) return summary;
+    if (instructions.length === 2 && (instructions[0].programId !== ASSOCIATED_TOKEN_PROGRAM_ADDRESS ||
+      instructions[0].parsed?.info?.account !== info.destination)) return summary;
+    return { ...summary, transfer: { from: info.authority, to: destination, value: BigInt(info.tokenAmount.amount), token: true } };
+  }
   if (!Array.isArray(instructions) || instructions.length !== 1) return summary;
   const instruction = object(instructions[0]);
   if (instruction.programId !== "11111111111111111111111111111111" || !instruction.parsed) return summary;

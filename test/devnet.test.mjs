@@ -9,6 +9,8 @@ import { connectPhantom } from "../src/wallets.ts";
 import { examples } from "../src/addresses.ts";
 import { createVault } from "../src/vault.ts";
 import { localConnection } from "../src/local-wallet.ts";
+import { tokenAddress, usdc } from "../src/usdc.ts";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 
 // Ephemeral test accounts. All network calls in this file terminate at a fixture.
 const source = await generateKeyPairSigner();
@@ -40,7 +42,7 @@ function harness() {
       case "getLatestBlockhash": result = { value: { blockhash: genesis, lastValidBlockHeight: 200 } }; break;
       case "getBlockHeight": result = state.height; break;
       case "getMinimumBalanceForRentExemption": result = 890880; break;
-      case "getAccountInfo": result = { value: state.receiver }; break;
+      case "getAccountInfo": result = { value: state.tokens?.[params[0]] ?? state.receiver }; break;
       case "getBalance": result = { value: state.balance }; break;
       case "getFeeForMessage":
         state.message = params[0];
@@ -64,6 +66,33 @@ function harness() {
     estimateSol(signer, source.address, to, amount, abort.signal, request);
   return { state, estimate, abort, signer, request };
 }
+
+test("Devnet USDC includes new token account rent and a checked transfer in the reviewed message", async () => {
+  const { state, signer, abort, request } = harness();
+  const sender = await tokenAddress(source.address);
+  const receiver = await tokenAddress(recipient.address);
+  const token = owner => ({ owner: TOKEN_PROGRAM_ADDRESS, data: { parsed: { info: {
+    owner, mint: usdc.devnet, state: "initialized", tokenAmount: { amount: "3000000", decimals: 6 },
+  } } } });
+  state.tokens = { [sender]: token(source.address) };
+  const quote = () => estimateSol(signer, source.address, recipient.address, "1.25", abort.signal, request, true);
+  const q = await quote();
+  assert.equal(q.rent, 890880n);
+  assert.equal(q.total, q.rent + q.fee);
+  assert.equal(q.transfer.value, 1250000n);
+  assert.equal(q.tokenBalance, 3000000n);
+  await q.submit();
+  assert.equal(state.submissions, 1);
+  const stale = await quote();
+  state.tokens[receiver] = token(recipient.address);
+  await assert.rejects(stale.submit(), /account changed/);
+  const existing = await quote();
+  assert.equal(existing.rent, 0n);
+  await existing.submit();
+  assert.equal(state.submissions, 2);
+  state.tokens[sender].data.parsed.info.mint = recipient.address;
+  await assert.rejects(quote(), /Invalid Devnet token/);
+});
 
 test("a local Devnet transfer requires fresh approval and verifies the reviewed signature", async () => {
   const password = crypto.randomUUID();
