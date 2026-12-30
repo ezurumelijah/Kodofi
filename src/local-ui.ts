@@ -1,6 +1,6 @@
 import { chains, type Chain } from "./testnets.ts";
-import { downloadText, element, find } from "./ui.ts";
-import { backupLimit, createVault, readVaults, saveVault, unlockVault, VaultError, type Addresses } from "./vault.ts";
+import { downloadText, element, find, icon } from "./ui.ts";
+import { backupIndex, backupLimit, createVault, readVaults, saveVault, unlockVault, VaultError, type Addresses } from "./vault.ts";
 import { idleLimit, localConnection } from "./local-wallet.ts";
 import type { Connection } from "./wallets.ts";
 
@@ -19,6 +19,10 @@ const confirm = find<HTMLInputElement>("#local-confirm");
 const file = find<HTMLInputElement>("#local-file");
 const addresses = find("#local-addresses");
 const use = find<HTMLButtonElement>("#local-use");
+const result = find("#local-result");
+const save = find<HTMLButtonElement>("#local-save");
+const done = find<HTMLButtonElement>("#local-done");
+const exportFile = find<HTMLButtonElement>("#local-download");
 const picker = find<HTMLSelectElement>("#local-account");
 const add = find<HTMLButtonElement>("#local-add");
 let account = 1;
@@ -55,11 +59,11 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     choices.hidden = false;
     title.textContent = "Connect wallet";
     addresses.replaceChildren();
+    result.textContent = "";
     form.reset();
     form.onsubmit = null;
     form.oninput = null;
-    use.onclick = null;
-    find("#local-download").onclick = null;
+    save.onclick = done.onclick = use.onclick = exportFile.onclick = null;
     message();
   }
 
@@ -71,21 +75,62 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     selected(session);
   }
 
-  function preview(accounts: Addresses, backup: string, created: boolean) {
+  function displayAddresses(accounts: Addresses) {
     form.hidden = true;
+    form.reset();
+    message();
     ready.hidden = false;
-    title.textContent = created ? "Test wallet created" : "Test wallet restored";
-    find("#local-result").textContent = "Account " + account + " · This backup covers only these three addresses. Keep your backup and password separately.";
+    addresses.replaceChildren();
     for (const key of Object.keys(chains) as Chain[]) {
       const net = chains[key];
-      addresses.append(element("strong", "", net.name + " " + net.label), element("code", "", accounts[key]));
+      const label = element("strong", "flex", net.name + " " + net.label);
+      label.prepend(icon(net.asset, "coin"));
+      addresses.append(label, element("code", "", accounts[key]));
     }
-    const button = find<HTMLButtonElement>("#local-download");
-    button.onclick = () => { if (fresh()) saveFile(backup); };
+    expire();
+  }
+
+  function savedWallet(accounts: Addresses, backup: string, created: boolean) {
+    displayAddresses(accounts);
+    title.textContent = created ? "Test wallet created" : "Test wallet restored";
+    result.textContent = "Account " + account + " · This backup covers only these three addresses. Keep your backup and password separately.";
+    save.hidden = done.hidden = true;
+    save.onclick = done.onclick = null;
+    exportFile.hidden = use.hidden = false;
+    exportFile.onclick = () => { if (fresh()) saveFile(backup); };
     use.textContent = "Use on " + chains[chain].label;
     use.onclick = () => connect(accounts, backup);
-    button.focus();
-    expire();
+    exportFile.focus();
+  }
+
+  function preview(accounts: Addresses, backup: string, match: number) {
+    displayAddresses(accounts);
+    title.textContent = "Backup checked";
+    result.textContent = match >= 0
+      ? "This backup matches Account " + (match + 1) + " in this browser. Your account stays locked."
+      : "This file opened successfully. Compare all three addresses with your records before restoring. Nothing has been saved.";
+    exportFile.hidden = use.hidden = true;
+    done.hidden = done.disabled = save.disabled = false;
+    save.hidden = match >= 0;
+    done.onclick = () => {
+      reset();
+      void load().then(() => { if (current()) restore.focus(); });
+    };
+    save.onclick = async () => {
+      if (save.hidden || save.disabled || !fresh()) return;
+      save.disabled = done.disabled = true;
+      try {
+        const number = await saveVault(backup);
+        if (!fresh()) return;
+        account = number;
+        savedWallet(accounts, backup, false);
+      } catch (error) {
+        if (!fresh()) return;
+        message(error instanceof VaultError ? error.message : "Could not save the account. Check your browser storage.");
+        done.disabled = save.disabled = false;
+      }
+    };
+    result.focus();
   }
 
   function start(mode: "create" | "restore" | "unlock", stored?: string) {
@@ -95,10 +140,10 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     form.reset();
     choices.hidden = true;
     form.hidden = false;
-    title.textContent = submit.textContent = creating ? "Create test wallet" : restoring ? "Restore test wallet" : "Unlock account " + account;
+    title.textContent = submit.textContent = creating ? "Create test wallet" : restoring ? "Check backup" : "Unlock account " + account;
     find("#local-intro").textContent = creating
       ? "Generate fresh Ethereum, Solana and Bitcoin test addresses in this browser. Choose a unique password of at least 12 characters."
-      : restoring ? "Choose your encrypted Kodofi JSON file and enter its original password."
+      : restoring ? "Check your encrypted Kodofi JSON file and password on this device. Review the addresses before deciding whether to restore."
       : "Enter your Kodofi test wallet password to use " + chains[chain].label + ". Locks after 5 minutes of inactivity.";
     find("#local-caution").textContent = "Unaudited. Test funds only. Never enter a seed phrase. Recovery requires your backup and password. There is no password reset.";
     find("#local-confirm-wrap").hidden = !creating;
@@ -131,16 +176,21 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
           connect(accounts, stored);
           return;
         }
-        const text = restoring ? await selectedFile!.text() : "";
-        const { backup, accounts } = restoring ? { backup: text, accounts: await unlockVault(text, secret) }
-          : await createVault(secret);
+        if (restoring) {
+          const backup = await selectedFile!.text();
+          if (!fresh()) return;
+          const accounts = await unlockVault(backup, secret);
+          if (!fresh()) return;
+          const match = backupIndex(await readVaults(), backup);
+          if (fresh()) preview(accounts, backup, match);
+          return;
+        }
+        const { backup, accounts } = await createVault(secret);
         if (!fresh()) return;
         const number = await saveVault(backup);
         if (!fresh()) return;
         account = number;
-        form.reset();
-        message();
-        preview(accounts, backup, creating);
+        savedWallet(accounts, backup, true);
       } catch (error) {
         if (!current()) return;
         message(error instanceof VaultError ? error.message : "Could not open the wallet. Check browser support for local storage and Web Crypto.");

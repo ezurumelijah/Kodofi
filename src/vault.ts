@@ -94,6 +94,17 @@ export function unlockVault(backup: string, password: string) {
   return withVault(backup, password, addresses);
 }
 
+// Compare the encrypted envelopes after the supplied backup has unlocked.
+// Account numbers and file names can change between browsers.
+export function backupIndex(wallets: string[], backup: string) {
+  const expected = JSON.parse(backup);
+  return wallets.findIndex(text => {
+    const item = JSON.parse(text);
+    return item.format === expected.format && item.iv === expected.iv &&
+      item.salt === expected.salt && item.data === expected.data;
+  });
+}
+
 // Keep the v1.0 record and backup format intact. Allocate the next account
 // inside the write transaction so two open tabs cannot overwrite each other.
 function storage(backup?: string) {
@@ -118,8 +129,7 @@ function storage(backup?: string) {
           list = read.result;
           if (!backup) return;
           try {
-            const encrypted = JSON.parse(backup).data;
-            if (list.some(item => JSON.parse(item).data === encrypted)) {
+            if (backupIndex(list, backup) !== -1) {
               problem = "This backup already exists. Select its account to unlock it.";
               tx.abort();
               return;

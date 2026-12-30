@@ -40,7 +40,10 @@
 #local-approval input { background: white; color: var(--ink); }
 #local-form input[type=file] { font-size: 13px; }
 #local-addresses { padding: 12px; background: #f3f7f2; border-radius: 12px; font-size: 13px; }
-#local-addresses code { display: block; margin: 4px 0 9px; font-size: 12px; overflow-wrap: anywhere; }
+#local-addresses .coin { width: 22px; height: 22px; }
+#local-addresses code { display: block; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; line-height: 1.45; }
+#local-addresses code + strong { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+#local-result:focus { outline: none; }
 #local-session { text-align: center; font-size: 13px; }
 #local-account { width: 100%; font: inherit; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
 #switch-account { margin: 0 auto; color: var(--green); font-size: 14px; padding: 5px; }

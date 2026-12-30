@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Transaction } from "micro-eth-signer";
-import { createVault, unlockVault, withVault, VaultError } from "../src/vault.ts";
+import { backupIndex, createVault, unlockVault, withVault, VaultError } from "../src/vault.ts";
 import { localConnection, idleLimit } from "../src/local-wallet.ts";
 import { chains, validAccount, sepoliaId } from "../src/testnets.ts";
 import { estimate, UncertainSubmission } from "../src/sepolia.ts";
@@ -22,6 +22,14 @@ test("encrypted backup restores three independent test addresses", async () => {
     assert.ok(!backup.includes(accounts[chain]));
     assert.notEqual(accounts[chain], second.accounts[chain]);
   }
+});
+
+test("matching a checked backup ignores JSON formatting and recognizes only its account", async () => {
+  const other = await createVault(password);
+  const reordered = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(backup)).reverse()), null, 2);
+  assert.equal(backupIndex([other.backup, backup], reordered), 1);
+  assert.equal(backupIndex([other.backup], backup), -1);
+  assert.equal(backupIndex([], backup), -1);
 });
 
 test("rejects weak passwords, password errors, modified ciphertext and malformed backup files", async () => {

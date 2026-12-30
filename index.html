@@ -450,27 +450,27 @@
         <button type="button" id="wc-clear" class="wallet-secondary" hidden>Disconnect all paired wallets</button>
       </div>
       <div id="wallet-other">
-      <div class="row wallet-subhead"><h3 id="wallet-subtitle">Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
-      <div id="wallet-options"></div>
-      <p id="wallet-help"></p>
-      <div id="wallet-mobile" hidden>
-        <a id="metamask-open" class="wallet-primary" rel="noreferrer noopener" referrerpolicy="no-referrer">
-          Open in MetaMask <svg class="icon up" aria-hidden="true"><use href="#arrow"/></svg>
-        </a>
-        <button type="button" id="metamask-copy" class="wallet-secondary">Copy Kodofi link</button>
-        <p id="metamask-fallback" role="status" hidden></p>
-        <input id="metamask-url" aria-label="Kodofi link for the MetaMask browser" readonly hidden>
-      </div>
-      <button id="wallet-switch" class="wallet-primary" hidden>Switch to Sepolia</button>
-      <div id="local-options" hidden>
-        <h3>Kodofi test wallet</h3>
-        <p id="local-help"></p>
-        <select id="local-account" aria-label="Select local account" hidden></select>
-        <button class="wallet-primary" id="local-open"></button>
-        <button class="wallet-secondary" id="local-add" hidden>Create another account</button>
-        <button class="wallet-secondary" id="local-restore">Restore encrypted backup</button>
-        <button class="wallet-secondary" id="local-backup">Download encrypted backup</button>
-      </div>
+        <div class="row wallet-subhead"><h3 id="wallet-subtitle">Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
+        <div id="wallet-options"></div>
+        <p id="wallet-help"></p>
+        <div id="wallet-mobile" hidden>
+          <a id="metamask-open" class="wallet-primary" rel="noreferrer noopener" referrerpolicy="no-referrer">
+            Open in MetaMask <svg class="icon up" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+          <button type="button" id="metamask-copy" class="wallet-secondary">Copy Kodofi link</button>
+          <p id="metamask-fallback" role="status" hidden></p>
+          <input id="metamask-url" aria-label="Kodofi link for the MetaMask browser" readonly hidden>
+        </div>
+        <button id="wallet-switch" class="wallet-primary" hidden>Switch to Sepolia</button>
+        <div id="local-options" hidden>
+          <h3>Kodofi test wallet</h3>
+          <p id="local-help"></p>
+          <select id="local-account" aria-label="Select local account" hidden></select>
+          <button class="wallet-primary" id="local-open"></button>
+          <button class="wallet-secondary" id="local-add" hidden>Create another account</button>
+          <button class="wallet-secondary" id="local-restore">Check or restore backup</button>
+          <button class="wallet-secondary" id="local-backup">Download encrypted backup</button>
+        </div>
       </div>
     </div>
     <div id="wc-panel" hidden>
@@ -511,10 +511,12 @@
       <button type="button" class="wallet-secondary" id="local-back">Back</button>
     </form>
     <div id="local-ready" hidden>
-      <p id="local-result"></p>
+      <p id="local-result" tabindex="-1" role="status"></p>
       <div id="local-addresses"></div>
+      <button id="local-save" class="wallet-primary" hidden>Restore as new account</button>
       <button id="local-download" class="wallet-primary">Download encrypted backup</button>
       <button id="local-use" class="wallet-secondary"></button>
+      <button id="local-done" class="wallet-secondary" hidden>Back to wallets</button>
     </div>
     <p id="wallet-message" role="status" hidden></p>
   </dialog>
