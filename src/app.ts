@@ -173,3 +173,9 @@ function navigate() {
 window.addEventListener("hashchange", navigate);
 navigate();
 render();
+
+// A handoff opens the chooser only. Requesting access still needs a wallet tap.
+if (!guest && !location.hash && location.search === "?connect=metamask") {
+  try { history.replaceState(null, "", location.pathname); } catch { /* Some webviews restrict history changes. */ }
+  find<HTMLButtonElement>("#net-connect").click();
+}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { connect, connectionMessage, discoverEthereum, switchToSepolia } from "../src/wallets.ts";
+import { AccountChanged, connect, connectionMessage, discoverEthereum, switchToSepolia } from "../src/wallets.ts";
 import { chains, sepoliaId } from "../src/testnets.ts";
 
 test("Ethereum checks Sepolia before and after the account prompt and releases listeners", async () => {
@@ -15,7 +15,10 @@ test("Ethereum checks Sepolia before and after the account prompt and releases l
   });
   const session = await connect("sepolia", { ethereum }, () => changed++);
   assert.equal(session.address, chains.sepolia.address);
-  assert.deepEqual(methods, ["eth_chainId", "eth_requestAccounts", "eth_chainId"]);
+  assert.deepEqual(methods, ["eth_chainId", "eth_requestAccounts", "eth_accounts", "eth_chainId"]);
+  ethereum.emit("chainChanged", sepoliaId);
+  ethereum.emit("accountsChanged", [session.address.toLowerCase()]);
+  assert.equal(changed, 0);
   ethereum.emit("chainChanged", "0x1");
   ethereum.emit("accountsChanged", []);
   assert.equal(changed, 1);
@@ -23,10 +26,36 @@ test("Ethereum checks Sepolia before and after the account prompt and releases l
 });
 
 test("an Ethereum switch during consent or a mainnet wallet stops the connection", async () => {
-  for (const results of [["0x1"], [sepoliaId, [chains.sepolia.address], "0x1"]]) {
-    const ethereum = { request: async () => results.shift() };
+  for (const results of [["0x1"], [sepoliaId, [chains.sepolia.address], [chains.sepolia.address], "0x1"]]) {
+    const ethereum = Object.assign(new EventEmitter(), { request: async () => results.shift() });
     await assert.rejects(connect("sepolia", { ethereum }, assert.fail), /Select Sepolia/);
+    assert.deepEqual(ethereum.eventNames(), []);
     assert.equal(results.length, 0);
+  }
+});
+
+test("cancelling the chain check prevents a late permission prompt", async () => {
+  const controller = new AbortController();
+  const methods = [];
+  const ethereum = { request: async ({ method }) => { methods.push(method); return sepoliaId; } };
+  const result = connect("sepolia", { ethereum }, assert.fail, controller.signal);
+  controller.abort();
+  await assert.rejects(result, { name: "AbortError" });
+  assert.deepEqual(methods, ["eth_chainId"]);
+});
+
+test("losing permission during consent never publishes a stale session", async () => {
+  for (const accounts of [[], null, ["0x" + "a".repeat(40)], [chains.sepolia.address]]) {
+    const ethereum = Object.assign(new EventEmitter(), {
+      request: async ({ method }) => {
+        if (method === "eth_chainId") return sepoliaId;
+        if (method === "eth_requestAccounts") return [chains.sepolia.address];
+        if (accounts?.[0] === chains.sepolia.address) ethereum.emit("disconnect");
+        return accounts;
+      },
+    });
+    await assert.rejects(connect("sepolia", { ethereum }, assert.fail), AccountChanged);
+    assert.deepEqual(ethereum.eventNames(), []);
   }
 });
 

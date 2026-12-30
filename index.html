@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Create a Kodofi test wallet with encrypted backup or connect a browser wallet. Send test ETH and SOL and track Ethereum, Solana and Bitcoin testnet activity.">
+  <meta name="description" content="Create an encrypted Kodofi test wallet or connect a browser wallet. Send test ETH, SOL, BTC and USDC and track Sepolia, Devnet and Signet activity.">
   <title>Kodofi · Testnet wallet</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
@@ -439,9 +439,17 @@
     </div>
     <div id="wallet-network" class="flex"></div>
     <div id="wallet-choices">
-      <div class="row wallet-subhead"><h3>Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
+      <div class="row wallet-subhead"><h3 id="wallet-subtitle">Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
       <div id="wallet-options"></div>
       <p id="wallet-help"></p>
+      <div id="wallet-mobile" hidden>
+        <a id="metamask-open" class="wallet-primary" rel="noreferrer noopener" referrerpolicy="no-referrer">
+          Open in MetaMask <svg class="icon up" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+        <button type="button" id="metamask-copy" class="wallet-secondary">Copy Kodofi link</button>
+        <p id="metamask-fallback" role="status" hidden></p>
+        <input id="metamask-url" aria-label="Kodofi link for the MetaMask browser" readonly hidden>
+      </div>
       <button id="wallet-switch" class="wallet-primary" hidden>Switch to Sepolia</button>
       <div id="local-options" hidden>
         <h3>Kodofi test wallet</h3>

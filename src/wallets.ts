@@ -47,17 +47,21 @@ const signing = "solana:signTransaction";
 
 export type Choice = { name: string; providers: Providers };
 
-export function discoverEthereum(target: EventTarget) {
+export function discoverEthereum(target: EventTarget, onNew?: () => void) {
   const announced = new Map<Ethereum, string>();
   target.addEventListener("eip6963:announceProvider", event => {
     const data = (event as CustomEvent).detail;
     const name = data?.info?.name;
-    if (typeof name !== "string" || !name.trim() || typeof data?.provider?.request !== "function") return;
+    if (typeof name !== "string" || !name.trim() || typeof data?.provider?.request !== "function" ||
+      /[\p{Cc}\p{Cf}]/u.test(name)) return;
     // Only use the wallet's plain text name. Never load an announced icon or URL.
-    if (announced.size < 30) announced.set(data.provider, name.trim().slice(0, 60));
+    if (announced.size < 30 && !announced.has(data.provider)) {
+      announced.set(data.provider, name.trim().slice(0, 60));
+      onNew?.();
+    }
   });
-  return (injected?: Providers["ethereum"]): Choice[] => {
-    target.dispatchEvent(new Event("eip6963:requestProvider"));
+  return (injected?: Providers["ethereum"], announce = true): Choice[] => {
+    if (announce) target.dispatchEvent(new Event("eip6963:requestProvider"));
     const available = new Map(announced);
     const legacy = Array.isArray(injected?.providers) && injected.providers.length ? injected.providers : [injected];
     for (const provider of legacy) {
@@ -70,14 +74,33 @@ export function discoverEthereum(target: EventTarget) {
   };
 }
 
-export function extensionChoices(chain: Chain, source: Providers, discover: ReturnType<typeof discoverEthereum>): Choice[] {
-  if (chain === "sepolia") return discover(source.ethereum);
+export function extensionChoices(chain: Chain, source: Providers, discover: ReturnType<typeof discoverEthereum>,
+  announce = true): Choice[] {
+  if (chain === "sepolia") return discover(source.ethereum, announce);
   if (chain === "signet") return source.unisat?.requestAccounts ? [{ name: "UniSat", providers: source }] : [];
   const phantom = source.phantom?.solana?.connect || getWallets().get().some(wallet => wallet.name === "Phantom");
   return phantom ? [{ name: "Phantom", providers: source }] : [];
 }
 
 export class WrongNetwork extends Error {}
+
+export class AccountChanged extends Error {}
+
+function matchesAccount(accounts: unknown, address: string) {
+  return Array.isArray(accounts) && typeof accounts[0] === "string" &&
+    accounts[0].toLowerCase() === address.toLowerCase();
+}
+
+// Recheck permission without opening a prompt. A mobile webview can suspend
+// event delivery while the user changes accounts in the native app.
+export async function checkEthereum(ethereum: Ethereum, address: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const authorized = await ethereum.request({ method: "eth_accounts" });
+  signal?.throwIfAborted();
+  if (!matchesAccount(authorized, address)) throw new AccountChanged();
+  if (await ethereum.request({ method: "eth_chainId" }) !== sepoliaId) throw new WrongNetwork("Select Sepolia in your wallet.");
+  signal?.throwIfAborted();
+}
 
 export async function switchToSepolia(ethereum: Ethereum) {
   await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: sepoliaId }] });
@@ -132,8 +155,9 @@ function first(accounts: unknown): string {
   return accounts[0];
 }
 
-// Every call is initiated by the user. No switch, sign, send or key import.
-export async function connect(chain: Chain, providers: Providers, changed: () => void): Promise<Connection> {
+// Only a wallet selection may request an account. Switching is a separate action.
+export async function connect(chain: Chain, providers: Providers, changed: () => void, signal?: AbortSignal): Promise<Connection> {
+  signal?.throwIfAborted();
   const { label, wallet } = chains[chain];
   const missing = new Error("No " + wallet + " detected. Use a compatible browser extension or paste a public address.");
   const wrongChain = new WrongNetwork("Select " + label + " in your wallet, then reconnect.");
@@ -145,8 +169,9 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     const eth = providers.ethereum;
     if (!eth?.request) throw missing;
     if (await eth.request({ method: "eth_chainId" }) !== sepoliaId) throw wrongChain;
+    signal?.throwIfAborted();
     account = first(await eth.request({ method: "eth_requestAccounts" }));
-    if (await eth.request({ method: "eth_chainId" }) !== sepoliaId) throw wrongChain;
+    signal?.throwIfAborted();
     provider = eth;
     ethereum = eth;
     events = ["accountsChanged", "chainChanged", "disconnect"];
@@ -154,6 +179,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     const btc = providers.unisat;
     if (!btc?.requestAccounts || !btc.getChain) throw missing;
     account = first(await btc.requestAccounts());
+    signal?.throwIfAborted();
     if ((await btc.getChain()).enum !== "BITCOIN_SIGNET") throw wrongChain;
     provider = btc;
     events = ["accountsChanged", "networkChanged"];
@@ -167,20 +193,48 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     provider = sol;
     events = ["accountChanged", "disconnect"];
   }
+  signal?.throwIfAborted();
   const address = publicId(chain, "address", account);
+  if (ethereum && /^0x0{40}$/i.test(address)) throw new AccountChanged();
   if (!provider.on || !provider.removeListener) throw missing;
   let active = true;
+  let ready = false;
+  // Some wallets echo the permission just granted once the webview resumes.
+  const subscriptions = events.map(event => {
+    const listener = (value?: unknown) => {
+      if (ethereum && event === "accountsChanged" && matchesAccount(value, address)) return;
+      if (ethereum && event === "chainChanged" && value === sepoliaId) return;
+      invalidate();
+    };
+    return { event, listener };
+  });
   function release() {
     if (!active) return;
     active = false;
-    for (const event of events) provider.removeListener(event, invalidate);
+    for (const { event, listener } of subscriptions) {
+      try { provider.removeListener(event, listener); } catch { /* The provider may already be gone. */ }
+    }
   }
   function invalidate() {
     if (!active) return;
     release();
-    changed();
+    if (ready) changed();
   }
-  for (const event of events) provider.on(event, invalidate);
+  signal?.addEventListener("abort", release, { once: true });
+  try {
+    for (const { event, listener } of subscriptions) {
+      if (!active) throw new AccountChanged();
+      provider.on(event, listener);
+    }
+    if (ethereum) await checkEthereum(ethereum, address, signal);
+    if (!active) throw new AccountChanged();
+    ready = true;
+  } catch (error) {
+    release();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", release);
+  }
   return { address, release, ...(ethereum ? { ethereum } : {}) };
 }
 

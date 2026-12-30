@@ -1,7 +1,7 @@
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
-import type { Connection } from "./wallets.ts";
+import { checkEthereum, type Connection } from "./wallets.ts";
 import { chooseWallet } from "./connect-ui.ts";
 import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
@@ -35,6 +35,7 @@ let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | nul
 let poll: number | undefined;
 let controller: AbortController | null = null;
 let connection: Connection | null = null;
+let recheck: AbortController | undefined;
 let revision = 0;
 const checkLabel = () => kind === "address" ? "Check balance" : "Check transaction";
 
@@ -94,6 +95,7 @@ function reset(keepWallet = false) {
   clearReading();
   tracking = null;
   if (!keepWallet) {
+    recheck?.abort();
     connection?.release();
     connection = null;
   }
@@ -352,6 +354,22 @@ export function leaveTestnets() {
   kind = "address";
   reset();
 }
+function verifyOnReturn() {
+  recheck?.abort();
+  const session = connection;
+  if (document.hidden || !session?.ethereum || session.local) return;
+  const check = recheck = new AbortController();
+  const invalidate = () => {
+    if (check.signal.aborted || session !== connection) return;
+    reset();
+    announce("Could not verify this account on Sepolia. Unlock your wallet and reconnect.");
+  };
+  const timeout = window.setTimeout(invalidate, 15_000);
+  check.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+  void checkEthereum(session.ethereum, session.address, check.signal)
+    .catch(invalidate).finally(() => clearTimeout(timeout));
+}
+document.addEventListener("visibilitychange", verifyOnReturn);
 window.addEventListener("pagehide", leaveTestnets);
 function openRecord(network: Chain, transaction?: string) {
   chain = network;

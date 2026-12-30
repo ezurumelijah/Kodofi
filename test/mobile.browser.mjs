@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const site = "https://ezurumelijah.github.io/Kodofi/";
+const landing = site + "?connect=metamask";
+const handoff = "https://link.metamask.io/dapp/" + landing.slice("https://".length);
+const android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/143.0 Mobile/15E148 Safari/604.1";
+const address = "0x" + "5".repeat(40);
+const html = await readFile("dist/index.html", "utf8");
+let browser;
+before(async () => { browser = await chromium.launch({ channel: "chrome" }); });
+after(async () => { await browser?.close(); });
+
+async function phone(t, userAgent = android, width = 390) {
+  const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, userAgent });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  // Exercise the built document, blocking every external request including the app link.
+  await page.route("**/*", route => {
+    const url = route.request().url();
+    if (url.split("?")[0] === site) return route.fulfill({ contentType: "text/html", body: html });
+    if (url === handoff) return route.fulfill({ status: 204 });
+    errors.push("Unexpected request to " + new URL(url).origin);
+    return route.abort();
+  });
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  return page;
+}
+
+// Only respond to explicit connection requests. No extension, keys or RPC needed.
+function inject({ address, announce = false, chain = "0xaa36a7" }) {
+  const events = new Map();
+  const state = window.wallet = { chain, calls: [], accounts: [address] };
+  const provider = {
+    isMetaMask: true,
+    on: (event, listener) => events.set(event, listener),
+    removeListener: (event, listener) => { if (events.get(event) === listener) events.delete(event); },
+    request: async ({ method, params }) => {
+      state.calls.push(method);
+      if (method === "eth_chainId") return state.delay ?? state.chain;
+      if (method === "wallet_switchEthereumChain") {
+        state.chain = params[0].chainId;
+        return null;
+      }
+      if (method === "eth_requestAccounts" && state.error) throw { code: state.error };
+      if (method === "eth_requestAccounts" || method === "eth_accounts") return state.accounts;
+      throw Error("Unsupported method");
+    },
+  };
+  if (announce) {
+    window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: { provider, info: { name: "MetaMask" } } }));
+  } else {
+    window.ethereum = provider;
+    window.dispatchEvent(new Event("ethereum#initialized"));
+  }
+}
+
+for (const [platform, agent, width] of [["Android", android, 320], ["iPhone", ios, 390]]) {
+  test(platform + " Chrome layout and fixed, referrer-free handoff", async t => {
+    const p = await phone(t, agent, width);
+    await p.addInitScript(granted => Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async value => {
+        if (!granted) throw Error("Clipboard blocked");
+        window.copied = value;
+      } },
+    }), platform === "iPhone");
+    await p.goto(site + "?private=draft#testnets");
+    await p.tap("#net-connect");
+    await p.waitForSelector("#metamask-open");
+    assert.equal(await p.getAttribute("#metamask-open", "href"), handoff);
+    await p.tap("#metamask-copy");
+    await p.waitForSelector("#metamask-fallback");
+    if (platform === "Android") {
+      assert(await p.isVisible("#metamask-url"));
+      assert.equal(await p.inputValue("#metamask-url"), landing);
+    } else assert.equal(await p.evaluate(() => window.copied), landing);
+    assert(await p.locator("#wallet-dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+    const request = p.waitForRequest(handoff);
+    await p.tap("#metamask-open");
+    assert.equal((await (await request).allHeaders()).referer, undefined);
+    await p.tap("#wallet-close");
+    for (const chain of ["devnet", "signet"]) {
+      await p.tap("[data-chain=" + chain + "]");
+      await p.tap("#net-connect");
+      assert(await p.isHidden("#wallet-mobile"));
+      await p.tap("#wallet-close");
+    }
+  });
+}
+
+test("in-app landing waits for injection and explicit consent, then rechecks on resume", async t => {
+  const p = await phone(t, android + " MetaMaskMobile");
+  await p.goto(landing);
+  await p.waitForSelector("#wallet-dialog");
+  assert.equal(p.url(), site);
+  assert(await p.isHidden("#wallet-mobile"));
+  await p.evaluate(inject, { address, chain: "0x1" });
+  await p.waitForSelector(".extension-option");
+  assert.deepEqual(await p.evaluate(() => wallet.calls), []);
+  await p.tap(".extension-option");
+  await p.waitForSelector("#wallet-switch");
+  assert.deepEqual(await p.evaluate(() => wallet.calls), ["eth_chainId"]);
+  await p.tap("#wallet-switch");
+  await p.waitForSelector("#wallet-dialog", { state: "hidden" });
+  assert.equal(await p.inputValue("#net-input"), address);
+  assert.deepEqual(await p.evaluate(() => wallet.calls), [
+    "eth_chainId", "wallet_switchEthereumChain", "eth_chainId", "eth_chainId", "eth_requestAccounts", "eth_accounts", "eth_chainId",
+  ]);
+  await p.tap("#net-receive");
+  await p.evaluate(() => {
+    wallet.accounts = [];
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await p.waitForFunction(() => document.querySelector("#net-connect").textContent === "Connect wallet");
+  assert.equal(await p.inputValue("#net-input"), "");
+  assert.equal(await p.evaluate(() => wallet.calls.at(-1)), "eth_accounts");
+  assert(!await p.locator("#receive-panel").evaluate((el, address) => el.textContent.includes(address), address));
+});
+
+test("late EIP-6963 replaces the link, supports retry and cancels a delayed preflight", async t => {
+  const p = await phone(t);
+  await p.goto(landing);
+  await p.waitForSelector("#metamask-open");
+  await p.evaluate(inject, { address, announce: true });
+  await p.waitForSelector(".extension-option");
+  assert(await p.isHidden("#wallet-mobile"));
+  for (const [code, message] of [[4001, "declined"], [-32002, "already open"]]) {
+    await p.evaluate(code => wallet.error = code, code);
+    await p.tap(".extension-option");
+    await p.waitForFunction(text => document.querySelector("#wallet-message").textContent.includes(text), message);
+    assert.equal(await p.inputValue("#net-input"), "");
+  }
+  await p.evaluate(() => {
+    wallet.calls = [];
+    wallet.error = null;
+    wallet.delay = new Promise(resolve => { wallet.resume = resolve; });
+  });
+  await p.tap(".extension-option");
+  await p.waitForFunction(() => wallet.calls.length);
+  await p.evaluate(() => {
+    document.querySelector("#wallet-close").click();
+    wallet.resume(wallet.chain);
+  });
+  assert.deepEqual(await p.evaluate(() => wallet.calls), ["eth_chainId"]);
+  assert.equal(await p.inputValue("#net-input"), "");
+});

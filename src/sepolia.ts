@@ -2,7 +2,7 @@ import { examples } from "./addresses.ts";
 import { assetFor, parseAmount } from "./payments.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, hex, publicId, sepoliaId } from "./testnets.ts";
-import type { Ethereum } from "./wallets.ts";
+import { AccountChanged, checkEthereum, WrongNetwork, type Ethereum } from "./wallets.ts";
 import { encodeUsdc, ethUsdc, usdc } from "./usdc.ts";
 
 export const ethText = (wei: bigint) => quantityText(wei, 18) + " ETH";
@@ -39,14 +39,13 @@ function recipient(text: string, from: string) {
 }
 
 async function verifySigner(provider: Ethereum, from: string, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const accounts = await provider.request({ method: "eth_accounts" });
-  requireTransfer(Array.isArray(accounts) && typeof accounts[0] === "string" && same(accounts[0], from),
-    "Account changed. Reconnect your wallet and review again.");
-  signal.throwIfAborted();
-  const chain = await provider.request({ method: "eth_chainId" });
-  requireTransfer(chain === sepoliaId, "Select Ethereum Sepolia and reconnect your wallet.");
-  signal.throwIfAborted();
+  try {
+    await checkEthereum(provider, from, signal);
+  } catch (error) {
+    if (error instanceof AccountChanged) throw new TransferError("Account changed. Reconnect your wallet and review again.");
+    if (error instanceof WrongNetwork) throw new TransferError("Select Ethereum Sepolia and reconnect your wallet.");
+    throw error;
+  }
 }
 
 export type Transfer = Readonly<{ from: string; to: string; value: bigint; token?: boolean }>;
