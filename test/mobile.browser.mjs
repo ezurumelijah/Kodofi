@@ -315,6 +315,74 @@ test("lookalike recipient and disproportionate gas require fresh acknowledgement
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("live balances and history follow the same address, refresh while open and clear together", async t => {
+  const p = await phone(t, android, 320);
+  await p.clock.install();
+  await p.addInitScript(inject, { address });
+  const hash = "0x" + "e".repeat(64);
+  const headers = { "access-control-allow-origin": "*" };
+  let reads = 0;
+  let history = 0;
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    let result = null;
+    if (method === "eth_chainId") result = "0xaa36a7";
+    if (method === "eth_getBalance" && params[0] === address) {
+      result = ++reads === 1 ? "0xde0b6b3a7640000" : "0x1bc16d674ec80000";
+    }
+    return r.fulfill({ headers, json: { jsonrpc: "2.0", id: 1, result } });
+  });
+  await p.route("https://eth-sepolia.blockscout.com/api/v2/**", r => {
+    if (r.request().url().endsWith("/blocks/0")) return r.fulfill({ headers, json: {
+      hash: "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9",
+    } });
+    if (!r.request().url().endsWith("/addresses/" + address + "/transactions")) return r.abort();
+    history++;
+    return r.fulfill({ headers, json: { items: [{
+      hash, from: { hash: "0x" + "6".repeat(40) }, to: { hash: address }, status: "ok", block_number: 12,
+      value: "1000000000000000000", raw_input: "0x", timestamp: "2026-08-14T10:00:00Z",
+    }] } });
+  });
+  await p.goto(site);
+  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Balances", "History", "Markets"]);
+  assert.equal(await p.locator("#simulator, #dashboard, #history-list").count(), 0);
+  assert.equal(await p.evaluate(() => localStorage.getItem("kodofi.demo.v1")), null);
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#watch-connected");
+  assert.equal(history + reads, 0);
+  await p.tap("#watch-connected");
+  await p.waitForSelector("#recent-entries button");
+  await p.waitForSelector("#accounts-refresh:enabled");
+  assert.equal(await p.innerText(".account-amount"), "1 ETH");
+  await p.tap('#recent-activity a[href="#history"]');
+  await p.waitForSelector("#history-content");
+  assert.match(await p.innerText("#feed-entries"), /Received/);
+  assert.equal(await p.innerText("#feed-entries .feed-amount"), "+1 ETH");
+  await p.fill("#feed-search", "missing");
+  assert(await p.isDisabled("#feed-export"));
+  await p.fill("#feed-search", "Received");
+  await p.clock.fastForward(61_000);
+  await p.waitForFunction(() => document.querySelector(".account-amount")?.textContent === "2 ETH");
+  await p.waitForSelector("#history-refresh:enabled");
+  assert.deepEqual([history, reads], [2, 2]);
+  assert.equal(await p.inputValue("#feed-search"), "Received");
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await p.tap("#feed-entries button");
+  await p.waitForSelector("#net-input");
+  assert.equal(await p.inputValue("#net-input"), hash);
+  await p.clock.fastForward(61_000);
+  assert.deepEqual([history, reads], [2, 2]);
+  await p.tap("#portfolio-return");
+  await p.waitForSelector("#history-content");
+  await p.tap('.views a[href="#balances"]');
+  await p.tap("#accounts-clear");
+  await p.tap('.views a[href="#history"]');
+  await p.waitForSelector("#history-welcome");
+  assert.equal(await p.locator("#feed-entries button, .account-amount").count(), 0);
+  assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
+});
+
 test("token scan excludes an imitation USDC, rejects a wrong network and clears results when edited", async t => {
   const p = await phone(t, android, 320);
   const endpoints = {
@@ -343,7 +411,7 @@ test("token scan excludes an imitation USDC, rejects a wrong network and clears 
     });
   }
   await p.goto(site + "#portfolio");
-  await p.tap('#portfolio a[href="#tokens"]');
+  await p.tap('#balances a[href="#tokens"]');
   await p.fill("#token-owner", address);
   await p.tap("#custom-tokens summary");
   await p.fill("#custom-contract", "0x" + "7".repeat(40));
@@ -367,7 +435,7 @@ test("token scan excludes an imitation USDC, rejects a wrong network and clears 
   assert.equal(await p.locator("#custom-list code").count(), 0);
 });
 
-test("markets show manual holdings separately, redact partial totals and clear entries on entering Demo", async t => {
+test("markets keep manual holdings separate and withhold partial totals until all prices return", async t => {
   const p = await phone(t, android, 320);
   const urls = [];
   let offline = false;
@@ -383,7 +451,7 @@ test("markets show manual holdings separately, redact partial totals and clear e
   });
   await p.goto(site + "#portfolio");
   assert.equal(urls.length, 0);
-  await p.tap('#portfolio a[href="#markets"]');
+  await p.tap('.views a[href="#markets"]');
   await p.waitForSelector("#market-chart input");
   await p.fill("#market-quantity", "2.12345");
   await p.fill("#market-cost", "75");
@@ -397,8 +465,12 @@ test("markets show manual holdings separately, redact partial totals and clear e
   await p.tap("#market-refresh");
   await p.waitForSelector("#market-refresh:enabled");
   assert.match(await p.innerText("#market-total"), /Waiting/);
-  await p.tap('.views a[href="#overview"]');
-  await p.waitForSelector("#dashboard");
+  await p.tap('.views a[href="#balances"]');
+  await p.waitForSelector("#accounts-welcome");
+  assert.equal(await p.locator(".market-position").count(), 1);
+  assert.equal(await p.locator(".account-amount").count(), 0);
+  await p.reload();
+  await p.waitForSelector("#accounts-welcome");
   assert.equal(await p.locator(".market-position").count(), 0);
 });
 
@@ -445,14 +517,17 @@ test("late hashes stay on the original network and a mismatched receipt cannot c
   assert.equal(await p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length), 1);
 });
 
-test("opening the demo discards any later wallet result", async t => {
+test("leaving Wallet keeps late submission updates separate from actual network history", async t => {
   const p = await pendingSend(t);
   await p.evaluate(() => location.hash = "#overview");
-  await p.waitForSelector("#dashboard");
+  await p.waitForSelector("#balances");
   await p.evaluate(() => wallet.sent("0x" + "c".repeat(64)));
+  await p.tap('.views a[href="#history"]');
+  await p.waitForSelector("#history-welcome");
+  assert.equal(await p.locator("#feed-entries button").count(), 0);
   await p.evaluate(() => location.hash = "#testnets");
   await p.waitForSelector("#net-connect");
-  assert.equal(await p.locator(".update-entry").count(), 0);
+  assert.equal(await p.locator(".update-entry").count(), 1);
   assert.equal(await p.inputValue("#net-input"), "");
 });
 

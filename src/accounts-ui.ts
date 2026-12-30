@@ -3,8 +3,6 @@ import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
 import { downloadText, element, find, icon } from "./ui.ts";
 import { exportActivity, searchActivity } from "./feed.ts";
-import { showMarkets } from "./market-ui.ts";
-import { clearTokens } from "./tokens-ui.ts";
 
 type Balance = Extract<Reading, { kind: "address" }>;
 type Selection = { chain: Chain; address: string; balance?: Balance };
@@ -14,6 +12,7 @@ type Account = Selection & {
   balanceError?: string;
   entries?: Entry[];
   activityError?: string;
+  requested: number;
 };
 const networks = Object.keys(chains) as Chain[];
 const accounts = new Map<Chain, Account>();
@@ -22,8 +21,11 @@ const statusFilter = find<HTMLSelectElement>("#feed-status");
 const cards = find("#account-cards");
 const refresh = find<HTMLButtonElement>("#accounts-refresh");
 const more = find<HTMLButtonElement>("#feed-more");
-const track = find<HTMLButtonElement>("#track-account");
-const description = find("#track-description");
+const historyRefresh = find<HTMLButtonElement>("#history-refresh");
+const back = find<HTMLAnchorElement>("#portfolio-return");
+const refreshPeriod = 60_000;
+let currentPage = "";
+let timer: number | undefined;
 const pageSize = 6;
 const search = find<HTMLInputElement>("#feed-search");
 const download = find<HTMLButtonElement>("#feed-export");
@@ -39,8 +41,7 @@ function resetFilters() {
   visible = pageSize;
 }
 
-export function offerTracking(selection?: Required<Selection>) {
-  find("#net-track").hidden = !selection;
+function offer(track: HTMLButtonElement, description: HTMLElement, selection?: Selection) {
   track.onclick = null;
   description.textContent = "";
   if (!selection) return;
@@ -48,15 +49,25 @@ export function offerTracking(selection?: Required<Selection>) {
   const previous = accounts.get(chain);
   const same = previous && (chain === "sepolia" ? previous.address.toLowerCase() === address.toLowerCase()
     : previous.address === address);
-  track.textContent = same ? "Update portfolio" : previous ? "Replace tracked account" : "Track in portfolio";
+  track.textContent = previous && !same ? "Replace followed address" : "View balances & history";
   description.textContent = (previous && !same ? "Replaces " + short(previous.address) + ". " : "")
-    + "Shares this address with " + providers[chain] + " for recent activity. Watch only in this tab.";
+    + "Follow " + short(address) + " in this tab using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + ". Watch only.";
   const checked = new Date();
   track.onclick = () => {
     resetFilters();
     watch(selection, checked);
-    location.hash = "#portfolio";
+    location.hash = "#balances";
   };
+}
+
+export function offerTracking(selection?: Required<Selection>) {
+  find("#net-track").hidden = !selection || !find("#connected-watch").hidden;
+  offer(find<HTMLButtonElement>("#track-account"), find("#track-description"), selection);
+}
+
+export function offerConnected(selection?: Selection) {
+  find("#connected-watch").hidden = !selection;
+  offer(find<HTMLButtonElement>("#watch-connected"), find("#watch-description"), selection);
 }
 
 function issue(reason: unknown) {
@@ -69,7 +80,7 @@ function issue(reason: unknown) {
 function watch(selection: Selection, checked?: Date) {
   const { chain, address, balance } = selection;
   accounts.get(chain)?.request.abort();
-  const account: Account = { chain, address, request: new AbortController(),
+  const account: Account = { chain, address, request: new AbortController(), requested: Date.now(),
     ...(balance && checked ? { balance, checked } : {}) };
   accounts.set(chain, account);
   const signal = AbortSignal.any([account.request.signal, AbortSignal.timeout(20_000)]);
@@ -99,7 +110,7 @@ function renderCard(chain: Chain) {
   top.append(icon(net.asset, "coin"), label);
   card.append(top);
   if (!account) {
-    const add = element("button", "account-add", "Track " + net.asset);
+    const add = element("button", "account-add", "Add " + net.asset + " address");
     add.append(icon("arrow"));
     add.onclick = () => openWallet(chain);
     card.append(add);
@@ -152,7 +163,12 @@ function renderEntry(entry: Entry) {
   row.append(network, type, element("span", "feed-state state-" + status.toLowerCase(), status),
     element("span", "feed-time", time !== null ? date.format(time) : status === "Pending" ? "Awaiting block" : "Time unknown"),
     value, icon("chevron"));
-  row.onclick = () => openWallet(chain, id);
+  row.onclick = () => {
+    const history = currentPage === "#history";
+    back.href = history ? "#history" : "#balances";
+    find("#portfolio-return span").textContent = history ? "Back to history" : "Back to balances";
+    openWallet(chain, id);
+  };
   return row;
 }
 
@@ -180,16 +196,51 @@ function renderFeed() {
 
 function render() {
   const empty = accounts.size === 0;
-  find("#accounts-content").hidden = find("#portfolio-return").hidden = refresh.hidden = empty;
-  find("#accounts-welcome").hidden = !empty;
-  refresh.disabled = [...accounts.values()].some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
+  const followed = [...accounts.values()];
+  find("#accounts-content").hidden = find("#history-content").hidden = back.hidden = empty;
+  refresh.hidden = historyRefresh.hidden = empty;
+  find("#accounts-welcome").hidden = find("#history-welcome").hidden = !empty;
+  refresh.disabled = historyRefresh.disabled = followed.some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
   for (const option of networkFilter.options) option.disabled = !!option.value && !accounts.has(option.value as Chain);
   cards.replaceChildren(...(empty ? [] : networks.map(renderCard)));
+  find("#history-accounts").replaceChildren(...followed.map(({ chain, address }) => {
+    const net = chains[chain];
+    const chip = element("a", "flex", net.label + " · " + short(address) + (address === net.address ? " · Example" : ""));
+    chip.prepend(icon(net.asset, "coin"));
+    chip.append(icon("arrow"));
+    chip.title = address;
+    chip.href = explorerLink(chain, "address", address);
+    chip.target = "_blank";
+    chip.rel = "noopener noreferrer";
+    return chip;
+  }));
+  const latest = followed.flatMap(a => a.entries ?? []).sort(newestFirst).slice(0, 3);
+  find("#recent-entries").replaceChildren(...latest.map(renderEntry));
+  find("#recent-note").textContent = followed.some(a => !a.entries && !a.activityError) ? "Loading activity…" :
+    followed.some(a => a.activityError) ? "Some activity is unavailable." : latest.length ? "" : "No recent transactions found.";
   renderFeed();
+  scheduleRefresh();
 }
 
-export function clearAccounts() {
-  clearTokens();
+function scheduleRefresh() {
+  clearTimeout(timer);
+  if (!accounts.size || document.hidden || !["#balances", "#history"].includes(currentPage)) return;
+  const earliest = Math.min(...[...accounts.values()].map(a => a.requested));
+  timer = window.setTimeout(() => {
+    if (document.hidden) return;
+    for (const { chain, address, requested } of [...accounts.values()]) {
+      if (Date.now() - requested >= refreshPeriod) watch({ chain, address });
+    }
+    scheduleRefresh();
+  }, Math.max(0, earliest + refreshPeriod - Date.now()));
+}
+
+export function showAccounts(page: string) {
+  currentPage = page;
+  scheduleRefresh();
+}
+
+function clearAccounts() {
   for (const account of accounts.values()) account.request.abort();
   accounts.clear();
   resetFilters();
@@ -201,11 +252,13 @@ export function setupAccounts(open: typeof openWallet) {
   find("#accounts-examples").onclick = () => {
     for (const chain of networks) watch({ chain, address: chains[chain].address });
   };
-  refresh.onclick = () => {
+  refresh.onclick = historyRefresh.onclick = () => {
     for (const { chain, address } of accounts.values()) watch({ chain, address });
   };
-  find("#accounts-clear").onclick = () => { clearAccounts(); showMarkets(false, true); };
+  find("#accounts-clear").onclick = clearAccounts;
   search.oninput = networkFilter.onchange = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
   more.onclick = () => { visible += pageSize; renderFeed(); };
   window.addEventListener("pagehide", clearAccounts);
+  document.addEventListener("visibilitychange", scheduleRefresh);
+  render();
 }

@@ -7,7 +7,7 @@ import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
 import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
-import { offerTracking, setupAccounts } from "./accounts-ui.ts";
+import { offerTracking, offerConnected, setupAccounts } from "./accounts-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 
@@ -84,6 +84,7 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
 }
 
 function connectionLabel() {
+  offerConnected(connection ? { chain, address: connection.address } : undefined);
   const info = find("#local-session");
   switchAccount.hidden = !connection?.local;
   manage.hidden = !connection?.paired;
@@ -140,7 +141,7 @@ function reset(keepWallet = false) {
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
       : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
     : "Checking sends the " + identifier + " to " + net.service +
-    (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
+    (balance ? ". Choose View balances & history to follow the account in this tab." : ". Kodofi clears the lookup when you leave this view.");
   resetReceive(receiving, chain, connection, id => openRecord(chain, id));
 }
 

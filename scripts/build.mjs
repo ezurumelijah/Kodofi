@@ -26,7 +26,7 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
     name + "\n" + await readFile("node_modules/" + name + "/LICENSE", "utf8")),
 ]);
 
-// Bundle a single offline file so the demo works from a download, even over file://.
+// Keep live wallet views in a single file. The optional offline example has a separate entry point.
 const page = html
   .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts, receive, wallet].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))

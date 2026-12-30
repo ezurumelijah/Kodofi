@@ -20,7 +20,7 @@ function render() {
   badge.textContent = String(unread.size);
   clear.hidden = !updates.length;
   find("#updates-help").textContent = updates.length
-    ? "Select an update to check its transaction. Records stay in this tab until you reload or open the demo."
+    ? "Select an update to check its transaction. Records stay in this tab until you clear them or reload."
     : "New sends and transfers detected while watching Receive will appear here.";
   list.replaceChildren(...updates.map(({ chain, id, status, time, incoming }) => {
     const button = element("button", "update-entry");

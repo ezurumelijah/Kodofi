@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kodofi · Offline simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
+  <style>/* styles */</style>
+</head>
+<body>
+  <!-- symbols -->
+  <header><div class="wrap mast">
+    <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
+    <nav class="views" aria-label="Wallet">
+      <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Demo</a>
+      <a href="#history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>Demo history</a>
+      <a href="#transfers"><svg class="icon"><use href="#swap"/></svg>Simulator</a>
+    </nav>
+    <div class="flex links"><span class="demo-badge">Demo wallet</span>
+      <a href="https://github.com/ezurumelijah/Kodofi" aria-label="View source on GitHub" class="source"><svg class="icon"><use href="#github"/></svg><span>View source</span><svg class="icon up"><use href="#arrow"/></svg></a>
+    </div>
+  </div></header>
+  <p id="storage-note" class="wrap" role="status" hidden></p>
+  <main class="wrap" id="dashboard" hidden>
+    <div class="row page-heading">
+      <h1>Demo portfolio</h1>
+      <a class="deposit-link" href="#transfers">
+        <svg class="icon"><use href="#arrow"/></svg><span id="deposit-state"></span>
+        <svg class="icon"><use href="#chevron"/></svg>
+      </a>
+      <div class="pay-actions">
+        <button class="send" data-mode="send" aria-haspopup="dialog"><svg class="icon up"><use href="#arrow"/></svg>Send</button>
+        <button data-mode="receive" aria-haspopup="dialog"><svg class="icon inbound"><use href="#arrow"/></svg>Receive</button>
+      </div>
+    </div>
+    <div class="summary">
+      <section aria-label="Portfolio balance" class="overview-card">
+        <div class="flex total-label"><span id="total-label">Total balance</span>
+          <button id="privacy" aria-label="Hide portfolio balances"><svg class="icon"><use href="#eye"/></svg></button>
+        </div>
+        <div class="portfolio-amount"><span id="total"></span> <span>USD</span></div>
+        <div id="delta" class="flex"></div>
+        <div class="ranges" id="periods" role="group" aria-label="Portfolio time range"></div>
+        <div id="trend"></div>
+      </section>
+      <section class="allocation surface" aria-labelledby="allocation-title">
+        <h2 id="allocation-title">Allocation</h2>
+        <div id="composition">
+          <div class="donut" aria-hidden="true">
+            <svg viewBox="0 0 120 120" id="ring"></svg>
+            <div><strong id="asset-count"></strong><span id="count-label">Assets</span></div>
+          </div>
+          <ul id="legend"></ul>
+        </div>
+      </section>
+    </div>
+    <section class="surface activity" id="activity" hidden aria-labelledby="activity-title">
+      <div class="row"><h2 id="activity-title">Recent activity</h2><button id="reset-payments">Reset transfers</button></div>
+      <ul id="payment-list"></ul>
+      <a id="more-payments" href="#history">View full history <svg class="icon"><use href="#arrow"/></svg></a>
+    </section>
+    <section class="surface assets" aria-labelledby="assets-title">
+      <div class="row">
+        <h2 id="assets-title">Your assets</h2>
+        <div class="asset-tools flex">
+          <div class="search-box"><svg class="icon"><use href="#search"/></svg>
+            <input type="search" aria-label="Search assets" id="filter" placeholder="Search" autocomplete="off">
+          </div>
+          <div class="sort-box"><svg class="icon"><use href="#sort-icon"/></svg>
+            <select aria-label="Sort assets" id="sort">
+              <option value="value">Value</option><option value="name">Name</option>
+              <option value="gainers">Top gainers</option><option value="losers">Top losers</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Asset</th><th>Price</th><th>24h change</th><th>Last 7 days</th><th>Balance</th><th>Value</th></tr></thead>
+        <tbody id="positions"></tbody>
+      </table>
+      <div id="no-match" hidden>No matching assets. <button>Clear search</button></div>
+      <span class="sr-only" id="matches" role="status"></span>
+    </section>
+  </main>
+  <main class="wrap" id="history" hidden>
+    <div class="row page-heading">
+      <h1>Demo history</h1>
+      <div class="pay-actions">
+        <button id="history-privacy" aria-label="Hide portfolio balances"><svg class="icon"><use href="#eye"/></svg></button>
+        <button class="send" id="export-history"><svg class="icon"><use href="#save"/></svg>Export CSV</button>
+      </div>
+    </div>
+    <section class="surface" aria-label="Demo transactions">
+      <form id="history-filters" autocomplete="off">
+        <label class="lookup">Search
+          <span><svg class="icon"><use href="#search"/></svg>
+          <input type="search" id="history-query" placeholder="Address, network or ID"></span>
+        </label>
+        <label>Asset<select id="history-asset"><option value="">All</option></select></label>
+        <label>Type<select id="history-type"><option value="">All</option><option>Sent</option><option>Received</option><option value="Deposit">Simulator</option></select></label>
+        <label>Status<select id="history-status"><option value="">All</option><option>Completed</option><option>Confirming</option><option>Rechecking</option><option>Settled</option><option>Stale</option></select></label>
+        <label>From<input id="history-from" type="date"></label>
+        <label>To<input id="history-to" type="date"></label>
+      </form>
+      <div class="row history-count">
+        <span id="history-count" role="status"></span>
+        <button id="clear-filters">Clear filters</button>
+      </div>
+      <div class="history-grid history-labels" aria-hidden="true">
+        <span>Transaction</span><span>Updated</span><span>Recipient / scenario</span><span>Status</span><span>Amount</span>
+      </div>
+      <ul id="history-list"></ul>
+      <div id="history-empty" hidden>No matching transactions. Try changing your filters.</div>
+      <button id="history-more" hidden>Show more</button>
+      <div class="row history-foot">
+        <span id="history-hint">Demo activity stays in this browser. Public addresses are shortened.</span>
+        <button id="history-reset">Reset transfers</button>
+      </div>
+    </section>
+    <p id="history-tip" hidden>Try a simulated send or receive in the <a href="#overview">demo portfolio</a> to add your first receipt.</p>
+  </main>
+  <main class="wrap" id="simulator" hidden>
+    <h1>Transfer simulator</h1>
+    <p class="intro">Follow one deposit through a network problem. Step through the events to see when funds become available.</p>
+    <div class="scenarios" role="group" aria-label="Choose a scenario">
+      <button aria-pressed="true"><svg class="icon"><use href="#copy"/></svg><span></span></button>
+      <button aria-pressed="false"><svg class="icon"><use href="#branch"/></svg><span></span></button>
+      <button aria-pressed="false"><svg class="icon"><use href="#wifi"/></svg><span></span></button>
+    </div>
+    <p id="replay-warning" role="alert" hidden>This deposit funded a send. Reset your transfers in the <a href="#overview">demo portfolio</a> before rewinding it.</p>
+    <div class="workspace">
+      <section class="wallet" aria-label="Simulated wallet">
+        <div class="balance">
+          <svg id="wave" aria-hidden="true" viewBox="0 0 540 236" preserveAspectRatio="none"></svg>
+          <div class="row">
+            <span>Available balance</span>
+            <span class="badge" id="network">Simulation</span>
+          </div>
+          <div class="value"><span id="available"></span> <span>USDC</span></div>
+          <div class="pending"><span class="clock" aria-hidden="true"></span> Pending <strong id="pending"></strong></div>
+        </div>
+        <div class="receipt">
+          <div class="row">
+            <div class="flex"><div class="incoming"><svg class="icon"><use href="#arrow"/></svg></div>
+              <div><h2>Incoming transfer</h2>
+                <button id="edit-amount" aria-label="Edit incoming amount"><span id="amount"></span><svg class="icon"><use href="#edit"/></svg></button>
+              </div>
+            </div>
+            <span class="status" id="status"></span>
+          </div>
+          <div class="meter" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="row confirmation"><span id="confirmations"></span><span id="block"></span></div>
+          <button id="save-deposit"><svg class="icon"><use href="#save"/></svg>Download demo receipt</button>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="timeline">
+        <div class="row"><h2 id="timeline">Event timeline</h2><span id="counter"></span></div>
+        <ol id="events"></ol>
+        <div class="controls">
+          <button class="round" id="restart-events" title="Restart" aria-label="Restart"><svg class="icon"><use href="#restart"/></svg></button>
+          <button class="round" id="back" title="Previous event" aria-label="Previous event"><svg class="icon back"><use href="#arrow"/></svg></button>
+          <button id="next"><span>Next event</span><svg class="icon"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+    </div>
+    <div id="announce" role="status" class="sr-only"></div>
+  </main>
+  <footer class="wrap">Offline example · All balances and payments are fictional</footer>
+  <dialog id="asset-dialog" aria-labelledby="asset-title">
+    <div class="row">
+      <h2 id="asset-title" class="identity"></h2>
+      <button aria-label="Close asset details" class="round" id="close-asset"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <div class="detail-price" id="quote"></div>
+    <div id="quote-change" class="flex"></div>
+    <div id="price-trend"></div>
+    <div id="asset-periods" class="ranges" role="group" aria-label="Asset time range"></div>
+    <dl class="facts">
+      <div><dt>Available</dt><dd id="units-held"></dd></div>
+      <div><dt>Holding value</dt><dd id="holding-value"></dd></div>
+      <div><dt>Portfolio share</dt><dd id="share"></dd></div>
+      <div><dt>24h low</dt><dd id="low"></dd></div>
+      <div><dt>24h high</dt><dd id="high"></dd></div>
+    </dl>
+    <div class="pay-actions">
+      <button class="send" data-mode="send" aria-haspopup="dialog"><svg class="icon up"><use href="#arrow"/></svg>Send</button>
+      <button data-mode="receive" aria-haspopup="dialog"><svg class="icon inbound"><use href="#arrow"/></svg>Receive</button>
+    </div>
+    <a href="#transfers" id="open-receipt">View USDC transfer <svg class="icon"><use href="#arrow"/></svg></a>
+    <p class="price-note">Simulated prices · Dec 29, 2026 at 12:00 UTC</p>
+  </dialog>
+  <dialog id="deposit-dialog" aria-labelledby="edit-title">
+    <form>
+      <h2 id="edit-title">Change the deposit</h2>
+      <label for="deposit">Amount in USDC</label>
+      <input id="deposit" name="deposit" required maxlength="12" inputmode="decimal" autocomplete="off" aria-describedby="hint">
+      <p id="hint">Enter 0.000001 to 9,999 USDC with up to six decimal places.</p>
+      <div class="controls"><button id="cancel" type="button">Cancel</button><button type="submit">Apply amount</button></div>
+    </form>
+  </dialog>
+  <dialog id="payment-dialog" aria-labelledby="pay-title" aria-describedby="pay-note">
+    <div class="row pay-header">
+      <div class="flex"><span id="pay-emblem"></span><h2 id="pay-title" tabindex="-1">Send</h2></div>
+      <button class="round" id="pay-close" aria-label="Close transfer"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <p id="pay-note">Simulation only. No real funds move.</p>
+    <form id="payment-form" novalidate>
+      <div class="pay-pair">
+        <div>
+          <label for="pay-asset">Asset</label>
+          <div class="picker asset-picker"><span id="asset-logo"></span><select id="pay-asset"></select></div>
+        </div>
+        <div>
+          <label for="pay-network">Network</label>
+          <div class="picker"><select id="pay-network"></select></div>
+        </div>
+      </div>
+      <div id="recipient-fields">
+        <div class="row field-header">
+          <label for="pay-to">Recipient</label>
+          <button type="button" id="pay-sample">Use sample</button>
+        </div>
+        <input id="pay-to" placeholder="Kodofi demo address" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="pay-error">
+        <div class="row scan-line">
+          <button type="button" id="pay-scan"><svg class="icon"><use href="#qr"/></svg>Load QR image</button>
+          <input type="file" id="pay-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <span id="scan-note" role="status"></span>
+        </div>
+      </div>
+      <div id="receive-fields" hidden>
+        <div class="qr-wrap"><canvas id="request-qr" role="img" aria-label="QR code for this demo receive request"></canvas></div>
+        <div id="request-text"></div>
+        <div class="row qr-actions">
+          <button type="button" id="pay-copy"><svg class="icon"><use href="#copy"/></svg><span>Copy address</span></button>
+          <a id="pay-save" download="Kodofi-request.png"><svg class="icon"><use href="#save"/></svg>Save QR</a>
+        </div>
+        <p id="copy-note" role="status"></p>
+        <a class="guest-link" href="?guest=1" target="_blank" rel="noopener">Try this QR in a temporary wallet ↗</a>
+      </div>
+      <div class="row field-header">
+        <label for="pay-amount">Amount</label>
+        <button type="button" id="pay-max">Max</button>
+        <span id="optional" hidden>Optional for QR</span>
+      </div>
+      <div class="money">
+        <input id="pay-amount" placeholder="0.00" inputmode="decimal" maxlength="40" autocomplete="off" aria-describedby="pay-error">
+        <strong id="pay-unit"></strong>
+      </div>
+      <div class="row small-line"><span id="pay-usd"></span><span id="pay-available"></span></div>
+      <div id="pay-fees" class="row"><span>Simulated fee</span><strong id="pay-fee"></strong></div>
+      <p id="pay-error" role="alert" hidden></p>
+      <button class="primary" id="pay-review" type="submit">Review send</button>
+    </form>
+    <div id="pay-summary" hidden>
+      <div id="pay-result"></div>
+      <dl class="facts" id="pay-facts"></dl>
+      <p id="pay-result-note"></p>
+      <div class="flex confirm-actions">
+        <button id="pay-edit">Edit</button>
+        <button id="pay-download" hidden><svg class="icon"><use href="#save"/></svg>Save receipt</button>
+        <button id="pay-confirm" class="primary">Confirm send</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title">Reset demo transfers?</h2>
+    <p>Remove all sends, receipts and fees from this demo wallet. Your USDC simulator stays at its current step.</p>
+    <div class="flex confirm-actions">
+      <button id="keep-payments">Cancel</button>
+      <button id="clear-payments" class="primary">Reset transfers</button>
+    </div>
+  </dialog>
+  <script>/* bundle */</script>
+</body>
+</html>

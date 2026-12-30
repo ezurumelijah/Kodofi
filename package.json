@@ -13,6 +13,7 @@
     "test": "node --test test/*.test.mjs",
     "test:browser": "node --test test/*.browser.mjs",
     "build": "node scripts/build.mjs",
+    "example:offline": "npm run build && node scripts/offline.mjs",
     "verify": "npm run check && npm test && npm run build"
   },
   "overrides": {
