@@ -143,7 +143,7 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
   find("#receive-intro").textContent = connection
     ? "Match the full address with your wallet before sharing it. " + (chain === "signet"
       ? "Checks show confirmed net credits to this address." : "Checks cover direct " + net.asset + " transfers only.")
-    : "Connect " + (chain === "sepolia" ? "your " : "") + net.wallet + " on " + net.label +
+    : "Connect a Kodofi test wallet or " + (chain === "sepolia" ? "an Ethereum wallet" : net.wallet) + " on " + net.label +
       " to share a public receive address. No signature is requested.";
   find("#receive-warning").textContent = "Use " + label + " only. Verify the network in the sending wallet. " +
     (chain === "sepolia" ? "Never send mainnet funds." : "This QR cannot enforce " + net.label + ".");

@@ -17,8 +17,10 @@
 .wallet-secondary { color: var(--green); margin-top: 3px; }
 #wallet-dialog #wallet-message, #wallet-dialog .local-caution { padding: 12px 14px; border-radius: 12px; color: #754513; background: #fff3d7; }
 #local-options { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
-#local-form label { margin: 14px 0 7px; }
-#local-form input { font-size: 16px; border: 1px solid #cdd8d0; min-height: 44px; }
+#local-form label, #local-approval label { display: block; margin: 14px 0 7px; font-size: 14px; }
+#local-form input, #local-approval input { width: 100%; border-radius: 10px; padding: 10px; font-size: 16px; border: 1px solid #cdd8d0; min-height: 44px; }
+#local-approval { text-align: left; }
+#local-approval input { background: white; color: var(--ink); }
 #local-form input[type=file] { font-size: 13px; }
 #local-addresses { padding: 12px; background: #f3f7f2; border-radius: 12px; font-size: 13px; }
 #local-addresses code { display: block; margin: 4px 0 9px; font-size: 12px; overflow-wrap: anywhere; }

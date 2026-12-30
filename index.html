@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Track live testnet balances and account activity on Ethereum, Solana and Bitcoin. Send test ETH and SOL with a connected wallet in Kodofi.">
+  <meta name="description" content="Create a Kodofi test wallet with encrypted backup or connect a browser wallet. Send test ETH and SOL and track Ethereum, Solana and Bitcoin testnet activity.">
   <title>Kodofi · Testnet wallet</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
@@ -321,13 +321,17 @@
           <p id="sepolia-guide"></p>
         </div>
         <dl class="test-facts" id="sepolia-facts" hidden></dl>
+        <div id="local-approval" hidden>
+          <label for="local-authorize">Kodofi test wallet password</label>
+          <input type="password" id="local-authorize" maxlength="256" autocomplete="off">
+        </div>
         <button class="primary" id="sepolia-approve" hidden>Continue to wallet</button>
       </section>
     </div>
     <div class="net-info">
       <a href="#portfolio" id="portfolio-return" hidden><svg class="icon back" aria-hidden="true"><use href="#arrow"/></svg>Back to portfolio</a>
       <p id="net-privacy"></p>
-      <p>Use public data only. Never enter a private key or recovery phrase. Testnet results stay separate from the demo wallet.</p>
+      <p>Never enter a private key or recovery phrase. Testnet results stay separate from the demo wallet.</p>
     </div>
   </main>
   <main class="wrap" id="simulator" hidden>

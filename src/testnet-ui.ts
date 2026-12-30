@@ -105,15 +105,15 @@ function reset(keepWallet = false) {
     : chain === "signet" ? "Signet and Bitcoin testnet share address formats. Only Signet is queried."
     : "Only " + net.label + " is queried, even if the address also exists on mainnet.";
   find("#net-wallet").hidden = !balance;
-  connectButton.textContent = connection ? "Disconnect" : "Connect wallet";
+  find("#local-session").hidden = !connection?.local;
+  connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
   connectButton.disabled = false;
-  find("#net-extension").textContent = chain === "devnet" ? "Connect Phantom on Solana Devnet."
-    : "Select " + net.label + " in your " + net.wallet + " before connecting.";
+  find("#net-extension").textContent = "Use a Kodofi test wallet or connect " + (chain === "sepolia" ? "an Ethereum wallet." : net.wallet + ".");
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = sending
     ? chain === "devnet"
-      ? "Kodofi checks both addresses and the fee with Solana Devnet. After Phantom approval, Kodofi submits the signed transaction to Devnet."
-      : "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
+      ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
+      : "The connected wallet checks fees and submits approved transfers. Kodofi uses PublicNode for its local wallet and public transaction lookups."
     : "Checking sends the " + identifier + " to " + net.service +
     (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
   resetReceive(receiving, chain, connection, id => openRecord(chain, id));
@@ -218,7 +218,7 @@ async function run(background = false) {
       submit.disabled = false;
       const seconds = chain === "devnet" ? 5 : 15;
       if (tracking && again && tracking.attempts++ < 24) {
-        announce(tracking.uncertain ? "Submission unconfirmed. Save the signature and check its status before retrying."
+        announce(tracking.uncertain ? "Submission unconfirmed. Save the " + (chain === "devnet" ? "signature" : "transaction ID") + " and check its status before retrying."
           : "Tracking every " + seconds + " seconds. Save the transaction ID to resume later.");
         poll = window.setTimeout(() => void run(true), seconds * 1000);
       } else if (tracking && again) {
@@ -230,8 +230,9 @@ async function run(background = false) {
 
 connectButton.onclick = () => {
   if (connection) {
+    const local = !!connection.local;
     reset();
-    announce("Account cleared from Kodofi. Manage site permissions in your wallet.");
+    announce(local ? "Wallet locked." : "Account cleared from Kodofi. Manage site permissions in your wallet.");
     return;
   }
   clearReading();
@@ -240,7 +241,7 @@ connectButton.onclick = () => {
   chooseWallet(chain, () => {
     if (!current || connection !== current) return;
     reset();
-    announce("Wallet or network changed. Reconnect to check this account.");
+    announce(current.local ? "Wallet locked after 5 minutes of inactivity." : "Wallet or network changed. Reconnect to check this account.");
   }, session => {
     if (revision !== version) {
       session.release();
@@ -251,7 +252,8 @@ connectButton.onclick = () => {
     input.value = session.address;
     input.readOnly = true;
     example.hidden = true;
-    connectButton.textContent = "Disconnect";
+    find("#local-session").hidden = !session.local;
+    connectButton.textContent = session.local ? "Lock wallet" : "Disconnect";
     if (action === "receive") {
       reset(true);
       if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });

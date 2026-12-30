@@ -11,6 +11,8 @@ const amount = find<HTMLInputElement>("#sepolia-amount");
 const estimateButton = find<HTMLButtonElement>("#sepolia-estimate");
 const edit = find<HTMLButtonElement>("#sepolia-edit");
 const approve = find<HTMLButtonElement>("#sepolia-approve");
+const approval = find("#local-approval");
+const password = find<HTMLInputElement>("#local-authorize");
 const value = find("#sepolia-value");
 const guide = find("#sepolia-guide");
 const facts = find("#sepolia-facts");
@@ -93,6 +95,14 @@ function compose(message?: string) {
   cycle.abort();
   cycle = new AbortController();
   quote = undefined;
+  approval.hidden = true;
+  password.value = "";
+  find("#sepolia-warning").textContent = connected?.local
+    ? "Check the full recipient address. Signing sends a public testnet transaction from this browser."
+    : solana ? "Use a test account. Approving in Phantom submits a public Devnet transfer."
+    : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
+  approve.textContent = connected?.local ? "Sign & send test " + (solana ? "SOL" : "ETH")
+    : solana ? "Continue to Phantom" : "Continue to wallet";
   const ready = solana ? !!connected?.solana : !!connected?.ethereum;
   recipient.readOnly = amount.readOnly = false;
   estimateButton.hidden = !ready;
@@ -101,10 +111,10 @@ function compose(message?: string) {
   rows(facts, []);
   value.textContent = solana ? "Send test SOL" : "Send test ETH";
   guide.textContent = message ?? (ready
-    ? "Review the recipient, fee and total before opening your wallet."
+    ? "Review the recipient, fee and total before signing."
     : solana && connected ? "This connection only supports balance checks. Reconnect with a Phantom extension that supports Wallet Standard signing on Devnet."
-    : solana ? "Choose Devnet in Phantom and connect a test account that supports Wallet Standard signing."
-    : "Select Sepolia in your Ethereum wallet, then connect to estimate gas. This flow uses test ETH only.");
+    : solana ? "Connect a Kodofi test wallet or Phantom on Devnet to estimate fees."
+    : "Connect a Kodofi test wallet or Ethereum wallet on Sepolia to estimate gas.");
 }
 
 export function resetSend(visible: boolean, session: Connection | null, track: typeof submitted, devnet: boolean) {
@@ -114,12 +124,8 @@ export function resetSend(visible: boolean, session: Connection | null, track: t
   form.hidden = review.hidden = !visible;
   recipient.placeholder = solana ? "Solana public address" : "0x…";
   find("#sepolia-form label[for=sepolia-amount]").textContent = solana ? "Amount in Devnet SOL" : "Amount in Sepolia ETH";
-  find("#sepolia-warning").textContent = solana
-    ? "Use a test account. Approving in Phantom submits a public Devnet transfer."
-    : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
   find("#sepolia-review .test-chip").textContent = solana ? "Solana Devnet" : "Ethereum Sepolia";
   estimateButton.textContent = solana ? "Estimate fee & review" : "Estimate gas & review";
-  approve.textContent = solana ? "Continue to Phantom" : "Continue to wallet";
   find("#sepolia-account").hidden = !connected;
   find("#sepolia-from").textContent = connected?.address ?? "";
   recipient.value = amount.value = "";
@@ -166,7 +172,10 @@ form.onsubmit = async event => {
     const { transfer, available, total, expires } = result;
     const format = solana ? solText : ethText;
     value.textContent = format(transfer.value);
-    guide.textContent = solana
+    approval.hidden = !connected.local;
+    guide.textContent = connected.local
+      ? "Verify the details before signing here. This review expires in " + (solana ? "60" : "90") + " seconds."
+      : solana
       ? "Check the Devnet recipient and amount in Phantom. This review expires in 60 seconds or when the blockhash expires."
       : "Check the network, recipient and final fee in your wallet. This estimate expires in 90 seconds.";
     rows(facts, [
@@ -195,20 +204,35 @@ approve.onclick = async () => {
   if (requesting || !quote || approve.hidden || approve.disabled) return;
   const { signal } = cycle;
   const current = quote;
+  const local = connected?.local;
+  const secret = password.value;
+  if (local && !secret) {
+    guide.textContent = "Enter your Kodofi password to sign this transfer.";
+    password.focus();
+    return;
+  }
+  password.value = "";
+  approval.hidden = true;
   quote = undefined;
   clearTimeout(timer);
   requesting = true;
   approve.disabled = true;
   edit.hidden = true;
-  guide.textContent = "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
+  guide.textContent = local ? "Checking the transfer and signing locally. Keep this page open."
+    : "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
   try {
-    const result = await current.submit();
+    const result = local ? await local.approve(secret, signal, current.expires, async () => current.submit())
+      : await current.submit();
     if (!signal.aborted) {
       if (typeof result === "string") submitted(result, current.transfer, false);
       else submitted(result.id, current.transfer, result.uncertain);
     }
   } catch (reason) {
     if (signal.aborted) return;
+    if (local && reason instanceof UncertainSubmission && reason.hash) {
+      submitted(reason.hash, current.transfer, true);
+      return;
+    }
     requesting = false;
     compose(message(reason));
     if (reason instanceof UncertainSubmission) {
