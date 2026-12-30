@@ -5,10 +5,16 @@ type Events = {
   removeListener(event: string, callback: () => void): void;
 };
 
+export type Ethereum = Events & {
+  request(options: {
+    method: "eth_chainId" | "eth_requestAccounts" | "eth_accounts" | "eth_getBalance" | "eth_estimateGas"
+      | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction";
+    params?: unknown[];
+  }): Promise<unknown>;
+};
+
 export type Providers = {
-  ethereum?: Events & {
-    request(options: { method: "eth_chainId" | "eth_requestAccounts" }): Promise<unknown>;
-  };
+  ethereum?: Ethereum;
   phantom?: { solana?: Events & {
     connect(): Promise<{ publicKey: { toString(): string } }>;
   } };
@@ -18,7 +24,7 @@ export type Providers = {
   };
 };
 
-export type Connection = { address: string; release(): void };
+export type Connection = { address: string; release(): void; ethereum?: Ethereum };
 
 function first(accounts: unknown): string {
   if (!Array.isArray(accounts) || typeof accounts[0] !== "string") {
@@ -33,6 +39,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
   const missing = new Error("No " + wallet + " detected. Use a compatible browser extension or paste a public address.");
   const wrongChain = new Error("Select " + label + " in your wallet, then reconnect.");
   let provider: Events;
+  let ethereum: Ethereum | undefined;
   let events: string[];
   let account: string;
   if (chain === "sepolia") {
@@ -42,6 +49,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     account = first(await eth.request({ method: "eth_requestAccounts" }));
     if (await eth.request({ method: "eth_chainId" }) !== sepoliaId) throw wrongChain;
     provider = eth;
+    ethereum = eth;
     events = ["accountsChanged", "chainChanged", "disconnect"];
   } else if (chain === "signet") {
     const btc = providers.unisat;
@@ -72,7 +80,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     changed();
   }
   for (const event of events) provider.on(event, invalidate);
-  return { address, release };
+  return { address, release, ...(ethereum ? { ethereum } : {}) };
 }
 
 export function connectionMessage(reason: unknown) {

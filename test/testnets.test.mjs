@@ -92,10 +92,16 @@ test("Sepolia uses integer wei and differentiates a pending transaction from a m
 });
 
 test("a reverted Sepolia transaction is failed even with multiple confirmations", async () => {
-  const receipt = { transactionHash: chains.sepolia.tx, blockNumber: "0xa", status: "0x0" };
-  const result = await fixture("sepolia", "tx", [receipt, "0xc"]).result;
+  const common = { from: chains.sepolia.address, to: "0x" + "2".repeat(40), blockNumber: "0xa", blockHash: "0x" + "a".repeat(64) };
+  const receipt = { ...common, transactionHash: chains.sepolia.tx, status: "0x0", gasUsed: "0x5208", effectiveGasPrice: "0xa" };
+  const tx = { ...common, hash: chains.sepolia.tx, value: "0x1" };
+  const result = await fixture("sepolia", "tx", [receipt, "0xc", tx]).result;
   assert.equal(result.status, "Failed");
   assert.equal(result.confirmations, 3);
+  assert.equal(result.receipt.fee, 210000n);
+  assert.equal(result.receipt.value, 1n);
+  await assert.rejects(fixture("sepolia", "tx", [receipt, "0xc", { ...tx, chainId: "0x1" }]).result);
+  await assert.rejects(fixture("sepolia", "tx", [receipt, "0xc", { ...tx, blockHash: "0x" + "b".repeat(64) }]).result);
   await assert.rejects(fixture("sepolia", "tx", [receipt, "0x9"]).result);
   await assert.rejects(fixture("sepolia", "tx", [{ ...receipt, transactionHash: "wrong" }]).result);
 });

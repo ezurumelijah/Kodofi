@@ -52,10 +52,15 @@ export function explorerLink(chain: Chain, kind: Kind, input: string) {
   return chains[chain].explorer + "/" + kind + "/" + id + (chain === "devnet" ? "?cluster=devnet" : "");
 }
 
+export type SepoliaReceipt = Readonly<{
+  hash: string; from: string; to: string | null; value: bigint; fee: bigint;
+  gas: bigint; height: number; blockHash: string; confirmations: number; failed: boolean;
+}>;
+
 export type Reading =
   | { kind: "address"; units: bigint; basis: string }
   | { kind: "tx"; status: "Confirmed" | "Finalized" | "Processed" | "Failed" | "Pending" | "Not found";
-      detail: string; confirmations?: number };
+      detail: string; confirmations?: number; receipt?: SepoliaReceipt };
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error("Unexpected network response. Try refreshing in a moment.");
@@ -71,12 +76,12 @@ function count(value: unknown) {
   return value;
 }
 
-function hex(value: unknown) {
+export function hex(value: unknown) {
   check(typeof value === "string" && /^0x[0-9a-fA-F]{1,64}$/.test(value));
   return BigInt(value);
 }
 
-function inclusion(height: number, tip: number, failed = false): Reading {
+function inclusion(height: number, tip: number, failed = false): Extract<Reading, { kind: "tx" }> {
   check(tip >= height);
   return { kind: "tx", status: failed ? "Failed" : "Confirmed", detail: "Block " + height.toLocaleString("en-US"),
     confirmations: tip - height + 1 };
@@ -85,7 +90,7 @@ function inclusion(height: number, tip: number, failed = false): Reading {
 const missing: Reading = { kind: "tx", status: "Not found", detail: "No record returned. Check the network or try again later." };
 const pending: Reading = { kind: "tx", status: "Pending", detail: "Waiting for inclusion in a block." };
 
-// The browser can only issue these fixed public reads. Verify chain identity
+// This public reader only issues fixed reads. Verify chain identity
 // before sending the address or transaction ID to the chosen endpoint.
 export async function lookup(chain: Chain, kind: Kind, input: string, signal: AbortSignal,
   request: typeof fetch = fetch): Promise<Reading> {
@@ -129,8 +134,22 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     }
     const receipt = object(result);
     check(receipt.transactionHash === id.toLowerCase() && (receipt.status === "0x0" || receipt.status === "0x1"));
+    const height = count(Number(hex(receipt.blockNumber)));
     const tip = count(Number(hex(await rpc("eth_blockNumber"))));
-    return inclusion(count(Number(hex(receipt.blockNumber))), tip, receipt.status === "0x0");
+    check(tip >= height);
+    const tx = object(await rpc("eth_getTransactionByHash", [id]));
+    check(tx.hash === receipt.transactionHash && tx.blockHash === receipt.blockHash &&
+      typeof tx.blockHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(tx.blockHash) &&
+      tx.blockNumber === receipt.blockNumber && (tx.chainId == null || tx.chainId === sepoliaId));
+    check(typeof tx.from === "string" && validAccount("sepolia", tx.from) && tx.from === receipt.from);
+    check((tx.to === null || typeof tx.to === "string" && validAccount("sepolia", tx.to)) && tx.to === receipt.to);
+    const gas = hex(receipt.gasUsed);
+    const record: SepoliaReceipt = {
+      hash: id.toLowerCase(), from: tx.from, to: tx.to, value: hex(tx.value),
+      fee: gas * hex(receipt.effectiveGasPrice), gas, height, blockHash: tx.blockHash,
+      confirmations: tip - height + 1, failed: receipt.status === "0x0",
+    };
+    return { ...inclusion(height, tip, record.failed), receipt: record };
   }
 
   if (chain === "devnet") {
