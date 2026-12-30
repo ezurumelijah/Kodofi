@@ -225,9 +225,10 @@
     </div>
     <div class="testnet-panels">
       <section class="surface" aria-label="Testnet actions">
-        <div class="lookup-mode" role="group" aria-label="Lookup type">
+        <div class="lookup-mode" role="group" aria-label="Wallet action">
           <button data-kind="address" aria-pressed="true">Balance</button>
           <button data-kind="tx" aria-pressed="false">Transaction</button>
+          <button id="net-receive" aria-pressed="false">Receive</button>
           <button id="net-send" aria-pressed="false">Send ETH</button>
         </div>
         <form id="net-form" autocomplete="off">
@@ -252,6 +253,23 @@
           <button id="sepolia-estimate" class="primary" type="submit" hidden>Estimate gas &amp; review</button>
           <button id="sepolia-edit" type="button" hidden>Edit transfer</button>
         </form>
+        <div id="receive-controls" hidden>
+          <h2 id="receive-title"></h2>
+          <p id="receive-intro"></p>
+          <p id="receive-warning"></p>
+          <div id="receive-monitor" hidden>
+            <div class="row">
+              <h3>Incoming transfers</h3>
+              <a id="receive-explorer" target="_blank" rel="noopener noreferrer">Explorer <svg class="icon up" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <p id="receive-status" role="status"></p>
+            <div id="receive-credits"></div>
+            <div class="flex">
+              <button id="receive-watch" aria-describedby="receive-status net-privacy">Watch for transfers</button>
+              <button id="receive-stop" hidden>Stop</button>
+            </div>
+          </div>
+        </div>
         <div id="net-wallet">
           <div class="or">or</div>
           <button id="net-connect">Connect wallet</button>
@@ -276,6 +294,23 @@
           <span id="net-time"></span>
           <button id="net-copy" hidden>Copy ID</button>
           <a id="net-explorer" target="_blank" rel="noopener noreferrer" hidden>Open explorer <svg class="icon up"><use href="#arrow"/></svg></a>
+        </div>
+      </section>
+      <section class="net-result" id="receive-panel" aria-labelledby="receive-heading" hidden>
+        <div class="row"><h2 id="receive-heading">Receive address</h2><span class="test-chip" id="receive-network"></span></div>
+        <div id="receive-empty">
+          <svg aria-hidden="true" class="icon" viewBox="0 0 32 32"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="19" y="3" width="10" height="10" rx="2"/><rect x="3" y="19" width="10" height="10" rx="2"/><path d="M19 19h4v4h6v6h-4M19 26v3"/></svg>
+          <strong>Connect to show your QR</strong>
+          <p>Check the address against your wallet before sharing it.</p>
+        </div>
+        <div id="receive-details" hidden>
+          <canvas id="receive-qr" role="img" aria-label="QR code for the connected test account"></canvas>
+          <p id="receive-address"></p>
+          <div class="flex">
+            <button id="receive-copy"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span>Copy address</span></button>
+            <a id="receive-save"><svg class="icon" aria-hidden="true"><use href="#save"/></svg>Save QR</a>
+          </div>
+          <p id="receive-copy-note" role="status"></p>
         </div>
       </section>
       <section class="net-result" id="sepolia-review" aria-labelledby="sepolia-title" hidden>

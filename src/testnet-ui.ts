@@ -5,10 +5,12 @@ import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
 import { offerTracking, setupAccounts } from "./accounts-ui.ts";
+import { resetReceive } from "./receive-ui.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
 const send = find<HTMLButtonElement>("#net-send");
+const receive = find<HTMLButtonElement>("#net-receive");
 const input = find<HTMLInputElement>("#net-input");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
@@ -22,7 +24,7 @@ const timestamp = find("#net-time");
 const notice = find("#net-notice");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
-let sending = false;
+let action: "send" | "receive" | "lookup" = "lookup";
 let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | null = null;
 let poll: number | undefined;
 let controller: AbortController | null = null;
@@ -59,7 +61,7 @@ function clearReading() {
 }
 
 function track(hash: string, transfer: Transfer, uncertain: boolean) {
-  sending = false;
+  action = "lookup";
   kind = "tx";
   reset();
   tracking = { transfer, attempts: 0, uncertain };
@@ -68,6 +70,8 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
 }
 
 function reset(keepWallet = false) {
+  const sending = action === "send";
+  const receiving = action === "receive";
   clearReading();
   tracking = null;
   if (!keepWallet) {
@@ -81,15 +85,16 @@ function reset(keepWallet = false) {
   send.hidden = chain === "signet";
   send.textContent = "Send " + net.asset;
   send.setAttribute("aria-pressed", String(sending));
-  find("#net-mode").textContent = chain === "signet" ? "Read only" : "Test " + net.asset + " only";
-  find("#net-form").hidden = find("#net-lookup").hidden = sending;
-  find("#net-wallet .or").hidden = sending;
-  find("#net-extension").hidden = !!connection;
+  receive.setAttribute("aria-pressed", String(receiving));
+  find("#net-mode").textContent = chain === "signet" && !receiving ? "Read only" : "Test " + net.asset + " only";
+  find("#net-form").hidden = find("#net-lookup").hidden = action !== "lookup";
+  find("#net-wallet .or").hidden = action !== "lookup";
+  find("#net-extension").hidden = !!connection || receiving;
   resetSend(sending, connection, track, chain === "devnet");
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
-  for (const button of modes) button.setAttribute("aria-pressed", String(!sending && button.dataset.kind === kind));
+  for (const button of modes) button.setAttribute("aria-pressed", String(action === "lookup" && button.dataset.kind === kind));
   find("#net-label").textContent = field;
   find("#net-output").textContent = net.label + (balance ? " balance" : " transaction");
   find("#net-source").textContent = net.service;
@@ -110,6 +115,7 @@ function reset(keepWallet = false) {
       : "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
     : "Checking sends the " + identifier + " to " + net.service +
     (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
+  resetReceive(receiving, chain, connection, id => openRecord(chain, id));
 }
 
 function show(reading: Reading, id: string) {
@@ -250,39 +256,49 @@ connectButton.onclick = async () => {
     input.value = connection.address;
     connectButton.textContent = "Disconnect";
     submit.disabled = false;
-    if (sending) {
+    if (action === "receive") {
+      reset(true);
+      if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });
+    } else if (action === "send") {
       attachSigner(session);
       announce();
     } else announce("Connected. Select Check balance to look up this public address.");
   } catch (reason) {
     if (revision !== version) return;
     reset();
-    announce(sending && (reason as { code?: unknown } | null)?.code !== 4001
-      ? chain === "devnet" ? "Connect Phantom with Devnet enabled to send test SOL."
-        : "Connect an Ethereum browser wallet set to Sepolia to send test ETH."
-      : sending ? "Connection declined." : connectionMessage(reason));
+    if (action === "lookup") announce(connectionMessage(reason));
+    else if ((reason as { code?: unknown } | null)?.code === 4001) announce("Connection declined.");
+    else if (action === "receive") {
+      const net = chains[chain];
+      announce("Connect " + net.wallet + " on " + net.label + " to receive test " + net.asset + ".");
+    } else {
+      announce(chain === "devnet" ? "Connect Phantom with Devnet enabled to send test SOL."
+        : "Connect an Ethereum browser wallet set to Sepolia to send test ETH.");
+    }
   }
 };
 
 for (const button of networkButtons) button.onclick = () => {
   if (button.dataset.chain === chain) return;
   chain = button.dataset.chain as Chain;
-  sending = false;
+  if (action !== "receive") action = "lookup";
   reset();
 };
 for (const button of modes) button.onclick = () => {
-  if (!sending && button.dataset.kind === kind) return;
-  const keep = sending && button.dataset.kind === "address";
-  sending = false;
+  if (action === "lookup" && button.dataset.kind === kind) return;
+  const keep = action !== "lookup" && button.dataset.kind === "address";
+  action = "lookup";
   kind = button.dataset.kind as Kind;
   reset(keep);
 };
-send.onclick = () => {
-  if (chain === "signet" || sending) return;
-  sending = true;
+function chooseAction(next: "send" | "receive") {
+  if ((next === "send" && chain === "signet") || action === next) return;
+  action = next;
   kind = "address";
   reset(true);
-};
+}
+send.onclick = () => chooseAction("send");
+receive.onclick = () => chooseAction("receive");
 input.oninput = () => {
   tracking = null;
   clearReading();
@@ -298,21 +314,22 @@ find<HTMLFormElement>("#net-form").onsubmit = event => {
 };
 
 export function leaveTestnets() {
-  sending = false;
+  action = "lookup";
   chain = "sepolia";
   kind = "address";
   reset();
 }
 window.addEventListener("pagehide", leaveTestnets);
-setupAccounts((network, transaction) => {
+function openRecord(network: Chain, transaction?: string) {
   chain = network;
   kind = transaction ? "tx" : "address";
-  sending = false;
+  action = "lookup";
   reset();
-  location.hash = "#testnets";
+  if (find("#testnets").hidden) location.hash = "#testnets";
   if (transaction) {
     input.value = transaction;
     void run();
   }
-});
+}
+setupAccounts(openRecord);
 reset();

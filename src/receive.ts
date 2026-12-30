@@ -47,12 +47,13 @@ async function credit(entry: Entry, account: string, signal: AbortSignal, reques
   if (!receipt) throw new Error("Transaction details are not available yet.");
   if ("signature" in receipt) {
     const transfer = receipt.transfer;
-    if (receipt.slot !== height || !transfer || transfer.to !== account || transfer.from === account || transfer.value === 0n) return null;
+    if (receipt.slot !== height) throw new Error("The transaction slot changed.");
+    if (!transfer || transfer.to !== account || transfer.from === account || transfer.value === 0n) return null;
     return { id, amount: transfer.value, status: receipt.finalized ? "Finalized" : "Confirmed" };
   }
   const target = account.toLowerCase();
   if (receipt.height !== height || receipt.to?.toLowerCase() !== target || receipt.from.toLowerCase() === target
-    || receipt.value !== amount || receipt.value === 0n) return null;
+    || receipt.value !== amount || receipt.value === 0n) throw new Error("Sepolia providers disagree on the transfer.");
   return { id, amount: receipt.value, status: "Confirmed" };
 }
 

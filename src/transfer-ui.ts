@@ -117,7 +117,7 @@ export function resetSend(visible: boolean, session: Connection | null, track: t
   find("#sepolia-warning").textContent = solana
     ? "Use a test account. Approving in Phantom submits a public Devnet transfer."
     : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
-  find(".test-chip").textContent = solana ? "Solana Devnet" : "Ethereum Sepolia";
+  find("#sepolia-review .test-chip").textContent = solana ? "Solana Devnet" : "Ethereum Sepolia";
   estimateButton.textContent = solana ? "Estimate fee & review" : "Estimate gas & review";
   approve.textContent = solana ? "Continue to Phantom" : "Continue to wallet";
   find("#sepolia-account").hidden = !connected;
