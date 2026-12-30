@@ -4,7 +4,7 @@
 
 Kodofi tracks balances and transactions across Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Share a connected account’s receive address or QR and watch for incoming test ETH, SOL or BTC. Review fees and send test ETH, SOL, BTC and USDC. Save recipients by network and search or export recent portfolio activity.
 
-**v1.1.1 adds [MetaMask on mobile](#metamask-on-mobile).** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
+**v1.2 adds [WalletConnect](#walletconnect) and [backup previews](#local-test-wallet-and-recovery).** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
 
 Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
 
@@ -20,13 +20,26 @@ Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM A
 
 Open [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets) and select **Connect wallet** on the Balance, Receive or Send screen.
 
+### WalletConnect
+
+Use a compatible wallet from Chrome or another browser. The deployment needs a [Reown Project ID](#configure-walletconnect). If the site asks for one, you can use your own public ID for that tab or choose another connection method.
+
+1. Choose **Ethereum Sepolia → Connect wallet → WalletConnect**. On another device, scan the QR with your wallet's WalletConnect scanner. On the same phone, select **MetaMask** or **Trust Wallet**, or use **Copy pairing URI** if your wallet accepts pasted codes. Keep the code private.
+2. Check the site, Sepolia network and account in the wallet, approve the connection, then return to the **original browser tab**. Check the address before using it. Each pairing uses the first approved Sepolia account. Kodofi supports test ETH and test USDC through WalletConnect.
+3. Select **Manage wallets → WalletConnect** to pair another wallet. Select a row to switch. Only the active wallet receives transfer requests. Switching clears the draft and review. Reject any obsolete requests already open in your wallet.
+4. Select **Disconnect** for one wallet or **Disconnect all paired wallets**. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
+
+<img src="docs/walletconnect.png" width="315" alt="Two disposable WalletConnect clients paired on Sepolia with the second one active">
+
+The [connection module](src/walletconnect.ts) uses [WalletConnect Sign Client](https://docs.reown.com/advanced/api/sign/dapp-usage). Pairing contacts WalletConnect services and shares app metadata with the wallet. The SDK loads on demand and keeps its session store in memory. Kodofi requests only `eth_sendTransaction` on `eip155:11155111`. It checks the account and network again before forwarding a reviewed transfer. Solana Devnet and Bitcoin Signet use the connection methods below.
+
 ### MetaMask on mobile
 
 1. In Chrome on your phone, choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. You can also [open Kodofi in MetaMask directly](https://link.metamask.io/dapp/ezurumelijah.github.io/Kodofi/?connect=metamask).
 2. Unlock the MetaMask app. Check that the page is `ezurumelijah.github.io/Kodofi/`. If the chooser is closed, tap **Connect wallet**. Tap **MetaMask** in the chooser.
 3. If prompted, switch to **Sepolia** and approve the test account. Look for the matching public address and **Disconnect**. Use **Check balance** to make a read-only lookup.
 
-**Stay inside MetaMask to use the connection.** Chrome and MetaMask have separate browser sessions. If the app does not open, choose **Copy Kodofi link** and paste it into the browser inside MetaMask. If the wallet is slow to appear, unlock the app and tap **Check again**. Never enter a MetaMask password or recovery phrase on the site.
+**For Open in MetaMask, stay inside MetaMask to use the connection.** Chrome and MetaMask have separate browser sessions. If the app does not open, choose **Copy Kodofi link** and paste it into the browser inside MetaMask. If the wallet is slow to appear, unlock the app and tap **Check again**. Never enter a MetaMask password or recovery phrase on the site.
 
 Kodofi uses [MetaMask’s mobile app link](https://docs.metamask.com/metamask-connect/evm/guides/metamask-exclusive/use-deeplinks/). The link always opens the public deployment on the Balance screen. Enter transfer details inside the app. Local passwords, accounts and payment drafts stay in the original browser.
 
@@ -48,8 +61,10 @@ If the extension is missing, check its access to the site and select **Check aga
 2. Choose **Download encrypted backup** and keep the JSON file and password separately. **Recovery requires both.** There is no password reset. You can download the encrypted file again from **Connect wallet** while the wallet is locked.
 3. Select **Use on Sepolia**, **Use on Devnet** or **Use on Signet**. Check the address before receiving test assets. For Bitcoin signing, use the local wallet on Signet.
 4. Select **Lock wallet** when done. The session locks after five minutes of inactivity, when changing networks, opening Transaction, leaving Wallet or reloading. To reconnect, select **Connect wallet → Unlock test wallet**. Each local send requires the password again.
-5. To recover in a fresh browser profile, select **Connect wallet → Restore encrypted backup**, choose the JSON file and enter the original password. Check all three addresses. Each restore adds a separate account. Kodofi rejects duplicate backups and preserves existing accounts.
+5. Select **Connect wallet → Check or restore backup**, choose the JSON file and enter its password. Compare the three public addresses with your records. **Back to wallets** leaves storage unchanged. **Restore as new account** saves the encrypted record. If the same backup is already here, Kodofi shows the matching account number and leaves it locked.
 6. Choose **Switch account → Create another account** or select an existing account and unlock it. Switching locks the previous account and clears its transfer review. The original v1.0 wallet stays available as Account 1.
+
+<img src="docs/recovery.png" width="315" alt="A disposable backup showing the Sepolia, Devnet and Signet addresses before saving">
 
 **Save one encrypted backup per account.** Each account has three independent keys. The selected account's file contains just those keys. Account numbers are local to this browser and can differ after a restore. Match the public addresses to identify a restored account.
 
@@ -79,7 +94,7 @@ Tracking is watch-only. Moving to **Portfolio** releases the wallet connection a
 
 | Network | Optional browser wallet | Balance and transaction data | Explorer |
 | --- | --- | --- | --- |
-| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
+| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia or [WalletConnect](#walletconnect) | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
 | Solana Devnet | [Phantom](https://docs.phantom.com/solana/establishing-a-connection) with Wallet Standard signing on Devnet | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
 | Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
 
@@ -87,7 +102,7 @@ Tracking is watch-only. Moving to **Portfolio** releases the wallet connection a
 
 Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
 
-Testnet queries require internet access. For local ETH, SOL and USDC transfers, fee checks share transaction details with PublicNode or Solana Devnet. Signet requests the sender’s outputs and previous transactions from Blockstream and submits the signed transfer there. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps public lookups out of persistent storage and demo receipts. The encrypted local wallet stays in IndexedDB. Changing networks or leaving Wallet cancels its pending lookup and clears the active connection. Accounts explicitly added to Portfolio follow the tracking rules above. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
+Testnet queries require internet access. For WalletConnect and local ETH, SOL and USDC transfers, fee checks share transaction details with PublicNode or Solana Devnet. Signet requests the sender’s outputs and previous transactions from Blockstream and submits the signed transfer there. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps public lookups out of persistent storage and demo receipts. The encrypted local wallet stays in IndexedDB. Changing networks or leaving Wallet cancels its pending lookup and clears the active connection. Accounts explicitly added to Portfolio follow the tracking rules above. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
 
 The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
 
@@ -158,9 +173,9 @@ When the provider returns a confirmed or finalized record, Kodofi checks its sig
 
 ## Send test ETH on Sepolia
 
-1. Choose **Ethereum Sepolia → Send → ETH** in [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets). Connect a local or extension account with test ETH.
-2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your wallet. No signature is requested at this stage.
-3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over. For local signing enter the Kodofi password and select **Sign & send test ETH**. For an extension select **Continue to wallet** and verify the details again before approving.
+1. Choose **Ethereum Sepolia → Send → ETH** in [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets). Connect a local account, browser wallet or WalletConnect wallet with test ETH.
+2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your extension or PublicNode for local and paired wallets. No signature is requested at this stage.
+3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over. For local signing enter the Kodofi password and select **Sign & send test ETH**. For a browser or paired wallet select **Continue to wallet** and verify the details again before approving.
 4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **Transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
 
 ![Sepolia transfer review using a mock wallet with illustrative addresses and fees](docs/sepolia-review.png)
@@ -251,18 +266,30 @@ npm ci --ignore-scripts
 npm run verify
 ```
 
-Open `dist/index.html` in a browser. The simulator works offline. For browser extensions and consistent local wallet storage, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). No API key or database is required. Run `npm test` to run the offline test suite. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish Kodofi to GitHub Pages.
+Open `dist/index.html` in a browser. The simulator works offline. For browser extensions and consistent local wallet storage, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). Only the optional WalletConnect connection needs a public [Reown Project ID](#configure-walletconnect). Run `npm test` to run the offline test suite. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish Kodofi to GitHub Pages.
 
-After building, run `npm run test:browser` with Google Chrome installed. Playwright Core opens isolated Chrome profiles and serves the built page from a test fixture. GitHub Actions runs these checks before publishing. See the [wallet review and phone checklist](docs/wallet-review.md) for what still requires a physical device.
+After building, run `npm run test:browser` with Google Chrome installed. Playwright Core opens isolated Chrome profiles and serves the built page from a test fixture. The [mobile tests](test/mobile.browser.mjs) simulate providers and wallet approvals. The [recovery tests](test/recovery.browser.mjs) use disposable accounts in separate profiles. GitHub Actions also runs recovery across Chrome, Firefox and WebKit before publishing. See the [wallet review and phone checklist](docs/wallet-review.md) for what still requires a physical device.
+
+### Configure WalletConnect
+
+1. Create a project in the [Reown dashboard](https://dashboard.reown.com/). Add the deployment origin to the [relay allowlist](https://docs.reown.com/cloud/relay). For this repository use `https://ezurumelijah.github.io` without the repository path. The public Project ID is visible in the browser. Never put a secret key in this setting.
+2. In **Settings → Secrets and variables → Actions → Variables**, add the repository variable `WALLETCONNECT_PROJECT_ID` with the 32-character hex Project ID. Run **Actions → Verify and publish → Run workflow** on `main`. The next successful deployment uses this ID automatically.
+3. For a local build, run `WALLETCONNECT_PROJECT_ID=your_public_project_id npm run build` and serve the full `dist` directory on localhost. WalletConnect requires HTTPS or localhost and internet access. On an unconfigured deployment you can also supply the ID from the WalletConnect panel for the current tab. Reload to clear it.
+
+To repeat the cross-browser recovery checks locally with Chrome already installed, run `./node_modules/.bin/playwright-core install firefox webkit` followed by `KODOFI_RECOVERY_BROWSERS=chrome,firefox,webkit npm run test:browser`.
 
 ## Scope and next steps
 
-v1.1.1 adds the mobile MetaMask flow and checks account permission when the page becomes visible again. The next priorities are testing with funded test accounts and real browser extensions, expanding recovery checks across browsers and obtaining an independent security review. There is no mainnet transfer flow.
+The next priorities are testing WalletConnect with physical Android and iOS devices, verifying funded test transfers with independent wallets and obtaining an independent security review. There is no mainnet transfer flow.
 
 The offline simulator illustrates a three-confirmation policy on a fictional network. It models one deposit at a time and assumes an upstream service orders the observations. It does not provide a production ledger.
 
 ## License
 
-Copyright 2026 Kodofi contributors. Distributed under the [Apache License 2.0](LICENSE).
+Copyright 2026 Kodofi contributors. Kodofi’s original code is distributed under the [Apache License 2.0](LICENSE).
+
+The optional WalletConnect SDK has a separate [WalletConnect Community License](https://github.com/WalletConnect/walletconnect-monorepo/blob/v2.0/LICENSE.md). See the [distributed license texts](https://ezurumelijah.github.io/Kodofi/walletconnect-notices.txt) before redistributing or deploying the SDK commercially.
+
+Portions © 2025 Reown, Inc. All Rights Reserved
 
 The single-file build includes license texts for [uqr](https://github.com/unjs/uqr), [@scure/base](https://github.com/paulmillr/scure-base), [@noble/hashes](https://github.com/paulmillr/noble-hashes), [Solana Kit](https://github.com/anza-xyz/kit), [micro-eth-signer](https://github.com/paulmillr/micro-eth-signer), [@scure/btc-signer](https://github.com/paulmillr/scure-btc-signer), micro-packed, @noble/curves and @noble/ciphers (MIT), plus [jsQR](https://github.com/cozmo/jsQR), [Solana System Program](https://github.com/solana-program/system), [Solana Token Program](https://github.com/solana-program/token) and [Wallet Standard](https://github.com/wallet-standard/wallet-standard) (Apache 2.0).
