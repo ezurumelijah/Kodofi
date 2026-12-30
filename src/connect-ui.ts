@@ -177,7 +177,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     }
   }
   const cleanup = activeWallet ? undefined : setupLocal(chain, changed, selected, showMessage);
-  const cleanupPairing = pairingChooser(chain === "sepolia", activeWallet, selected, invalidated, showMessage);
+  const cleanupPairing = pairingChooser(chain, activeWallet, selected, invalidated, showMessage);
   finish = () => {
     finish = undefined;
     lifetime.abort();

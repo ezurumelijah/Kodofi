@@ -6,6 +6,8 @@ import {
 import { estimateSol } from "../src/devnet.ts";
 import { chains } from "../src/testnets.ts";
 import { connectStandard } from "../src/wallets.ts";
+import { pair, solanaNetwork } from "../src/walletconnect.ts";
+import { EventEmitter } from "node:events";
 import { examples } from "../src/addresses.ts";
 import { createVault } from "../src/vault.ts";
 import { localConnection } from "../src/local-wallet.ts";
@@ -67,6 +69,98 @@ function harness() {
     estimateSol(signer, source.address, to, amount, abort.signal, request);
   return { state, estimate, abort, signer, request };
 }
+
+function pairedDevnet(h, mode) {
+  const account = solanaNetwork + ":" + source.address;
+  const namespace = { methods: ["solana_signTransaction"], accounts: [account] };
+  const session = { topic: "test", peer: { metadata: { name: "Test wallet" } },
+    namespaces: { solana: namespace }, expiry: Math.floor(Date.now() / 1000) + 1200 };
+  const client = Object.assign(new EventEmitter(), {
+    session: { get: () => session },
+    connect: async ({ optionalNamespaces }) => {
+      assert.deepEqual(optionalNamespaces, { solana: {
+        chains: ["solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"], methods: ["solana_signTransaction"],
+        events: ["chainChanged", "accountsChanged"],
+      } });
+      return { uri: "wc:" + "a".repeat(64) + "@2?relay-protocol=irn&symKey=" + "b".repeat(64) +
+        "&expiryTimestamp=" + (Math.floor(Date.now() / 1000) + 300), approval: async () => session };
+    },
+    async request({ topic, chainId, request }) {
+      assert.equal(topic, session.topic);
+      assert.equal(chainId, solanaNetwork);
+      assert.equal(request.method, "solana_signTransaction");
+      assert.deepEqual(Object.keys(request.params), ["transaction"]);
+      if (mode === "decline") throw { code: 4001 };
+      const bytes = Buffer.from(request.params.transaction, "base64");
+      const signed = new Uint8Array(await h.signer.sign(bytes));
+      if (mode === "revoke") namespace.accounts = [];
+      if (mode === "tamper") signed[signed.length - 1] ^= 1;
+      if (mode === "invalid") return { signature: "1".repeat(64) };
+      if (mode === "signature") return { signature: getSignatureFromTransaction(getTransactionDecoder().decode(signed)) };
+      return { transaction: Buffer.from(signed).toString("base64") };
+    },
+    disconnect: async () => {},
+    core: { pairing: { disconnect: async () => {} } },
+  });
+  const start = () => pair(client, "devnet", h.abort.signal, () => {}, () => h.state.connected = false);
+  return { start, client, namespace };
+}
+
+test("WalletConnect signs reviewed Devnet SOL and USDC with both reply formats and no remote send method", async () => {
+  for (const mode of ["signature", "transaction"]) {
+    const h = harness();
+    const wallet = await pairedDevnet(h, mode).start();
+    try {
+      assert.equal(wallet.address, source.address);
+      assert.equal(wallet.ethereum, undefined);
+      assert.equal(wallet.paired.chain, "devnet");
+      const sender = await tokenAddress(source.address);
+      h.state.tokens = { [sender]: { owner: TOKEN_PROGRAM_ADDRESS, data: { parsed: { info: {
+        owner: source.address, mint: usdc.devnet, state: "initialized", tokenAmount: { amount: "3000000", decimals: 6 },
+      } } } } };
+      for (const token of [false, true]) {
+        const quote = await estimateSol(wallet.solana, wallet.address, recipient.address,
+          token ? "1.25" : "0.001", h.abort.signal, h.request, token);
+        assert.equal((await quote.submit()).id, h.state.signature);
+        await assert.rejects(quote.submit(), /already/);
+      }
+      assert.equal(h.state.prompts, 2);
+      assert.equal(h.state.submissions, 2);
+    } finally { wallet.release(); }
+  }
+});
+
+test("WalletConnect never submits altered, declined, unauthorized or incorrectly signed Devnet transfers", async () => {
+  for (const mode of ["tamper", "decline", "revoke", "invalid"]) {
+    const h = harness();
+    const wallet = await pairedDevnet(h, mode).start();
+    try {
+      const quote = await estimateSol(wallet.solana, wallet.address, recipient.address, "0.001", h.abort.signal, h.request);
+      await assert.rejects(quote.submit(), mode === "decline" ? /declined/ : mode === "tamper" ? /differs/ : /sign/i);
+      assert.equal(h.state.submissions, 0);
+    } finally { wallet.release(); }
+  }
+});
+
+test("WalletConnect requires a case-sensitive Devnet account and rejects other networks and signing methods", async () => {
+  for (const change of [ns => ns.accounts = ["solana:mainnet:" + source.address],
+    ns => ns.methods = ["solana_signAndSendTransaction"], ns => ns.accounts = [solanaNetwork + ":" + "1".repeat(32)]]) {
+    const f = pairedDevnet(harness());
+    change(f.namespace);
+    await assert.rejects(f.start(), /Devnet/);
+  }
+  for (const event of [{ name: "accountsChanged", data: [source.address.replace(/[a-zA-Z]/, c =>
+    c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())] }, { name: "chainChanged", data: "mainnet" }]) {
+    const h = harness();
+    const f = pairedDevnet(h);
+    const wallet = await f.start();
+    try {
+      f.client.emit("session_event", { topic: "test", params: { event } });
+      assert.equal(wallet.solana.active(), false);
+      assert.equal(h.state.connected, false);
+    } finally { wallet.release(); }
+  }
+});
 
 test("Devnet USDC includes new token account rent and a checked transfer in the reviewed message", async () => {
   const { state, signer, abort, request } = harness();

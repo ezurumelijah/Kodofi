@@ -261,16 +261,18 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
         if (options.telemetryEnabled || !options.storage || !options.projectId) throw Error();
         return {
           on() {}, off() {}, session: sessions, core: {pairing: {async disconnect() {}}},
-          async connect({optionalNamespaces: {eip155}}) {
+          async connect({optionalNamespaces}) {
+            const [name] = Object.keys(optionalNamespaces);
+            const ns = optionalNamespaces[name];
             const topic = String(++i);
-            const addr = "0x" + topic.repeat(40);
+            const addr = name === "solana" ? "83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri" : "0x" + topic.repeat(40);
             const expiry = Math.floor(Date.now()/1000) + 300;
             return {
               uri: "wc:" + topic.repeat(64) + "@2?relay-protocol=irn&symKey=" + "a".repeat(64) + "&expiryTimestamp=" + expiry,
               approval: () => new Promise(resolve => {
                 window.approvePair = () => {
                   const session = { topic, expiry, peer: {metadata: {name: "Test wallet " + topic}},
-                    namespaces: {eip155: {...eip155, accounts: [eip155.chains[0] + ":" + addr]}} };
+                    namespaces: {[name]: {...ns, accounts: [ns.chains[0] + ":" + addr]}} };
                   sessions.set(topic, session);
                   resolve(session);
                 };
@@ -285,7 +287,7 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   await p.goto(site);
   await p.tap("#net-connect");
   assert.equal(loads, 0);
-  async function connect() {
+  async function connect(solana = false) {
     await p.tap("#wc-open");
     if (await p.isVisible("#wc-setup")) {
       await p.fill("#wc-project", "1".repeat(32));
@@ -293,7 +295,13 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
     }
     await p.waitForSelector("#wc-qr");
     assert(await p.locator("#wallet-dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
-    assert.match(await p.getAttribute("#wc-trust", "href"), /^trust:\/\/wc\?uri=wc%3A/);
+    if (solana) {
+      assert.match(await p.innerText("#wc-status"), /Solana Devnet/);
+      assert.match(await p.innerText("#wc-caution"), /Devnet/);
+      assert(await p.isHidden("#wc-apps"));
+      assert.equal(await p.getAttribute("#wc-trust", "href"), null);
+      assert.equal(await p.getAttribute("#wc-meta", "href"), null);
+    } else assert.match(await p.getAttribute("#wc-trust", "href"), /^trust:\/\/wc\?uri=wc%3A/);
     await p.evaluate(() => window.approvePair());
     await p.waitForSelector("#wallet-dialog", { state: "hidden" });
     assert.equal(await p.getAttribute("#wc-meta", "href"), null);
@@ -317,8 +325,20 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   await p.tap("#wc-clear");
   assert.deepEqual(await p.evaluate(() => window.closedSessions), ["1", "2"]);
   assert.equal(await p.textContent("#net-connect"), "Connect wallet");
-  assert.equal(loads, 1);
   await p.tap("[data-chain=devnet]");
+  await p.tap("#net-connect");
+  await connect(true);
+  assert.equal(await p.inputValue("#net-input"), "83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri");
+  await p.tap("#net-send");
+  assert(await p.isVisible("#wc-manage"));
+  await p.tap("[data-chain=sepolia]");
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["1", "2", "3"]);
+  assert.equal(await p.inputValue("#net-input"), "");
+  await p.tap("#net-connect");
+  assert.equal(await p.locator(".wc-account").count(), 0);
+  await p.tap("#wallet-close");
+  assert.equal(loads, 1);
+  await p.tap("[data-chain=signet]");
   await p.tap("#net-connect");
   assert(await p.isHidden("#wc-open"));
 });

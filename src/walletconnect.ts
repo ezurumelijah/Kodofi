@@ -1,4 +1,6 @@
-import { hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
+import { base58, base64 } from "@scure/base";
+import { getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
+import { chains, devnetGenesis, hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
 import { decodeUsdc } from "./usdc.ts";
 import type { Connection, Ethereum } from "./wallets.ts";
 
@@ -6,6 +8,11 @@ export const network = "eip155:" + BigInt(sepoliaId);
 export const proposal = { optionalNamespaces: { eip155: {
   chains: [network], methods: ["eth_sendTransaction"], events: ["chainChanged", "accountsChanged"],
 } } };
+export const solanaNetwork = "solana:" + devnetGenesis.slice(0, 32);
+export const solanaProposal = { optionalNamespaces: { solana: {
+  chains: [solanaNetwork], methods: ["solana_signTransaction"], events: ["chainChanged", "accountsChanged"],
+} } };
+type PairingChain = NonNullable<Connection["paired"]>["chain"];
 
 type Namespace = { accounts: string[]; methods: string[] };
 type Session = {
@@ -19,9 +26,11 @@ type Changes = {
   session_update: { topic: string; params: { namespaces: Session["namespaces"] } };
 };
 export interface PairingClient {
-  connect(options: typeof proposal): Promise<{ uri?: string | undefined; approval(): Promise<Session> }>;
+  connect(options: typeof proposal | typeof solanaProposal): Promise<{ uri?: string | undefined; approval(): Promise<Session> }>;
   session: { get(topic: string): Session };
-  request(options: { topic: string; chainId: string; request: { method: string; params: unknown[] } }): Promise<unknown>;
+  request(options: { topic: string; chainId: string; request:
+    { method: "eth_sendTransaction"; params: unknown[] } |
+    { method: "solana_signTransaction"; params: { transaction: string } } }): Promise<unknown>;
   disconnect(options: { topic: string; reason: { code: number; message: string } }): Promise<void>;
   core: { pairing: { disconnect(options: { topic: string }): Promise<void> } };
   on<K extends keyof Changes>(event: K, listener: (args: Changes[K]) => void): void;
@@ -40,16 +49,19 @@ export function pairingDetails(uri: string) {
   return { topic: match[1]!, expiry };
 }
 
-function permitted(namespaces: Session["namespaces"]) {
-  const ns = namespaces[network] ?? namespaces.eip155;
-  const prefix = network + ":";
-  if (ns?.methods.includes("eth_sendTransaction")) {
+function permitted(chain: PairingChain, namespaces: Session["namespaces"]) {
+  const solana = chain === "devnet";
+  const id = solana ? solanaNetwork : network;
+  const ns = namespaces[id] ?? namespaces[solana ? "solana" : "eip155"];
+  const prefix = id + ":";
+  if (ns?.methods.includes(solana ? "solana_signTransaction" : "eth_sendTransaction")) {
     const entry = ns.accounts.find(a => a.startsWith(prefix));
-    if (entry && !/^0x0{40}$/i.test(entry.slice(prefix.length))) {
-      return publicId("sepolia", "address", entry.slice(prefix.length));
+    const account = entry?.slice(prefix.length);
+    if (account && account.trim() === account && !/^0x0{40}$|^1{32}$/i.test(account)) {
+      return publicId(chain, "address", account);
     }
   }
-  throw new PairingError("Enable Sepolia in your wallet and approve a test account with permission to send transactions.");
+  throw new PairingError("Enable " + chains[chain].label + " in your wallet and approve a test account that supports transactions.");
 }
 
 function checkTransaction(params: unknown[], address: string) {
@@ -69,28 +81,51 @@ function endSession(client: PairingClient, topic: string) {
   void client.disconnect({ topic, reason: { code: 6000, message: "User disconnected." } }).catch(() => {});
 }
 
-// Separate the relay from balance and fee checks. Only the final reviewed
-// Sepolia transaction can reach a wallet. Never forward an arbitrary method.
-function pairedWallet(client: PairingClient, initial: Session, changed: () => void, read: typeof fetch, closePairing: () => void): Connection {
+// The Devnet transfer module builds the reviewed message and verifies both
+// the returned message and its signature before it can submit to Devnet.
+async function signDevnet(client: PairingClient, topic: string, address: string, bytes: Uint8Array) {
+  const unsigned = getTransactionDecoder().decode(bytes);
+  const [payer] = Object.keys(unsigned.signatures);
+  if (payer !== address || Object.keys(unsigned.signatures).length !== 1 || Object.values(unsigned.signatures)[0] !== null) {
+    throw new PairingError("The transaction needs a different signer.");
+  }
+  const result = object(await client.request({ topic, chainId: solanaNetwork, request: {
+    method: "solana_signTransaction", params: { transaction: base64.encode(bytes) },
+  } }));
+  if (typeof result.transaction === "string" && result.transaction.length <= 1644) {
+    const signed = base64.decode(result.transaction);
+    if (signed.length === bytes.length) return signed;
+  } else if (typeof result.signature === "string" && result.signature.length <= 88) {
+    const signature = signatureBytes(base58.decode(result.signature));
+    return new Uint8Array(getTransactionEncoder().encode({ ...unsigned, signatures: { [address]: signature } }));
+  }
+  throw new PairingError("Invalid Solana wallet response.");
+}
+
+function pairedWallet(client: PairingClient, chain: PairingChain, initial: Session, changed: () => void,
+  read: typeof fetch, closePairing: () => void): Connection {
   const topic = initial.topic;
-  const address = permitted(initial.namespaces);
+  const address = permitted(chain, initial.namespaces);
   const lifetime = new AbortController();
   const expiry = Math.min(initial.expiry * 1000, Date.now() + 60 * 60_000);
   if (!Number.isSafeInteger(initial.expiry) || expiry <= Date.now()) throw new PairingError("Session expired. Pair again.");
   const name = initial.peer.metadata.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 40) || "Wallet";
-  const same = (value: unknown) => typeof value === "string" && value.toLowerCase() === address.toLowerCase();
+  const same = (value: unknown) => typeof value === "string" && (chain === "devnet"
+    ? value === address : value.toLowerCase() === address.toLowerCase());
   const expired = () => finish(true);
   const timer = setTimeout(expired, expiry - Date.now());
   const deleted = (event: Changes["session_delete"]) => { if (event.topic === topic) finish(true, false); };
   const updated = (event: Changes["session_update"]) => {
     if (event.topic !== topic) return;
-    try { if (same(permitted(event.params.namespaces))) return; } catch { /* Access revoked. */ }
+    try { if (same(permitted(chain, event.params.namespaces))) return; } catch { /* Access revoked. */ }
     finish(true);
   };
   const event = ({ topic: id, params }: Changes["session_event"]) => {
     if (id !== topic) return;
     const { name, data } = params.event;
-    const wrongChain = name === "chainChanged" && data !== sepoliaId && data !== Number(sepoliaId) && data !== String(Number(sepoliaId));
+    const wrongChain = name === "chainChanged" && (chain === "devnet"
+      ? data !== solanaNetwork && data !== solanaNetwork.slice(7)
+      : data !== sepoliaId && data !== Number(sepoliaId) && data !== String(Number(sepoliaId)));
     const wrongAccount = name === "accountsChanged" && (!Array.isArray(data) || !same(data[0]));
     if (wrongChain || wrongAccount) finish(true);
   };
@@ -114,10 +149,22 @@ function pairedWallet(client: PairingClient, initial: Session, changed: () => vo
     lifetime.signal.throwIfAborted();
     try {
       const session = client.session.get(topic);
-      if (session.expiry * 1000 > Date.now() && expiry > Date.now() && same(permitted(session.namespaces))) return;
+      if (session.expiry * 1000 > Date.now() && expiry > Date.now() && same(permitted(chain, session.namespaces))) return;
     } catch { /* A suspended browser may have missed a session event. */ }
     finish(true);
     throw new PairingError("Wallet permission changed. Pair again.");
+  }
+  const session = { address, paired: { name, expiry, chain }, release: () => finish(false) };
+  if (chain === "devnet") {
+    return { ...session, solana: {
+      active: () => { try { active(); return true; } catch { return false; } },
+      async sign(bytes) {
+        active();
+        const signed = await signDevnet(client, topic, address, bytes);
+        active();
+        return signed;
+      },
+    } };
   }
   const ethereum: Ethereum = {
     on() {}, removeListener() {},
@@ -138,13 +185,13 @@ function pairedWallet(client: PairingClient, initial: Session, changed: () => vo
       return rpc(method, params);
     },
   };
-  return { address, ethereum, paired: { name, expiry, chain: "sepolia" }, release: () => finish(false) };
+  return { ...session, ethereum };
 }
 
-export async function pair(client: PairingClient, signal: AbortSignal, display: (uri: string, expires: number) => void,
+export async function pair(client: PairingClient, chain: PairingChain, signal: AbortSignal, display: (uri: string, expires: number) => void,
   changed: () => void, read = fetch): Promise<Connection> {
   signal.throwIfAborted();
-  const { uri, approval } = await client.connect(proposal);
+  const { uri, approval } = await client.connect(chain === "devnet" ? solanaProposal : proposal);
   const result = approval();
   let details: ReturnType<typeof pairingDetails> | undefined;
   let closed = false;
@@ -162,7 +209,7 @@ export async function pair(client: PairingClient, signal: AbortSignal, display: 
     const session = await result;
     signal.throwIfAborted();
     if (Date.now() >= details.expiry) throw new PairingError("Pairing code expired. Try again.");
-    return pairedWallet(client, session, changed, read, closePairing);
+    return pairedWallet(client, chain, session, changed, read, closePairing);
   } catch (error) {
     closePairing();
     // Closing the dialog does not dismiss an approval already shown on a phone.

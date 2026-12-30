@@ -87,9 +87,10 @@ function connectionLabel() {
   const info = find("#local-session");
   switchAccount.hidden = !connection?.local;
   manage.hidden = !connection?.paired;
-  info.hidden = !connection?.local && !connection?.paired;
+  info.hidden = !connection?.local && !connection?.paired && !connection?.walletName;
   info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity"
-    : connection?.paired ? connection.paired.name + " via WalletConnect · Until " + new Date(connection.paired.expiry).toLocaleTimeString() : "";
+    : connection?.paired ? connection.paired.name + " via WalletConnect · Until " + new Date(connection.paired.expiry).toLocaleTimeString()
+    : connection?.walletName ? connection.walletName + (connection.solana ? " · Devnet" : " · Read only") : "";
   connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
 }
 
@@ -101,7 +102,7 @@ function reset(keepWallet = false) {
   if (!keepWallet) {
     recheck?.abort();
     if (!connection?.paired) connection?.release();
-    if (kind === "tx" || chain !== "sepolia") disconnectPaired();
+    disconnectPaired(kind === "tx" ? undefined : chain);
     connection = null;
   }
   input.value = connection?.address ?? "";
@@ -393,7 +394,13 @@ export function leaveTestnets() {
 function verifyOnReturn() {
   recheck?.abort();
   const session = connection;
-  if (document.hidden || !session?.ethereum || session.local) return;
+  if (document.hidden || !session || session.local) return;
+  if (session.solana && !session.solana.active() && connection === session) {
+    reset();
+    announce("Devnet account changed. Reconnect to continue.");
+    return;
+  }
+  if (!session.ethereum) return;
   const check = recheck = new AbortController();
   const invalidate = () => {
     if (check.signal.aborted || session !== connection) return;

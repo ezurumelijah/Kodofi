@@ -2,6 +2,7 @@ import { element, find, icon } from "./ui.ts";
 import { pair, PairingError } from "./walletconnect.ts";
 import { projectId, relay } from "./relay.ts";
 import { drawCode } from "./qr.ts";
+import { chains, type Chain } from "./testnets.ts";
 import type { Connection } from "./wallets.ts";
 
 const dialog = find<HTMLDialogElement>("#wallet-dialog");
@@ -31,12 +32,16 @@ export function forgetWallet(wallet: Connection) {
   wallets.delete(wallet);
   wallet.release();
 }
-export function disconnectPaired() {
-  for (const wallet of wallets) forgetWallet(wallet);
+export function disconnectPaired(keepChain?: Chain) {
+  for (const wallet of wallets) {
+    if (wallet.paired?.chain !== keepChain) forgetWallet(wallet);
+  }
 }
 
-export function pairingChooser(enabled: boolean, active: Connection | undefined, selected: (session: Connection) => void,
+export function pairingChooser(chain: Chain, active: Connection | undefined, selected: (session: Connection) => void,
   invalidated: (session: Connection) => void, hideMessage: () => void) {
+  const enabled = chain !== "signet";
+  const label = chains[chain].label;
   let controller: AbortController | undefined;
   let timer: number | undefined;
   let timeout: number | undefined;
@@ -65,7 +70,8 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     title.textContent = heading;
     clear.hidden = !wallets.size;
     find("#wc-label").textContent = wallets.size ? "Pair another wallet"
-      : configured ? "Scan a QR code or open a wallet app" : "Pair with a Reown Project ID";
+      : !configured ? "Pair with a Reown Project ID"
+      : chain === "devnet" ? "Scan or copy a code for Devnet" : "Scan a QR code or open a wallet app";
     list.replaceChildren(...Array.from(wallets, wallet => {
       const row = element("div", "row");
       const pick = element("button", "wc-option wc-account");
@@ -102,6 +108,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     status.focus();
   }
   async function begin() {
+    if (chain === "signet") return;
     cancel();
     hideMessage();
     choices.hidden = true;
@@ -114,7 +121,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     }
     if (!configured) {
       setup.hidden = false;
-      status.textContent = "WalletConnect isn’t configured for this site yet. Go back to use MetaMask directly, or enter your public Reown Project ID for this tab. Never enter a private key or recovery phrase.";
+      status.textContent = "WalletConnect isn’t configured for this site yet. Go back to use a browser wallet, or enter your public Reown Project ID for this tab. Never enter a private key or recovery phrase.";
       return;
     }
     const gate = controller = new AbortController();
@@ -127,7 +134,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     try {
       const client = await relay(configured);
       if (!current()) return;
-      session = await pair(client, gate.signal, (uri, expires) => {
+      session = await pair(client, chain, gate.signal, (uri, expires) => {
         if (!current()) { gate.abort(); return; }
         clearTimeout(timeout);
         drawCode(canvas, uri);
@@ -137,9 +144,15 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
           if (seconds <= 0) return failure("Pairing code expired. Generate a new code.");
           find("#wc-expiry").textContent = "Expires in " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
         };
-        status.textContent = "Scan with a WalletConnect wallet or open an app on this device. Approve Sepolia, then return to Kodofi.";
-        meta.href = "metamask://wc?uri=" + encodeURIComponent(uri);
-        trust.href = "trust://wc?uri=" + encodeURIComponent(uri);
+        status.textContent = chain === "devnet"
+          ? "Scan or paste the pairing code in a wallet that supports Solana Devnet. Approve the account and return to this tab."
+          : "Scan with a WalletConnect wallet or open an app on this device. Approve Sepolia, then return to Kodofi.";
+        find("#wc-caution").textContent = "Keep the code private. Approve only Kodofi on " + label + ". Pairing does not send funds.";
+        find("#wc-apps").hidden = chain === "devnet";
+        if (chain === "sepolia") {
+          meta.href = "metamask://wc?uri=" + encodeURIComponent(uri);
+          trust.href = "trust://wc?uri=" + encodeURIComponent(uri);
+        }
         copy.textContent = "Copy pairing URI";
         copy.onclick = async () => {
           try {
@@ -169,7 +182,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
       const reason = (error as { code?: number } | null)?.code;
       failure(error instanceof PairingError ? error.message
         : reason === 4001 || reason === 5000 ? "Your wallet declined the connection."
-        : "Pairing failed. Check your wallet, Sepolia support and connection, then try again.");
+        : "Pairing failed. Check your wallet, " + label + " support and connection, then try again.");
     }
   }
   if (enabled) {

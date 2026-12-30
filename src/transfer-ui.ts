@@ -116,10 +116,10 @@ function compose(message?: string) {
   find("#sepolia-warning").textContent = connected?.local
     ? "Check the full recipient address. Signing sends a public testnet transaction from this browser."
     : bitcoin ? "Signet shares address formats with other test networks. Verify the network before sending."
-    : solana ? "Use a test account. Approving in Phantom submits a public Devnet transfer."
+    : solana ? "Use a test account. After you approve, Kodofi verifies and submits your signed transfer to Devnet."
     : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
   approve.textContent = connected?.local ? "Sign & send test " + symbol
-    : solana ? "Continue to Phantom" : "Continue to wallet";
+    : connected?.walletName ? "Continue to " + connected.walletName : "Continue to wallet";
   const ready = bitcoin ? !!connected?.bitcoin : solana ? !!connected?.solana : !!connected?.ethereum;
   recipient.readOnly = amount.readOnly = false;
   estimateButton.hidden = !ready;
@@ -130,8 +130,8 @@ function compose(message?: string) {
   guide.textContent = message ?? (ready
     ? "Review the recipient, fee and total before signing."
     : bitcoin ? "Use a Kodofi test wallet to sign on Signet. UniSat supports receiving and lookups only."
-    : solana && connected ? "This connection only supports balance checks. Reconnect with a Phantom extension that supports Wallet Standard signing on Devnet."
-    : solana ? "Connect a Kodofi test wallet or Phantom on Devnet to estimate fees."
+    : solana && connected ? "This wallet is read only. Reconnect with a wallet that supports signing on Solana Devnet."
+    : solana ? "Connect a Kodofi test wallet or a Solana Devnet wallet to estimate fees."
     : "Connect a Kodofi test wallet or Ethereum wallet on Sepolia to estimate gas.");
 }
 
@@ -215,7 +215,7 @@ form.onsubmit = async event => {
     guide.textContent = connected.local
       ? "Verify the details before signing here. This review expires in " + (solana ? "60" : "90") + " seconds."
       : solana
-      ? "Check the Devnet recipient and amount in Phantom. This review expires in 60 seconds or when the blockhash expires."
+      ? "Check the Devnet recipient and amount in your wallet. This review expires in 60 seconds or when the blockhash expires."
       : "Check the network, recipient and final fee in your wallet. This estimate expires in 90 seconds.";
     rows(facts, [
       ["From", transfer.from], ["Recipient", transfer.to], ["Balance", format(available)],
@@ -276,7 +276,7 @@ approve.onclick = async () => {
   approve.disabled = true;
   edit.hidden = true;
   guide.textContent = local ? "Checking the transfer and signing locally. Keep this page open."
-    : connected?.paired ? "Open your paired wallet to review the Sepolia request. Return here after approval. Leaving cannot cancel a prompt."
+    : connected?.paired ? "Open your paired wallet to review the " + chains[chain].label + " request. Return here after approval. Leaving cannot cancel a prompt."
     : "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
   try {
     const result = local ? await local.approve(secret, signal, current.expires, async () => current.submit())

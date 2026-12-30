@@ -40,7 +40,7 @@ function fixture() {
       eth_call: "0x" + "f".repeat(64) };
     return Response.json({ id: 1, jsonrpc: "2.0", result: data[method] });
   };
-  const start = (display = () => {}) => pair(client, controller.signal, display, () => state.changed++, read);
+  const start = (display = () => {}) => pair(client, "sepolia", controller.signal, display, () => state.changed++, read);
   return { client, controller, session, state, start };
 }
 
