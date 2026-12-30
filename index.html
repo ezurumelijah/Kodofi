@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Kodofi is a multichain testnet wallet built with vanilla TypeScript. Send test ETH and SOL with a connected wallet and track network confirmations.">
+  <meta name="description" content="Track live testnet balances and account activity on Ethereum, Solana and Bitcoin. Send test ETH and SOL with a connected wallet in Kodofi.">
   <title>Kodofi · Testnet wallet</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
@@ -52,8 +52,9 @@
     <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
     <nav class="views" aria-label="Wallet">
       <a href="#testnets"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 9h-6v6h6M17 12h.1"/></svg>Wallet</a>
+      <a href="#portfolio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7Z"/></svg>Portfolio</a>
       <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Demo</a>
-      <a href="#history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>History</a>
+      <a href="#history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>Demo history</a>
       <a href="#transfers"><svg class="icon"><use href="#swap"/></svg>Simulator</a>
     </nav>
     <div class="flex links"><span class="demo-badge">Demo wallet</span>
@@ -159,6 +160,59 @@
     </section>
     <p id="history-tip" hidden>Try a simulated send or receive in the <a href="#overview">demo portfolio</a> to add your first receipt.</p>
   </main>
+  <main class="wrap" id="portfolio" hidden>
+    <div class="row page-heading">
+      <h1>Testnet portfolio</h1>
+      <button id="accounts-refresh" hidden><svg class="icon" aria-hidden="true"><use href="#restart"/></svg>Refresh all</button>
+    </div>
+    <section id="accounts-welcome" class="overview-card">
+      <div>
+        <h2>Follow your test accounts</h2>
+        <p>Check a balance in Wallet, then choose <strong>Track in portfolio</strong>. Or explore three public accounts using live network data.</p>
+        <div class="flex">
+          <a href="#testnets">Open wallet <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <button id="accounts-examples">Try public examples</button>
+        </div>
+      </div>
+      <div class="account-art" aria-hidden="true">
+        <svg class="coin"><use href="#ETH"/></svg><svg class="coin"><use href="#SOL"/></svg><svg class="coin"><use href="#BTC"/></svg>
+      </div>
+    </section>
+    <div id="accounts-content" hidden>
+      <section id="account-cards" aria-label="Tracked balances"></section>
+      <section class="surface" id="account-feed" aria-labelledby="feed-title">
+        <div class="row feed-heading">
+          <h2 id="feed-title">Recent activity</h2>
+          <div class="flex">
+            <select id="feed-chain" aria-label="Filter by network">
+              <option value="">All networks</option>
+              <option value="sepolia">Sepolia</option>
+              <option value="devnet">Devnet</option>
+              <option value="signet">Signet</option>
+            </select>
+            <select id="feed-status" aria-label="Filter by transaction status">
+              <option value="">All statuses</option>
+              <option>Pending</option><option>Confirmed</option><option>Finalized</option><option>Failed</option>
+            </select>
+          </div>
+        </div>
+        <p id="feed-note" role="status"></p>
+        <div class="feed-line feed-columns" aria-hidden="true">
+          <span>Network</span><span>Activity</span><span>Status</span><span>Local time</span><span>Amount</span>
+        </div>
+        <div id="feed-entries"></div>
+        <div class="row feed-bottom"><span id="feed-count"></span><button id="feed-more">Show more</button></div>
+      </section>
+      <div class="row accounts-meta">
+        <p>Watch only · One address per network. Refresh to get the latest balances and activity.</p>
+        <button id="accounts-clear">Clear portfolio</button>
+      </div>
+    </div>
+    <div class="net-info">
+      <p>Tracked addresses stay in memory while you use Wallet and Portfolio. Reloading or opening a demo tab clears them.</p>
+      <p>Sepolia uses PublicNode and Blockscout. Devnet uses Solana RPC. Signet uses Blockstream.</p>
+    </div>
+  </main>
   <main class="wrap" id="testnets">
     <div class="row page-heading">
       <h1>Testnet wallet</h1>
@@ -213,6 +267,10 @@
           <p id="net-reference"></p>
         </div>
         <dl class="test-facts" id="net-facts" hidden></dl>
+        <div id="net-track" hidden>
+          <button id="track-account" aria-describedby="track-description">Track in portfolio</button>
+          <p id="track-description"></p>
+        </div>
         <button id="net-receipt" hidden><svg class="icon"><use href="#save"/></svg>Download receipt</button>
         <div class="row net-links">
           <span id="net-time"></span>
@@ -231,6 +289,7 @@
       </section>
     </div>
     <div class="net-info">
+      <a href="#portfolio" id="portfolio-return" hidden><svg class="icon back" aria-hidden="true"><use href="#arrow"/></svg>Back to portfolio</a>
       <p id="net-privacy"></p>
       <p>Use public data only. Never enter a private key or recovery phrase. Testnet results stay separate from the demo wallet.</p>
     </div>

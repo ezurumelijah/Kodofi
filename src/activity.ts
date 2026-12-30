@@ -47,8 +47,9 @@ function ethereum(data: unknown, address: string): Entry {
   const value = BigInt(tx.value);
   const status = pending ? "Pending" : tx.status === "error" ? "Failed" : "Confirmed";
   const confirmed = status === "Confirmed";
-  const action = !confirmed ? "Transaction" : from === to ? "Self" : to === null ? "Contract"
-    : value === 0n ? "Transaction" : from === account ? "Sent" : "Received";
+  const contractCall = typeof tx.raw_input === "string" && /^0x[\da-f]{8}/i.test(tx.raw_input);
+  const action = to === null || (contractCall && (!confirmed || value === 0n)) ? "Contract"
+    : !confirmed || value === 0n ? "Transaction" : from === to ? "Self" : from === account ? "Sent" : "Received";
   return {
     chain: "sepolia", id: identifier("sepolia", tx.hash).toLowerCase(), time: timestamp(tx.timestamp),
     status, action, ...(confirmed && value > 0n ? { amount: value } : {}),

@@ -4,6 +4,7 @@ import { connect, connectionMessage, type Connection, type Providers } from "./w
 import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
+import { offerTracking, setupAccounts } from "./accounts-ui.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
@@ -36,6 +37,7 @@ function announce(message = "") {
 
 function clearReading() {
   clearTimeout(poll);
+  offerTracking();
   showReceipt();
   revision++;
   controller?.abort();
@@ -107,7 +109,7 @@ function reset(keepWallet = false) {
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After Phantom approval, Kodofi submits the signed transaction to Devnet."
       : "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
     : "Checking sends the " + identifier + " to " + net.service +
-    ". Kodofi clears it when you leave this view.";
+    (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
 }
 
 function show(reading: Reading, id: string) {
@@ -122,6 +124,7 @@ function show(reading: Reading, id: string) {
     if (value.textContent.length > 16) value.className = "long-balance";
     const base = { sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
+    offerTracking({ chain, address: id, balance: reading });
   } else {
     value.textContent = reading.status;
     const { confirmations } = reading;
@@ -301,4 +304,15 @@ export function leaveTestnets() {
   reset();
 }
 window.addEventListener("pagehide", leaveTestnets);
+setupAccounts((network, transaction) => {
+  chain = network;
+  kind = transaction ? "tx" : "address";
+  sending = false;
+  reset();
+  location.hash = "#testnets";
+  if (transaction) {
+    input.value = transaction;
+    void run();
+  }
+});
 reset();

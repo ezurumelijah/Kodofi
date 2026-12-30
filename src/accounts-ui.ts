@@ -1,0 +1,203 @@
+import { activityLimit, newestFirst, providers, recentActivity, type Entry } from "./activity.ts";
+import { quantityText } from "./portfolio.ts";
+import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
+import { element, find, icon } from "./ui.ts";
+
+type Balance = Extract<Reading, { kind: "address" }>;
+type Selection = { chain: Chain; address: string; balance?: Balance };
+type Account = Selection & {
+  request: AbortController;
+  checked?: Date;
+  balanceError?: string;
+  entries?: Entry[];
+  activityError?: string;
+};
+const networks = Object.keys(chains) as Chain[];
+const accounts = new Map<Chain, Account>();
+const networkFilter = find<HTMLSelectElement>("#feed-chain");
+const statusFilter = find<HTMLSelectElement>("#feed-status");
+const cards = find("#account-cards");
+const refresh = find<HTMLButtonElement>("#accounts-refresh");
+const more = find<HTMLButtonElement>("#feed-more");
+const track = find<HTMLButtonElement>("#track-account");
+const description = find("#track-description");
+const pageSize = 6;
+let visible = pageSize;
+let openWallet: (chain: Chain, transaction?: string) => void;
+
+function short(id: string) {
+  return id.slice(0, 7) + "…" + id.slice(-5);
+}
+
+function resetFilters() {
+  networkFilter.value = statusFilter.value = "";
+  visible = pageSize;
+}
+
+export function offerTracking(selection?: Required<Selection>) {
+  find("#net-track").hidden = !selection;
+  track.onclick = null;
+  description.textContent = "";
+  if (!selection) return;
+  const { chain, address } = selection;
+  const previous = accounts.get(chain);
+  const same = previous && (chain === "sepolia" ? previous.address.toLowerCase() === address.toLowerCase()
+    : previous.address === address);
+  track.textContent = same ? "Update portfolio" : previous ? "Replace tracked account" : "Track in portfolio";
+  description.textContent = (previous && !same ? "Replaces " + short(previous.address) + ". " : "")
+    + "Shares this address with " + providers[chain] + " for recent activity. Watch only in this tab.";
+  const checked = new Date();
+  track.onclick = () => {
+    resetFilters();
+    watch(selection, checked);
+    location.hash = "#portfolio";
+  };
+}
+
+function issue(reason: unknown) {
+  if (reason instanceof Error && reason.message.includes("limit reached")) return "Rate limited. Try again in a minute.";
+  return "Unavailable. Try refreshing.";
+}
+
+// Each update owns its own controller. A removed or replaced account can never
+// be restored by a late provider response, even when the provider ignores abort.
+function watch(selection: Selection, checked?: Date) {
+  const { chain, address, balance } = selection;
+  accounts.get(chain)?.request.abort();
+  const account: Account = { chain, address, request: new AbortController(),
+    ...(balance && checked ? { balance, checked } : {}) };
+  accounts.set(chain, account);
+  const signal = AbortSignal.any([account.request.signal, AbortSignal.timeout(20_000)]);
+  const renderIfCurrent = () => {
+    if (accounts.get(chain) === account) render();
+  };
+  if (!balance) {
+    void lookup(chain, "address", address, signal).then(result => {
+      if (result.kind !== "address") throw new Error("Unexpected balance");
+      account.balance = result;
+      account.checked = new Date();
+    }).catch(reason => { account.balanceError = issue(reason); }).finally(renderIfCurrent);
+  }
+  void recentActivity(chain, address, signal).then(entries => {
+    account.entries = entries;
+  }).catch(reason => { account.activityError = issue(reason); }).finally(renderIfCurrent);
+  render();
+}
+
+function renderCard(chain: Chain) {
+  const net = chains[chain];
+  const account = accounts.get(chain);
+  const card = element("article", "account-card surface");
+  const top = element("div", "flex");
+  const label = element("div");
+  label.append(element("h2", "", net.name), element("span", "", net.label));
+  top.append(icon(net.asset, "coin"), label);
+  card.append(top);
+  if (!account) {
+    const add = element("button", "account-add", "Track " + net.asset);
+    add.append(icon("arrow"));
+    add.onclick = () => openWallet(chain);
+    card.append(add);
+    return card;
+  }
+  const { balance, address, checked, balanceError, activityError } = account;
+  const remove = element("button", "account-remove", "Remove");
+  remove.setAttribute("aria-label", "Remove " + net.label + " account");
+  remove.onclick = () => {
+    account.request.abort();
+    accounts.delete(chain);
+    resetFilters();
+    render();
+  };
+  top.append(remove);
+  const value = element("strong", "account-amount", balance ? quantityText(balance.units, net.decimals) + " " + net.asset
+    : balanceError ? "Unavailable" : "Checking…");
+  if (value.textContent!.length > 16) value.classList.add("precise");
+  if (balance) value.title = balance.basis;
+  const bottom = element("div", "row");
+  const link = element("a", "", short(address));
+  link.href = explorerLink(chain, "address", address);
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = address;
+  link.setAttribute("aria-label", "Open " + net.label + " account " + address + " in explorer");
+  link.append(icon("arrow"));
+  bottom.append(link, element("span", "", address === net.address ? "Example" : "Watch only"));
+  card.append(value, element("p", "", checked && balance ? "Checked " + checked.toLocaleTimeString()
+    : balanceError ?? "Reading balance…"), bottom);
+  if (activityError) card.append(element("p", "account-issue", activityError));
+  return card;
+}
+
+const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+function renderEntry(entry: Entry) {
+  const { chain, id, action, amount, time, status } = entry;
+  const net = chains[chain];
+  const row = element("button", "feed-line");
+  row.title = "Check transaction " + id;
+  const network = element("span", "flex", net.label);
+  network.prepend(icon(net.asset, "coin"));
+  const type = element("span", "feed-action", action);
+  type.append(element("small", "", short(id)));
+  const positive = action === "Received" || action === "Net credit";
+  const sign = positive ? "+" : action === "Sent" || action === "Net debit" ? "−" : "";
+  const quantity = amount === undefined ? "View details" : sign + quantityText(amount, net.decimals) + " " + net.asset;
+  const value = element("span", "feed-amount", quantity);
+  if (positive && status !== "Pending") value.classList.add("credit");
+  row.append(network, type, element("span", "feed-state state-" + status.toLowerCase(), status),
+    element("span", "feed-time", time !== null ? date.format(time) : status === "Pending" ? "Awaiting block" : "Time unknown"),
+    value, icon("chevron"));
+  row.onclick = () => openWallet(chain, id);
+  return row;
+}
+
+function renderFeed() {
+  const selected = [...accounts.values()].filter(a => !networkFilter.value || networkFilter.value === a.chain);
+  const all = selected.flatMap(a => a.entries ?? []).filter(e => !statusFilter.value || statusFilter.value === e.status)
+    .sort(newestFirst);
+  const issues = selected.filter(a => a.activityError).map(a => chains[a.chain].label);
+  const loading = selected.some(a => !a.entries && !a.activityError);
+  const shown = all.slice(0, visible);
+  find("#feed-entries").replaceChildren(...shown.map(renderEntry));
+  find(".feed-columns").hidden = !shown.length;
+  find(".feed-bottom").hidden = !shown.length;
+  more.hidden = all.length <= visible;
+  find("#feed-count").textContent = "Showing " + shown.length + " of " + all.length;
+  const notes = [];
+  if (loading) notes.push("Loading activity…");
+  if (issues.length) notes.push("Activity unavailable for " + issues.join(", ") + ".");
+  if (shown.length) notes.push("Up to " + activityLimit + " recent transactions per account. Select a row to check its network record.");
+  else if (!loading && !issues.length) notes.push(statusFilter.value ? "No recent transactions match this filter." : "No recent activity returned.");
+  find("#feed-note").textContent = notes.join(" ");
+}
+
+function render() {
+  const empty = accounts.size === 0;
+  find("#accounts-content").hidden = find("#portfolio-return").hidden = refresh.hidden = empty;
+  find("#accounts-welcome").hidden = !empty;
+  refresh.disabled = [...accounts.values()].some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
+  for (const option of networkFilter.options) option.disabled = !!option.value && !accounts.has(option.value as Chain);
+  cards.replaceChildren(...(empty ? [] : networks.map(renderCard)));
+  renderFeed();
+}
+
+export function clearAccounts() {
+  for (const account of accounts.values()) account.request.abort();
+  accounts.clear();
+  resetFilters();
+  render();
+}
+
+export function setupAccounts(open: typeof openWallet) {
+  openWallet = open;
+  find("#accounts-examples").onclick = () => {
+    for (const chain of networks) watch({ chain, address: chains[chain].address });
+  };
+  refresh.onclick = () => {
+    for (const { chain, address } of accounts.values()) watch({ chain, address });
+  };
+  find("#accounts-clear").onclick = clearAccounts;
+  networkFilter.onchange = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
+  more.onclick = () => { visible += pageSize; renderFeed(); };
+  window.addEventListener("pagehide", clearAccounts);
+}

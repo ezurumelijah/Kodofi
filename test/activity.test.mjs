@@ -74,6 +74,7 @@ test("Blockscout keeps integer wei, direction and time, without claiming failed 
   assert.equal((await read({ from: to, to: from })).action, "Received");
   assert.equal((await read({ to: from })).action, "Self");
   assert.equal((await read({ value: "0" })).action, "Transaction");
+  assert.equal((await read({ value: "0", raw_input: "0x12345678" })).action, "Contract");
   const failed = await read({ status: "error" });
   assert.equal(failed.status, "Failed");
   assert.equal(failed.amount, undefined);

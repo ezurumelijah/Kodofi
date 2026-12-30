@@ -7,6 +7,7 @@ import { canReplay } from "./payments.ts";
 import { setupPayments } from "./payment-ui.ts";
 import { updateHistory } from "./history-ui.ts";
 import { leaveTestnets } from "./testnet-ui.ts";
+import { clearAccounts } from "./accounts-ui.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const guest = new URLSearchParams(location.search).get("guest") === "1";
@@ -143,7 +144,8 @@ for (let i = 0; i < 36; i++) {
 }
 function navigate() {
   for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
-  const routes = { "#overview": "#dashboard", "#transfers": "#simulator", "#history": "#history", "#testnets": "#testnets" };
+  const routes = { "#overview": "#dashboard", "#transfers": "#simulator", "#history": "#history",
+    "#testnets": "#testnets", "#portfolio": "#portfolio" };
   const current = Object.hasOwn(routes, location.hash) ? location.hash : guest ? "#overview" : "#testnets";
   for (const [hash, selector] of Object.entries(routes)) {
     const page = find(selector);
@@ -151,7 +153,9 @@ function navigate() {
     if (!page.hidden) document.title = "Kodofi · " + page.querySelector("h1")!.textContent;
   }
   if (current !== "#testnets") leaveTestnets();
-  find(".demo-badge").textContent = current === "#testnets" ? "Test networks" : "Demo wallet";
+  const live = current === "#testnets" || current === "#portfolio";
+  if (!live) clearAccounts();
+  find(".demo-badge").textContent = live ? "Test networks" : "Demo wallet";
   find(".brand").setAttribute("href", guest ? "#overview" : "#testnets");
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === current) {

@@ -1,13 +1,14 @@
 import { build } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-const [html, css, dashboard, payments, history, testnets, js, license, ...notices] = await Promise.all([
+const [html, css, dashboard, payments, history, testnets, accounts, js, license, ...notices] = await Promise.all([
   readFile("index.html", "utf8"),
   readFile("src/style.css", "utf8"),
   readFile("src/dashboard.css", "utf8"),
   readFile("src/payments.css", "utf8"),
   readFile("src/history.css", "utf8"),
   readFile("src/testnets.css", "utf8"),
+  readFile("src/accounts.css", "utf8"),
   build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true }),
   readFile("LICENSE", "utf8"),
   ...["uqr", "@scure/base", "@noble/hashes", "@solana/kit", "@wallet-standard/app"].map(async name =>
@@ -16,7 +17,7 @@ const [html, css, dashboard, payments, history, testnets, js, license, ...notice
 
 // Bundle a single offline file so the demo works from a download, even over file://.
 const page = html
-  .replace("/* styles */", () => [css, dashboard, payments, history, testnets].join("\n"))
+  .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))
   .replace("<!doctype html>", () => "<!doctype html>\n<!-- Copyright 2026 Kodofi contributors\n"
     + "Kodofi, jsQR, @solana-program/system and Wallet Standard are distributed under Apache 2.0.\n"
