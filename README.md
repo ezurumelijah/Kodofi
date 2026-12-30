@@ -4,7 +4,7 @@
 
 Kodofi tracks balances and transactions across Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Share a connected account’s receive address or QR and watch for incoming test ETH, SOL or BTC. Review fees and send test ETH, SOL, BTC and USDC. Save recipients by network and search or export recent portfolio activity.
 
-**v1.1 supports multiple local accounts.** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
+**v1.1.1 adds [MetaMask on mobile](#metamask-on-mobile).** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
 
 Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
 
@@ -20,9 +20,21 @@ Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM A
 
 Open [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets) and select **Connect wallet** on the Balance, Receive or Send screen.
 
-![Kodofi wallet chooser with a simulated MetaMask provider and local wallet options](docs/connect.png)
+### MetaMask on mobile
+
+1. In Chrome on your phone, choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. You can also [open Kodofi in MetaMask directly](https://link.metamask.io/dapp/ezurumelijah.github.io/Kodofi/?connect=metamask).
+2. Unlock the MetaMask app. Check that the page is `ezurumelijah.github.io/Kodofi/`. If the chooser is closed, tap **Connect wallet**. Tap **MetaMask** in the chooser.
+3. If prompted, switch to **Sepolia** and approve the test account. Look for the matching public address and **Disconnect**. Use **Check balance** to make a read-only lookup.
+
+**Stay inside MetaMask to use the connection.** Chrome and MetaMask have separate browser sessions. If the app does not open, choose **Copy Kodofi link** and paste it into the browser inside MetaMask. If the wallet is slow to appear, unlock the app and tap **Check again**. Never enter a MetaMask password or recovery phrase on the site.
+
+Kodofi uses [MetaMask’s mobile app link](https://docs.metamask.com/metamask-connect/evm/guides/metamask-exclusive/use-deeplinks/). The link always opens the public deployment on the Balance screen. Enter transfer details inside the app. Local passwords, accounts and payment drafts stay in the original browser.
+
+<img src="docs/metamask-mobile.png" width="315" alt="Mobile Chrome emulation showing Open in MetaMask and Copy Kodofi link">
 
 ### MetaMask on desktop
+
+![Kodofi wallet chooser with a simulated MetaMask provider and local wallet options](docs/connect.png)
 
 1. Unlock MetaMask in the same browser profile. Select **Ethereum Sepolia → Connect wallet → MetaMask** in Kodofi.
 2. If prompted, select **Switch to Sepolia** and review the network change in MetaMask. You can also select Sepolia manually in the extension.
@@ -104,7 +116,7 @@ Busy accounts, delayed indexing and complex transactions can cause missed credit
 
 In **Wallet → Send**, select **Address book**. Save a name and a public wallet address, then select the recipient. Verify the full address before signing. **Remove → Confirm** deletes the saved recipient. Names and addresses are stored unencrypted in this browser, separately for each test network. Wallet backups exclude these contacts.
 
-**Wallet → Updates** shows the latest status for up to 20 transfers in this tab. It records submissions, updates from the open transaction tracker and incoming native transfers detected while **Watch for transfers** is running. Select a row to check its transaction again. **Clear updates**, reloading or visiting Demo clears the list. Monitoring stops when you leave the relevant screen. No push notification permission is required.
+**Wallet → Updates** shows the latest status for up to 20 transfers in this tab. It records submissions, updates from the open transaction tracker and incoming native transfers detected while **Watch for transfers** is running. Select a row to check its transaction again. If you leave Send during a wallet prompt, check Updates for a late ID. Kodofi keeps the original review in tab memory with that update. **Review mismatch** or **Receipt unavailable** means you should check the explorer before retrying. **Clear updates**, reloading or visiting Demo clears the list. Monitoring stops when you leave the relevant screen. No push notification permission is required.
 
 ## Send test BTC on Signet
 
@@ -155,7 +167,7 @@ When the provider returns a confirmed or finalized record, Kodofi checks its sig
 
 The screenshot uses a mock extension. The [transfer module](src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and Sepolia chain ID are checked again before the request.
 
-Changing accounts or leaving the page clears the review. The local signer uses the pending account nonce and rechecks the Sepolia chain ID before broadcasting through PublicNode. If the submission response is lost, Kodofi tracks the locally computed hash. An open extension prompt must be dismissed in the wallet. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
+Changing accounts or leaving the page cancels the active form. Resolve any open wallet prompt in the wallet. The local signer uses the pending account nonce and rechecks the Sepolia chain ID before broadcasting through PublicNode. If the submission response is lost, Kodofi tracks the locally computed hash. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
 
 For mined Sepolia transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
 
@@ -241,9 +253,11 @@ npm run verify
 
 Open `dist/index.html` in a browser. The simulator works offline. For browser extensions and consistent local wallet storage, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). No API key or database is required. Run `npm test` to run the offline test suite. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish Kodofi to GitHub Pages.
 
+After building, run `npm run test:browser` with Google Chrome installed. Playwright Core opens isolated Chrome profiles and serves the built page from a test fixture. GitHub Actions runs these checks before publishing. See the [wallet review and phone checklist](docs/wallet-review.md) for what still requires a physical device.
+
 ## Scope and next steps
 
-v1.1 adds account switching, local Signet sends, test USDC on Sepolia and Devnet, saved recipients and in-app transaction updates. The next priorities are testing with funded test accounts and real browser extensions, expanding recovery checks across browsers and obtaining an independent security review. There is no mainnet transfer flow.
+v1.1.1 adds the mobile MetaMask flow and checks account permission when the page becomes visible again. The next priorities are testing with funded test accounts and real browser extensions, expanding recovery checks across browsers and obtaining an independent security review. There is no mainnet transfer flow.
 
 The offline simulator illustrates a three-confirmation policy on a fictional network. It models one deposit at a time and assumes an upstream service orders the observations. It does not provide a production ledger.
 
