@@ -1,0 +1,78 @@
+/* Test network tools */
+#testnets .page-heading { display: flex; flex-direction: row; align-items: center; }
+.read-only { border-radius: 18px; font-size: 13px; padding: 7px 13px; background: #e2eee6; color: #235f42; font-weight: 550; }
+.networks, .testnet-panels { display: grid; gap: 16px; }
+.networks { grid-template-columns: repeat(3, 1fr); margin-bottom: 20px; }
+.networks button { text-align: left; justify-content: flex-start; gap: 13px; font-size: 17px; letter-spacing: -.02em; background: white; padding: 19px 22px; border-radius: 17px; border: 1px solid var(--line); }
+.networks button:hover { background: #fafff6; }
+.networks small { display: block; margin-top: 3px; font-size: 13px; font-weight: 450; color: var(--muted); letter-spacing: normal; }
+.networks button::after { content: ""; width: 14px; height: 14px; margin-left: auto; border: 1px solid #b6c7bc; border-radius: 100%; }
+.networks [aria-pressed=true] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); background: #f5fff2; }
+.networks [aria-pressed=true]::after { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 3px white; }
+.testnet-panels { grid-template-columns: 1fr 1fr; }
+.testnet-panels section { padding: 30px; min-width: 0; }
+.lookup-mode { display: flex; background: #f1f4f0; padding: 4px; border-radius: 12px; }
+.lookup-mode button { flex: 1; padding: 10px 0; border-radius: 9px; color: var(--muted); }
+.lookup-mode [aria-pressed=true] { box-shadow: 0 1px 4px #19332b20; background: white; color: var(--ink); }
+#net-form .row { margin: 23px 0 9px; }
+#net-form label { margin: 0; }
+#net-example { color: var(--green); font-size: 13px; }
+#net-example:hover { text-decoration: underline; }
+#net-input { font-size: 16px; border-radius: 11px; border-color: #cdd8d0; height: 48px; }
+#net-input[readonly] { background: #f4f6f4; }
+#net-help, #net-extension, #net-notice { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 9px; }
+#net-submit, #net-connect { margin-top: 17px; border-radius: 12px; min-height: 46px; width: 100%; font-weight: 600; }
+#net-connect { margin-top: 0; border: 1px solid var(--line); }
+#net-connect:hover { background: #f4faf3; }
+#net-extension { text-align: center; }
+#net-notice { background: #fff3d7; color: #754513; border-radius: 10px; padding: 10px 14px; }
+.or { display: flex; align-items: center; color: var(--muted); font-size: 13px; gap: 12px; margin: 15px 0; }
+.or::before, .or::after { content: ""; background: var(--line); height: 1px; flex: 1; }
+.net-result {
+  border-radius: 22px; display: flex; flex-direction: column; gap: 26px; color: white;
+  background: radial-gradient(ellipse at 105% 0%, #27634a 0%, transparent 65%), #10382e;
+}
+.net-result h2 { font-size: 18px; font-weight: 530; }
+#net-source { background: #ffffff12; border-radius: 20px; color: #d5ffa6; font-size: 12px; padding: 7px 12px; white-space: nowrap; }
+#net-reading { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 160px; }
+#net-value { font-size: clamp(28px, 3.5vw, 44px); font-weight: 570; letter-spacing: -.04em; overflow-wrap: anywhere; color: var(--lime); }
+#net-value.placeholder { font-size: 32px; color: white; }
+#net-value.long-balance { font-size: clamp(22px, 2.7vw, 34px); }
+#net-detail { margin-top: 12px; color: #d6ebdf; line-height: 1.55; font-size: 15px; }
+#net-reference:not(:empty) { background: #082a2480; font: 13px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; margin-top: 23px; border-radius: 10px; padding: 12px; }
+.net-links { border-top: 1px solid #ffffff30; padding-top: 19px; color: #d6ebdf; font-size: 13px; flex-wrap: wrap; }
+#net-explorer { color: var(--lime); gap: 4px; }
+.net-info { font-size: 14px; color: var(--muted); margin: 22px 0; line-height: 1.6; }
+@media (min-width: 791px) and (max-width: 1080px) {
+  .views { gap: 18px; }
+  .mast { gap: 24px; }
+  .links { gap: 12px; }
+  .source span, .source .up { display: none; }
+  .testnet-panels section { padding: 20px; }
+}
+@media (max-width: 920px) {
+  .views .icon { display: none; }
+}
+@media (max-width: 790px) {
+  .views { justify-content: space-between; gap: 8px; }
+  .testnet-panels { grid-template-columns: minmax(0, 1fr); }
+  .testnet-panels section { padding: 20px; border-radius: 18px; }
+  .networks { gap: 9px; margin-bottom: 15px; }
+  .networks button { padding: 14px 4px; flex-direction: column; gap: 7px; text-align: center; border-radius: 14px; font-size: 14px; }
+  .networks button::after { display: none; }
+  .networks .coin { width: 30px; height: 30px; }
+  .networks small { font-size: 12px; }
+  #net-reading { min-height: 95px; }
+  #net-value.placeholder { font-size: 25px; }
+  #net-value { font-size: clamp(24px, 7vw, 31px); }
+  .net-result { gap: 18px; }
+  .net-info { font-size: 13px; }
+  .read-only { font-size: 12px; padding: 6px 10px; }
+}
+@media (max-width: 380px) {
+  #testnets .page-heading h1 { font-size: 23px; }
+  .testnet-panels section { padding: 15px; }
+  .net-result h2 { font-size: 16px; }
+  #net-source { padding: 6px 9px; }
+  .net-links, #net-explorer { font-size: 12px; }
+}

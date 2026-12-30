@@ -70,6 +70,18 @@ test("no public identifier is sent until the endpoint matches the selected testn
   }
 });
 
+test("canceling during the identity check prevents the next request", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const request = async () => {
+    calls++;
+    controller.abort();
+    return Response.json({ id: 1, jsonrpc: "2.0", result: identity.sepolia });
+  };
+  await assert.rejects(lookup("sepolia", "address", chains.sepolia.address, controller.signal, request), { name: "AbortError" });
+  assert.equal(calls, 1);
+});
+
 test("Sepolia uses integer wei and differentiates a pending transaction from a missing one", async () => {
   const { result, calls } = fixture("sepolia", "address", ["0x10000000000000001"]);
   assert.equal((await result).units, 18446744073709551617n);

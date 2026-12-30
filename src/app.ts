@@ -6,6 +6,7 @@ import { showBalance } from "./dashboard.ts";
 import { canReplay } from "./payments.ts";
 import { setupPayments } from "./payment-ui.ts";
 import { updateHistory } from "./history-ui.ts";
+import { leaveTestnets } from "./testnet-ui.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const guest = new URLSearchParams(location.search).get("guest") === "1";
@@ -142,14 +143,17 @@ for (let i = 0; i < 36; i++) {
 }
 function navigate() {
   for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
-  const transfers = location.hash === "#transfers";
-  const history = location.hash === "#history";
-  find("#dashboard").hidden = transfers || history;
-  find("#history").hidden = !history;
-  find("#simulator").hidden = !transfers;
-  document.title = "Kodofi · " + (transfers ? "Transfer simulator" : history ? "Transaction history" : "Wallet overview");
+  const routes = { "#overview": "#dashboard", "#transfers": "#simulator", "#history": "#history", "#testnets": "#testnets" };
+  const current = Object.hasOwn(routes, location.hash) ? location.hash : "#overview";
+  for (const [hash, selector] of Object.entries(routes)) {
+    const page = find(selector);
+    page.hidden = hash !== current;
+    if (!page.hidden) document.title = "Kodofi · " + page.querySelector("h1")!.textContent;
+  }
+  if (current !== "#testnets") leaveTestnets();
+  find(".demo-badge").textContent = current === "#testnets" ? "Test networks" : "Demo wallet";
   for (const link of document.querySelectorAll(".views a")) {
-    if (link.getAttribute("href") === (transfers || history ? location.hash : "#overview")) {
+    if (link.getAttribute("href") === current) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");

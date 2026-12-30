@@ -4,7 +4,7 @@ import { matchesNetwork } from "./addresses.ts";
 export const chains = {
   sepolia: {
     name: "Ethereum", label: "Sepolia", asset: "ETH", decimals: 18, wallet: "Ethereum wallet",
-    endpoint: "https://ethereum-sepolia.publicnode.com", service: "PublicNode", explorer: "https://sepolia.etherscan.io",
+    endpoint: "https://ethereum-sepolia.publicnode.com", service: "PublicNode", explorer: "https://eth-sepolia.blockscout.com",
     address: "0xde420d5537c608da2065ccd2e675d4ef4275f117",
     tx: "0x20a8123bf3eceddecdfbcbad5dd72e39283018ea5cf4acc304e29135a1fdebe9",
   },
@@ -92,6 +92,7 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
   const id = publicId(chain, kind, input);
   const { endpoint, label } = chains[chain];
   async function read(path: string, body?: string) {
+    signal.throwIfAborted();
     const response = await request(endpoint + path, {
       signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
       ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body } : {}),
