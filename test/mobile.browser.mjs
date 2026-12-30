@@ -34,7 +34,7 @@ async function phone(t, userAgent = android, width = 390) {
   return page;
 }
 
-// Only respond to explicit connection requests. No extension, keys or RPC needed.
+// Only respond to the simulated wallet requests. No extension, keys or RPC needed.
 function inject({ address, announce = false, chain = "0xaa36a7" }) {
   const events = new Map();
   const state = window.wallet = { chain, calls: [], accounts: [address] };
@@ -155,6 +155,20 @@ test("late EIP-6963 replaces the link, supports retry and cancels a delayed pref
   });
   assert.deepEqual(await p.evaluate(() => wallet.calls), ["eth_chainId"]);
   assert.equal(await p.inputValue("#net-input"), "");
+});
+
+test("a broken injected wallet cannot hide the link or block independent providers", async t => {
+  const p = await phone(t);
+  await p.addInitScript(() => Object.defineProperty(window, "ethereum", {
+    get() { throw Error("Broken extension"); },
+  }));
+  await p.goto(landing);
+  await p.waitForSelector("#metamask-open");
+  await p.waitForSelector("#local-open");
+  await p.evaluate(inject, { address, announce: true });
+  await p.tap(".extension-option");
+  await p.waitForSelector("#wallet-dialog", { state: "hidden" });
+  assert.equal(await p.inputValue("#net-input"), address);
 });
 
 test("a suspended local wallet form clears credentials and enforces its deadline on return", async t => {

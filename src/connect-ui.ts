@@ -1,5 +1,5 @@
 import { chains, type Chain } from "./testnets.ts";
-import { AccountChanged, connect, discoverEthereum, extensionChoices, switchToSepolia, WrongNetwork,
+import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchToSepolia, WrongNetwork,
   type Choice, type Connection, type Providers } from "./wallets.ts";
 import { element, find, icon } from "./ui.ts";
 import { setupLocal } from "./local-ui.ts";
@@ -68,8 +68,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
       choice.name === displayed[i]?.name && choice.providers.ethereum === displayed[i]?.providers.ethereum)) return;
     displayed = available;
     cancel();
-    const meta = available.some(choice => choice.providers.ethereum?.isMetaMask || choice.name === "MetaMask");
-    const handoff = chain === "sepolia" && mobile && !inApp && !meta;
+    const handoff = chain === "sepolia" && mobile && !inApp && !available.some(isMetaMask);
     mobilePanel.hidden = !handoff;
     find("#wallet-subtitle").textContent = handoff && !available.length ? "MetaMask mobile" : "Browser wallets";
     find("#wallet-help").textContent = handoff
@@ -91,7 +90,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     const current = ++attempt;
     const gate = pending = new AbortController();
     const active = () => dialog.open && current === attempt && !gate.signal.aborted && !choices.hidden;
-    const eth = choice.providers.ethereum;
+    const eth = chain === "sepolia" ? choice.providers.ethereum : undefined;
     switchButton.hidden = true;
     busy(true);
     showMessage(switching ? "Confirm the network switch in your wallet."
@@ -123,7 +122,9 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
         showMessage("This wallet is on another network. Switch to Sepolia here or select it in your wallet, then reconnect.");
       } else if (reason instanceof AccountChanged) showMessage("Wallet account changed. Select the account again to connect.");
       else if (code === 4001) showMessage("Request declined. Choose a wallet when ready.");
-      else if (code === 4100) showMessage("Unlock " + choice.name + " and allow this site to connect, then try again.");
+      else if (code === 4100) showMessage(switching
+        ? "Unlock " + choice.name + " and select Sepolia in the wallet, then tap the wallet name here to connect."
+        : "Unlock " + choice.name + " and allow this site to connect, then try again.");
       else if (code === 4902) showMessage("Enable test networks and select Sepolia in " + choice.name + ", then reconnect.");
       else if (code === -32002) showMessage("A request is already open. Unlock your wallet and review its pending requests.");
       else showMessage("Open " + choice.name + ", select " + net.label + " and unlock the account. Check again to retry.");
@@ -167,7 +168,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     window.addEventListener("ethereum#initialized", rescan, { signal: lifetime.signal });
     window.addEventListener("pageshow", rescan, { signal: lifetime.signal });
     document.addEventListener("visibilitychange", rescan, { signal: lifetime.signal });
-    if (!displayed.some(choice => choice.providers.ethereum?.isMetaMask)) {
+    if (!displayed.some(isMetaMask)) {
       const probe = window.setInterval(() => list(true), 500);
       const stop = window.setTimeout(() => clearInterval(probe), 8000);
       lifetime.signal.addEventListener("abort", () => { clearInterval(probe); clearTimeout(stop); }, { once: true });

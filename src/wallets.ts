@@ -47,26 +47,38 @@ const signing = "solana:signTransaction";
 
 export type Choice = { name: string; providers: Providers };
 
+// A competing extension can expose a throwing getter on window.ethereum
+// or one of its fields. Keep independent discovery and local wallets usable.
+function optional<T>(read: () => T) {
+  try { return read(); } catch { return undefined; }
+}
+
+export function isMetaMask(choice: Choice) {
+  return choice.name === "MetaMask" || optional(() => choice.providers.ethereum?.isMetaMask) === true;
+}
+
 export function discoverEthereum(target: EventTarget, onNew?: () => void) {
   const announced = new Map<Ethereum, string>();
   target.addEventListener("eip6963:announceProvider", event => {
-    const data = (event as CustomEvent).detail;
-    const name = data?.info?.name;
-    if (typeof name !== "string" || !name.trim() || typeof data?.provider?.request !== "function" ||
+    const data = optional(() => (event as CustomEvent).detail);
+    const name = optional(() => data?.info?.name);
+    const provider = optional(() => data?.provider);
+    if (typeof name !== "string" || !name.trim() || typeof optional(() => provider?.request) !== "function" ||
       /[\p{Cc}\p{Cf}]/u.test(name)) return;
     // Only use the wallet's plain text name. Never load an announced icon or URL.
-    if (announced.size < 30 && !announced.has(data.provider)) {
-      announced.set(data.provider, name.trim().slice(0, 60));
+    if (announced.size < 30 && !announced.has(provider)) {
+      announced.set(provider, name.trim().slice(0, 60));
       onNew?.();
     }
   });
   return (injected?: Providers["ethereum"], announce = true): Choice[] => {
     if (announce) target.dispatchEvent(new Event("eip6963:requestProvider"));
     const available = new Map(announced);
-    const legacy = Array.isArray(injected?.providers) && injected.providers.length ? injected.providers : [injected];
+    const providers = optional(() => injected?.providers);
+    const legacy = Array.isArray(providers) && providers.length ? providers.slice(0, 30) : [injected];
     for (const provider of legacy) {
-      if (provider && typeof provider.request === "function" && !available.has(provider)) {
-        const name = provider.isMetaMask ? "MetaMask" : "Browser wallet" + (available.size ? " " + (available.size + 1) : "");
+      if (provider && typeof optional(() => provider.request) === "function" && !available.has(provider)) {
+        const name = optional(() => provider.isMetaMask) ? "MetaMask" : "Browser wallet" + (available.size ? " " + (available.size + 1) : "");
         available.set(provider, name);
       }
     }
@@ -76,9 +88,9 @@ export function discoverEthereum(target: EventTarget, onNew?: () => void) {
 
 export function extensionChoices(chain: Chain, source: Providers, discover: ReturnType<typeof discoverEthereum>,
   announce = true): Choice[] {
-  if (chain === "sepolia") return discover(source.ethereum, announce);
-  if (chain === "signet") return source.unisat?.requestAccounts ? [{ name: "UniSat", providers: source }] : [];
-  const phantom = source.phantom?.solana?.connect || getWallets().get().some(wallet => wallet.name === "Phantom");
+  if (chain === "sepolia") return discover(optional(() => source.ethereum), announce);
+  if (chain === "signet") return optional(() => source.unisat?.requestAccounts) ? [{ name: "UniSat", providers: source }] : [];
+  const phantom = optional(() => source.phantom?.solana?.connect) || getWallets().get().some(wallet => wallet.name === "Phantom");
   return phantom ? [{ name: "Phantom", providers: source }] : [];
 }
 
