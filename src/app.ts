@@ -1,0 +1,121 @@
+import { format, project, TARGET, units } from "./transfer.ts";
+import { scenarios } from "./scenarios.ts";
+
+function find<T extends Element = HTMLElement>(selector: string) {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error("Missing " + selector);
+  return element;
+}
+
+const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
+const opening = units("1240.50");
+let amount = units("125");
+let active = 0;
+let cursor = 0;
+
+function render() {
+  const { steps } = scenarios[active]!;
+  const history = steps.slice(0, cursor + 1).map(step => step.event);
+  const view = project({ opening, amount }, history);
+  const last = cursor === steps.length - 1;
+  buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === active)));
+  find("#available").textContent = format(view.available);
+  find(".value").classList.toggle("small", format(view.available).length > 10);
+  find("#pending").textContent = format(view.pending) + " USDC";
+  find("#network").textContent = view.stale ? "Offline · last known" : "Simulation";
+  find("#network").classList.toggle("offline", view.stale);
+  find("#amount").textContent = "+" + format(amount) + " USDC";
+  find("#status").textContent = view.stale ? "Stale" : view.status;
+  find("#status").className = "status " + (view.stale ? "Stale" : view.status);
+  find("#confirmations").textContent = view.confirmations + " of " + TARGET + " confirmations";
+  find("#block").textContent = view.block
+    ? "Block " + view.block.hash + " · " + view.block.height.toLocaleString("en-US") : "No active block";
+  document.querySelectorAll(".meter span").forEach((segment, i) => {
+    segment.classList.toggle("filled", i < view.confirmations);
+  });
+  find("#counter").textContent = "Step " + (cursor + 1) + " / " + steps.length;
+  const list = find("#events");
+  list.replaceChildren();
+  steps.forEach((step, i) => {
+    const entry = document.createElement("li");
+    const label = document.createElement("span");
+    entry.className = i < cursor ? "past" : i === cursor ? "current" : "future";
+    label.textContent = i < cursor ? "✓" : String(i + 1);
+    label.setAttribute("aria-hidden", "true");
+    entry.append(label, document.createTextNode(step.title));
+    if (i === cursor) {
+      const detail = document.createElement("p");
+      detail.textContent = step.detail;
+      entry.setAttribute("aria-current", "step");
+      entry.append(detail);
+    }
+    list.append(entry);
+  });
+  find<HTMLButtonElement>("#back").disabled = cursor === 0;
+  find("#next span").textContent = last ? "Replay scenario" : "Next event";
+  find("#next use").setAttribute("href", last ? "#restart" : "#arrow");
+  find("#announce").textContent = [
+    steps[cursor]!.title, steps[cursor]!.detail, view.stale ? "Last known" : view.status,
+    format(view.available) + " USDC available", format(view.pending) + " USDC pending",
+  ].join(". ");
+}
+
+buttons.forEach((button, i) => {
+  button.querySelector("span")!.textContent = scenarios[i]!.name;
+  button.addEventListener("click", () => {
+    active = i;
+    cursor = 0;
+    render();
+  });
+});
+find("#next").addEventListener("click", () => {
+  cursor = (cursor + 1) % scenarios[active]!.steps.length;
+  render();
+});
+find("#back").addEventListener("click", () => {
+  cursor = Math.max(0, cursor - 1);
+  render();
+});
+find("#restart-events").addEventListener("click", () => {
+  cursor = 0;
+  render();
+});
+
+const dialog = find<HTMLDialogElement>("dialog");
+const input = find<HTMLInputElement>("#deposit");
+find("#edit-amount").addEventListener("click", () => {
+  input.value = format(amount).replaceAll(",", "");
+  input.setCustomValidity("");
+  dialog.showModal();
+  input.select();
+});
+find("#cancel").addEventListener("click", () => dialog.close());
+input.addEventListener("input", () => input.setCustomValidity(""));
+find("form").addEventListener("submit", event => {
+  event.preventDefault();
+  let proposed = 0n;
+  try {
+    proposed = units(input.value.trim());
+  } catch {
+    // Invalid decimals share the same range and precision guidance.
+  }
+  if (proposed <= 0n || proposed > units("9999")) {
+    input.setCustomValidity("Use 0.000001 to 9999 USDC with no commas or extra decimal places.");
+    input.reportValidity();
+    return;
+  }
+  amount = proposed;
+  dialog.close();
+  render();
+});
+
+if (location.protocol === "file:") find("#download").remove();
+
+const wave = find("#wave");
+for (let i = 0; i < 36; i++) {
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const y = 156 + i * 3;
+  line.setAttribute("d", `M 108 ${y+100} C 246 ${y+60},270 ${y-30-i*2.5},366 ${y-5} S 503 ${y-42+i*3},584 ${y-146+i*2}`);
+  wave.append(line);
+}
+render();

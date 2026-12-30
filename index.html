@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Follow one simulated USDC deposit through duplicate events, a chain reorganization or a network outage.">
+  <title>Kodofi · Transfer simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
+  <style>/* styles */</style>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="github" viewBox="0 0 24 24">
+      <path d="M9 21v-4c-4 1-4-2-5-2.5M15 21v-4q0-1.7-1-2.5c5-.5 7-4 5-8L19 3l-4 1q-3-1-6 0L5 3l0 3.5c-2 4 0 7.5 5 8Q9 15.4 9 17"/>
+    </symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5q0-2-2-2H5q-2 0-2 2v8q0 2 2 2"/></symbol>
+    <symbol id="branch" viewBox="0 0 24 24"><path d="M6 19v-4c0-6 12-1 12-9M6 6v10M14 8l4-4 4 4"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/></symbol>
+    <symbol id="wifi" viewBox="0 0 24 24"><path d="m3 3 18 18M2 8q1-1 3-2M9 5q7-1 13 3M5 12q2-2 4-2m5.5 0 4.5 2M8 16q4-3 8 0M12 20h.2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.5 8.4"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16 12-12q1.5-1.5 3 0l1 1q1.5 1.5 0 3L8 20l-5 1ZM14 6l4 4"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  </svg>
+  <header><div class="wrap mast">
+    <div class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</div>
+    <a href="https://github.com/ezurumelijah/Kodofi" class="source"><svg class="icon"><use href="#github"/></svg>View source <svg class="icon up"><use href="#arrow"/></svg></a>
+  </div></header>
+  <main class="wrap">
+    <h1>Transfer simulator</h1>
+    <p class="intro">Follow one deposit through a network problem. Step through the events to see when funds become available.</p>
+    <div class="scenarios" role="group" aria-label="Choose a scenario">
+      <button aria-pressed="true"><svg class="icon"><use href="#copy"/></svg><span></span></button>
+      <button aria-pressed="false"><svg class="icon"><use href="#branch"/></svg><span></span></button>
+      <button aria-pressed="false"><svg class="icon"><use href="#wifi"/></svg><span></span></button>
+    </div>
+    <div class="workspace">
+      <section class="wallet" aria-label="Simulated wallet">
+        <div class="balance">
+          <svg id="wave" aria-hidden="true" viewBox="0 0 540 236" preserveAspectRatio="none"></svg>
+          <div class="row">
+            <span>Available balance</span>
+            <span class="badge" id="network">Simulation</span>
+          </div>
+          <div class="value"><span id="available"></span> <span>USDC</span></div>
+          <div class="pending"><span class="clock" aria-hidden="true"></span> Pending <strong id="pending"></strong></div>
+        </div>
+        <div class="receipt">
+          <div class="row">
+            <div class="flex"><div class="incoming"><svg class="icon"><use href="#arrow"/></svg></div>
+              <div><h2>Incoming transfer</h2>
+                <button id="edit-amount" aria-label="Edit incoming amount"><span id="amount"></span><svg class="icon"><use href="#edit"/></svg></button>
+              </div>
+            </div>
+            <span class="status" id="status"></span>
+          </div>
+          <div class="meter" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="row confirmation"><span id="confirmations"></span><span id="block"></span></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="timeline">
+        <div class="row"><h2 id="timeline">Event timeline</h2><span id="counter"></span></div>
+        <ol id="events"></ol>
+        <div class="controls">
+          <button class="round" id="restart-events" title="Restart" aria-label="Restart"><svg class="icon"><use href="#restart"/></svg></button>
+          <button class="round" id="back" title="Previous event" aria-label="Previous event"><svg class="icon back"><use href="#arrow"/></svg></button>
+          <button id="next"><span>Next event</span><svg class="icon"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+    </div>
+    <div id="announce" role="status" class="sr-only"></div>
+  </main>
+  <footer class="wrap">
+    <span>Simulated data only. No wallet connection or real funds.</span>
+    <nav class="flex" aria-label="More options">
+      <a id="download" href="./index.html" download="Kodofi.html">Offline copy</a>
+      <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>
+    </nav>
+  </footer>
+  <dialog aria-labelledby="edit-title">
+    <form>
+      <h2 id="edit-title">Change the deposit</h2>
+      <label for="deposit">Amount in USDC</label>
+      <input id="deposit" name="deposit" required maxlength="12" inputmode="decimal" autocomplete="off" aria-describedby="hint">
+      <p id="hint">Enter 0.000001 to 9,999 USDC with up to six decimal places.</p>
+      <div class="controls"><button id="cancel" type="button">Cancel</button><button type="submit">Apply amount</button></div>
+    </form>
+  </dialog>
+  <script>/* bundle */</script>
+</body>
+</html>
