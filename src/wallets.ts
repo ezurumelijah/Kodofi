@@ -1,4 +1,5 @@
 import { chains, publicId, sepoliaId, type Chain } from "./testnets.ts";
+import type { BitcoinSigner } from "./signet.ts";
 import { getWallets } from "@wallet-standard/app";
 import type { StandardConnectFeature, StandardEventsFeature } from "@wallet-standard/features";
 import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
@@ -35,7 +36,10 @@ export type SolanaSigner = {
 export type LocalApproval = {
   approve<T>(password: string, signal: AbortSignal, expires: number, submit: () => Promise<T>): Promise<T>;
 };
-export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; local?: LocalApproval; account?: number };
+export type Connection = {
+  address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
+  local?: LocalApproval; account?: number;
+};
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 const devnet = "solana:devnet";

@@ -96,11 +96,11 @@ const missing: Reading = { kind: "tx", status: "Not found", detail: "No record r
 const pending: Reading = { kind: "tx", status: "Pending", detail: "Waiting for inclusion in a block." };
 
 export function reader(endpoint: string, label: string, signal: AbortSignal, request: typeof fetch) {
-  return async function read(path: string, body?: string) {
+  return async function read(path: string, body?: string, contentType = "application/json") {
     signal.throwIfAborted();
     const response = await request(endpoint + path, {
       signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
-      ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body } : {}),
+      ...(body ? { method: "POST", headers: { "Content-Type": contentType }, body } : {}),
     });
     if (response.status === 429) throw new Error("Request limit reached. Wait a minute before refreshing.");
     if (response.status === 404 && path.startsWith("/tx/")) return null;

@@ -98,6 +98,16 @@ export function localConnection(chain: Chain, accounts: Addresses, backup: strin
     };
   }
 
+  if (chain === "signet") {
+    session.bitcoin = {
+      active,
+      sign: tx => sign(async keys => {
+        if (tx.sign(keys.subarray(64)) !== tx.inputsLength) throw new Error();
+        tx.finalize();
+      }),
+    };
+  }
+
   if (chain === "sepolia") {
     session.ethereum = {
       on() {}, removeListener() {},

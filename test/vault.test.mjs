@@ -50,14 +50,16 @@ test("decrypted key buffer is cleared after successful and failed operations", a
   assert.ok(reference.every(byte => byte === 0));
 });
 
-test("Signet sessions have no signing provider and idle sessions stay locked", async t => {
+test("Signet sessions expose only Bitcoin signing and idle sessions stay locked", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   let locks = 0;
   const locked = () => locks++;
   const signet = localConnection("signet", accounts, backup, locked);
   assert.equal(signet.ethereum, undefined);
   assert.equal(signet.solana, undefined);
+  assert.equal(signet.bitcoin.active(), true);
   signet.release();
+  assert.equal(signet.bitcoin.active(), false);
   const solana = localConnection("devnet", accounts, backup, locked);
   assert.equal(solana.solana.active(), true);
   t.mock.timers.tick(idleLimit);
