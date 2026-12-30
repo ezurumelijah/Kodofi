@@ -3,6 +3,7 @@ import { explorerLink, type SepoliaReceipt, type DevnetReceipt } from "./testnet
 import { quantityText } from "./portfolio.ts";
 import { downloadText, element, find } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
+import { estimateSol, type SolQuote } from "./devnet.ts";
 
 const form = find<HTMLFormElement>("#sepolia-form");
 const recipient = find<HTMLInputElement>("#sepolia-to");
@@ -81,32 +82,44 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
 
 let cycle = new AbortController();
 let connected: Connection | null = null;
-let quote: Quote | undefined;
+let quote: Quote | SolQuote | undefined;
+let solana = false;
 let requesting = false;
 let timer: number | undefined;
-let submitted: (hash: string, transfer: Transfer) => void;
+let submitted: (hash: string, transfer: Transfer, uncertain: boolean) => void;
 
 function compose(message?: string) {
   clearTimeout(timer);
   cycle.abort();
   cycle = new AbortController();
   quote = undefined;
-  const ready = !!connected?.ethereum;
+  const ready = solana ? !!connected?.solana : !!connected?.ethereum;
   recipient.readOnly = amount.readOnly = false;
   estimateButton.hidden = !ready;
   estimateButton.disabled = requesting;
   edit.hidden = approve.hidden = true;
   rows(facts, []);
-  value.textContent = "Send test ETH";
+  value.textContent = solana ? "Send test SOL" : "Send test ETH";
   guide.textContent = message ?? (ready
-    ? "Review the destination, gas estimate and maximum cost before opening your wallet."
+    ? "Review the recipient, fee and total before opening your wallet."
+    : solana && connected ? "This connection only supports balance checks. Reconnect with a Phantom extension that supports Wallet Standard signing on Devnet."
+    : solana ? "Choose Devnet in Phantom and connect a test account that supports Wallet Standard signing."
     : "Select Sepolia in your Ethereum wallet, then connect to estimate gas. This flow uses test ETH only.");
 }
 
-export function resetSend(visible: boolean, session: Connection | null, track: typeof submitted) {
+export function resetSend(visible: boolean, session: Connection | null, track: typeof submitted, devnet: boolean) {
+  solana = devnet;
   connected = visible ? session : null;
   submitted = track;
   form.hidden = review.hidden = !visible;
+  recipient.placeholder = solana ? "Solana public address" : "0x…";
+  find("#sepolia-form label[for=sepolia-amount]").textContent = solana ? "Amount in Devnet SOL" : "Amount in Sepolia ETH";
+  find("#sepolia-warning").textContent = solana
+    ? "Use a test account. Approving in Phantom submits a public Devnet transfer."
+    : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
+  find(".test-chip").textContent = solana ? "Solana Devnet" : "Ethereum Sepolia";
+  estimateButton.textContent = solana ? "Estimate fee & review" : "Estimate gas & review";
+  approve.textContent = solana ? "Continue to Phantom" : "Continue to wallet";
   find("#sepolia-account").hidden = !connected;
   find("#sepolia-from").textContent = connected?.address ?? "";
   recipient.value = amount.value = "";
@@ -122,7 +135,7 @@ export function attachSigner(session: Connection) {
 }
 
 function message(reason: unknown) {
-  return reason instanceof TransferError ? reason.message : "Unable to read Sepolia fees or balance. Check your wallet and try again.";
+  return reason instanceof TransferError ? reason.message : "Unable to verify the transfer. Check your wallet and network, then try again.";
 }
 
 function focusReview() {
@@ -136,25 +149,35 @@ edit.onclick = () => {
 
 form.onsubmit = async event => {
   event.preventDefault();
-  if (!connected?.ethereum || form.hidden || estimateButton.disabled || estimateButton.hidden || requesting) return;
+  if (!connected || form.hidden || estimateButton.disabled || estimateButton.hidden || requesting) return;
   const { signal } = cycle;
   recipient.readOnly = amount.readOnly = true;
   estimateButton.disabled = true;
   edit.hidden = false;
-  value.textContent = "Estimating gas…";
-  guide.textContent = "Checking your Sepolia account, gas and fee limits.";
+  value.textContent = "Estimating fee…";
+  guide.textContent = solana ? "Checking Devnet accounts, rent and network fees." : "Checking your Sepolia account, gas and fee limits.";
   timer = window.setTimeout(() => compose("Estimation timed out. Check your wallet and try again."), 30000);
   try {
-    const result = await estimate(connected.ethereum, connected.address, recipient.value, amount.value, signal);
+    const result = solana
+      ? await estimateSol(connected.solana!, connected.address, recipient.value, amount.value, signal)
+      : await estimate(connected.ethereum!, connected.address, recipient.value, amount.value, signal);
     if (signal.aborted) return;
     quote = result;
-    const { transfer, gas, available, estimatedFee, maxFee, total, expires } = result;
-    value.textContent = ethText(transfer.value);
-    guide.textContent = "Check the network, recipient and final fee in your wallet. This estimate expires in 90 seconds.";
+    const { transfer, available, total, expires } = result;
+    const format = solana ? solText : ethText;
+    value.textContent = format(transfer.value);
+    guide.textContent = solana
+      ? "Check the Devnet recipient and amount in Phantom. This review expires in 60 seconds or when the blockhash expires."
+      : "Check the network, recipient and final fee in your wallet. This estimate expires in 90 seconds.";
     rows(facts, [
-      ["From", transfer.from], ["Recipient", transfer.to], ["Balance", ethText(available)],
-      ["Gas limit", gas.toLocaleString("en-US")], ["Estimated fee", ethText(estimatedFee)],
-      ["Maximum fee", ethText(maxFee)], ["Maximum total", ethText(total)],
+      ["From", transfer.from], ["Recipient", transfer.to], ["Balance", format(available)],
+      ...("fee" in result ? [
+        ["Network fee", solText(result.fee)], ["Total", solText(total)],
+        ["Valid through block", result.lastValidBlockHeight.toLocaleString("en-US")],
+      ] : [
+        ["Gas limit", result.gas.toLocaleString("en-US")], ["Estimated fee", ethText(result.estimatedFee)],
+        ["Maximum fee", ethText(result.maxFee)], ["Maximum total", ethText(total)],
+      ]),
     ]);
     clearTimeout(timer);
     timer = window.setTimeout(() => compose("Estimate expired. Check the fees again."), expires - Date.now());
@@ -179,8 +202,11 @@ approve.onclick = async () => {
   edit.hidden = true;
   guide.textContent = "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
   try {
-    const hash = await current.submit();
-    if (!signal.aborted) submitted(hash, current.transfer);
+    const result = await current.submit();
+    if (!signal.aborted) {
+      if (typeof result === "string") submitted(result, current.transfer, false);
+      else submitted(result.id, current.transfer, result.uncertain);
+    }
   } catch (reason) {
     if (signal.aborted) return;
     requesting = false;

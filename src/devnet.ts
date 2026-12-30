@@ -40,7 +40,11 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
     requireSol(signer.active(), "Phantom account changed. Reconnect and review again.");
   }
   active();
-  const { rpc } = await networkClient("devnet", signal, request);
+  // Bound each network request separately so the user's wallet prompt has its own lifetime.
+  const timedRequest: typeof fetch = (url, options) => request(url, {
+    ...options, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  });
+  const { rpc } = await networkClient("devnet", signal, timedRequest);
   const latest = object(object(await rpc("getLatestBlockhash", [{ commitment }])).value);
   const lastValidBlockHeight = count(latest.lastValidBlockHeight);
   requireSol(typeof latest.blockhash === "string", "Missing Devnet blockhash. Estimate again.");
@@ -81,18 +85,22 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   affordable(available);
   const expires = Date.now() + 60_000;
   let consumed = false;
+  function checkReview() {
+    active();
+    requireSol(Date.now() < expires, "Estimate expired. Review again.");
+  }
   async function ensureFresh() {
-    active();
+    checkReview();
     const height = count(await rpc("getBlockHeight", [{ commitment }]));
-    requireSol(Date.now() < expires && height <= lastValidBlockHeight, "Blockhash or estimate expired. Review again.");
-    active();
+    requireSol(height <= lastValidBlockHeight, "Blockhash expired. Review again.");
+    checkReview();
   }
   async function submit() {
     requireSol(!consumed, "This review has already been used.");
     consumed = true;
     await ensureFresh();
     affordable(await balance());
-    active();
+    checkReview();
     let signedBytes: Uint8Array;
     try {
       signedBytes = await signer.sign(new Uint8Array(getTransactionEncoder().encode(unsigned)));
@@ -112,8 +120,8 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
       "Could not verify the Phantom signature. Nothing was submitted.");
     await ensureFresh();
     const id = getSignatureFromTransaction(signed);
-    const client = await networkClient("devnet", signal, request);
-    active();
+    const client = await networkClient("devnet", signal, timedRequest);
+    checkReview();
     // The signature already identifies the exact transaction. If the response
     // is lost, track that signature without asking the wallet to sign again.
     try {

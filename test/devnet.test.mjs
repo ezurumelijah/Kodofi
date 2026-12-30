@@ -127,6 +127,20 @@ test("never submits if the signer, signed message, network or block height chang
   assert.equal(h.state.prompts, 0);
 });
 
+test("an expired review cannot prompt Phantom or submit a late approval", async t => {
+  const now = t.mock.method(Date, "now", () => 1000);
+  const h = harness();
+  const quote = await h.estimate();
+  now.mock.mockImplementation(() => quote.expires);
+  await assert.rejects(quote.submit(), /expired/);
+  assert.equal(h.state.prompts, 0);
+  const next = await h.estimate();
+  h.state.onSign = () => now.mock.mockImplementation(() => next.expires);
+  await assert.rejects(next.submit(), /expired/);
+  assert.equal(h.state.prompts, 1);
+  assert.equal(h.state.submissions, 0);
+});
+
 test("an invalid signature cannot be broadcast and a lost response preserves the signature", async () => {
   const h = harness();
   const sign = h.signer.sign;

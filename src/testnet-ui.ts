@@ -2,7 +2,7 @@ import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { connect, connectionMessage, type Connection, type Providers } from "./wallets.ts";
 import { find } from "./ui.ts";
-import { attachSigner, resetSend, showReceipt } from "./sepolia-ui.ts";
+import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
@@ -22,7 +22,7 @@ const notice = find("#net-notice");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
 let sending = false;
-let tracking: { transfer: Transfer; attempts: number } | null = null;
+let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | null = null;
 let poll: number | undefined;
 let controller: AbortController | null = null;
 let connection: Connection | null = null;
@@ -56,11 +56,11 @@ function clearReading() {
   submit.textContent = checkLabel();
 }
 
-function track(hash: string, transfer: Transfer) {
+function track(hash: string, transfer: Transfer, uncertain: boolean) {
   sending = false;
   kind = "tx";
   reset();
-  tracking = { transfer, attempts: 0 };
+  tracking = { transfer, attempts: 0, uncertain };
   input.value = hash;
   void run();
 }
@@ -75,14 +75,15 @@ function reset(keepWallet = false) {
   input.value = connection?.address ?? "";
   input.readOnly = !!connection;
   example.hidden = !!connection;
-  send.hidden = chain !== "sepolia";
+  const net = chains[chain];
+  send.hidden = chain === "signet";
+  send.textContent = "Send " + net.asset;
   send.setAttribute("aria-pressed", String(sending));
-  find("#net-mode").textContent = sending ? "Test ETH only" : "Read only";
+  find("#net-mode").textContent = chain === "signet" ? "Read only" : "Test " + net.asset + " only";
   find("#net-form").hidden = find("#net-lookup").hidden = sending;
   find("#net-wallet .or").hidden = sending;
   find("#net-extension").hidden = !!connection;
-  resetSend(sending, connection, track);
-  const net = chains[chain];
+  resetSend(sending, connection, track, chain === "devnet");
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
@@ -98,11 +99,13 @@ function reset(keepWallet = false) {
   find("#net-wallet").hidden = !balance;
   connectButton.textContent = connection ? "Disconnect" : "Connect wallet";
   connectButton.disabled = false;
-  find("#net-extension").textContent = chain === "devnet" ? "Phantom shares the public key. Kodofi reads Devnet only."
+  find("#net-extension").textContent = chain === "devnet" ? "Connect Phantom on Solana Devnet."
     : "Select " + net.label + " in your " + net.wallet + " before connecting.";
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = sending
-    ? "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
+    ? chain === "devnet"
+      ? "Kodofi checks both addresses and the fee with Solana Devnet. After Phantom approval, Kodofi submits the signed transaction to Devnet."
+      : "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
     : "Checking sends the " + identifier + " to " + net.service +
     ". Kodofi clears it when you leave this view.";
 }
@@ -174,7 +177,7 @@ async function run(background = false) {
     copy.hidden = false;
     link.href = explorerLink(chain, kind, id);
     link.hidden = false;
-    announce("Wallet returned a transaction ID. Save it to resume tracking after you leave this view.");
+    announce("Save the transaction ID to resume tracking after you leave this view.");
   }
   let again = false;
   try {
@@ -182,11 +185,12 @@ async function run(background = false) {
     if (revision !== version) return;
     show(result, id);
     if (tracking && result.kind === "tx") {
+      if (result.status !== "Not found") tracking.uncertain = false;
       if (result.status === "Not found") {
         value.textContent = "Awaiting network";
         detail.textContent = "The provider has no record yet. Check your wallet before retrying.";
       }
-      again = result.status !== "Failed" && (result.confirmations ?? 0) < 3;
+      again = result.status !== "Failed" && (chain === "devnet" ? result.status !== "Finalized" : (result.confirmations ?? 0) < 3);
     }
   } catch (reason) {
     if (revision !== version) return;
@@ -202,9 +206,11 @@ async function run(background = false) {
     if (revision === version) {
       controller = null;
       submit.disabled = false;
+      const seconds = chain === "devnet" ? 5 : 15;
       if (tracking && again && tracking.attempts++ < 24) {
-        announce("Tracking every 15 seconds. Save the transaction ID to resume later.");
-        poll = window.setTimeout(() => void run(true), 15000);
+        announce(tracking.uncertain ? "Submission unconfirmed. Save the signature and check its status before retrying."
+          : "Tracking every " + seconds + " seconds. Save the transaction ID to resume later.");
+        poll = window.setTimeout(() => void run(true), seconds * 1000);
       } else if (tracking && again) {
         announce("Automatic checks paused. Use Refresh or check your wallet. Keep the transaction ID.");
       }
@@ -248,8 +254,9 @@ connectButton.onclick = async () => {
   } catch (reason) {
     if (revision !== version) return;
     reset();
-    announce(sending && !((reason as { code?: unknown } | null)?.code === 4001)
-      ? "Connect an Ethereum browser wallet set to Sepolia to send test ETH."
+    announce(sending && (reason as { code?: unknown } | null)?.code !== 4001
+      ? chain === "devnet" ? "Connect Phantom with Devnet enabled to send test SOL."
+        : "Connect an Ethereum browser wallet set to Sepolia to send test ETH."
       : sending ? "Connection declined." : connectionMessage(reason));
   }
 };
@@ -268,7 +275,7 @@ for (const button of modes) button.onclick = () => {
   reset(keep);
 };
 send.onclick = () => {
-  if (chain !== "sepolia" || sending) return;
+  if (chain === "signet" || sending) return;
   sending = true;
   kind = "address";
   reset(true);

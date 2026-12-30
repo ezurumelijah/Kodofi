@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore live Sepolia, Devnet and Signet test data or simulate transfers in a five-asset wallet built with vanilla TypeScript.">
-  <title>Kodofi · Wallet overview</title>
+  <meta name="description" content="Kodofi is a multichain testnet wallet built with vanilla TypeScript. Send test ETH and SOL with a connected wallet and track network confirmations.">
+  <title>Kodofi · Testnet wallet</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
 </head>
@@ -51,19 +51,19 @@
   <header><div class="wrap mast">
     <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
     <nav class="views" aria-label="Wallet">
-      <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Overview</a>
+      <a href="#testnets"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 9h-6v6h6M17 12h.1"/></svg>Wallet</a>
+      <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Demo</a>
       <a href="#history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>History</a>
       <a href="#transfers"><svg class="icon"><use href="#swap"/></svg>Simulator</a>
-      <a href="#testnets"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4m-3 0v6L4 20q-.4 1 1 1h14q1.4 0 1-1L13 9V3M8 14h8"/></svg>Testnets</a>
     </nav>
     <div class="flex links"><span class="demo-badge">Demo wallet</span>
       <a href="https://github.com/ezurumelijah/Kodofi" aria-label="View source on GitHub" class="source"><svg class="icon"><use href="#github"/></svg><span>View source</span><svg class="icon up"><use href="#arrow"/></svg></a>
     </div>
   </div></header>
   <p id="storage-note" class="wrap" role="status" hidden></p>
-  <main class="wrap" id="dashboard">
+  <main class="wrap" id="dashboard" hidden>
     <div class="row page-heading">
-      <h1>Wallet overview</h1>
+      <h1>Demo portfolio</h1>
       <a class="deposit-link" href="#transfers">
         <svg class="icon"><use href="#arrow"/></svg><span id="deposit-state"></span>
         <svg class="icon"><use href="#chevron"/></svg>
@@ -124,7 +124,7 @@
   </main>
   <main class="wrap" id="history" hidden>
     <div class="row page-heading">
-      <h1>Transaction history</h1>
+      <h1>Demo history</h1>
       <div class="pay-actions">
         <button id="history-privacy" aria-label="Hide portfolio balances"><svg class="icon"><use href="#eye"/></svg></button>
         <button class="send" id="export-history"><svg class="icon"><use href="#save"/></svg>Export CSV</button>
@@ -157,12 +157,12 @@
         <button id="history-reset">Reset transfers</button>
       </div>
     </section>
-    <p id="history-tip" hidden>Try a simulated send or receive on the <a href="#overview">overview</a> to add your first receipt.</p>
+    <p id="history-tip" hidden>Try a simulated send or receive in the <a href="#overview">demo portfolio</a> to add your first receipt.</p>
   </main>
-  <main class="wrap" id="testnets" hidden>
+  <main class="wrap" id="testnets">
     <div class="row page-heading">
-      <h1>Testnet explorer</h1>
-      <span class="read-only" id="net-mode">Read only</span>
+      <h1>Testnet wallet</h1>
+      <span class="read-only" id="net-mode">Test ETH only</span>
     </div>
     <div class="networks" role="group" aria-label="Test network">
       <button data-chain="sepolia" aria-pressed="true"><svg class="coin" aria-hidden="true"><use href="#ETH"/></svg><span>Ethereum<small>Sepolia</small></span></button>
@@ -243,7 +243,7 @@
       <button aria-pressed="false"><svg class="icon"><use href="#branch"/></svg><span></span></button>
       <button aria-pressed="false"><svg class="icon"><use href="#wifi"/></svg><span></span></button>
     </div>
-    <p id="replay-warning" role="alert" hidden>This deposit funded a send. Reset your transfers on the <a href="#overview">overview</a> before rewinding it.</p>
+    <p id="replay-warning" role="alert" hidden>This deposit funded a send. Reset your transfers in the <a href="#overview">demo portfolio</a> before rewinding it.</p>
     <div class="workspace">
       <section class="wallet" aria-label="Simulated wallet">
         <div class="balance">
@@ -282,7 +282,7 @@
     <div id="announce" role="status" class="sr-only"></div>
   </main>
   <footer class="wrap">
-    <span>Demo payments and Sepolia test ETH only.</span>
+    <span>Test networks only. Your connected wallet holds the keys.</span>
     <nav class="flex" aria-label="More options">
       <a id="download" href="./index.html" download="Kodofi.html">Offline copy</a>
       <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>

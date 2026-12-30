@@ -144,7 +144,7 @@ for (let i = 0; i < 36; i++) {
 function navigate() {
   for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
   const routes = { "#overview": "#dashboard", "#transfers": "#simulator", "#history": "#history", "#testnets": "#testnets" };
-  const current = Object.hasOwn(routes, location.hash) ? location.hash : "#overview";
+  const current = Object.hasOwn(routes, location.hash) ? location.hash : guest ? "#overview" : "#testnets";
   for (const [hash, selector] of Object.entries(routes)) {
     const page = find(selector);
     page.hidden = hash !== current;
@@ -152,6 +152,7 @@ function navigate() {
   }
   if (current !== "#testnets") leaveTestnets();
   find(".demo-badge").textContent = current === "#testnets" ? "Test networks" : "Demo wallet";
+  find(".brand").setAttribute("href", guest ? "#overview" : "#testnets");
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === current) {
       link.setAttribute("aria-current", "page");
