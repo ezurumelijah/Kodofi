@@ -1,22 +1,74 @@
-# Kodofi · Wallet simulator and testnet explorer
+# Kodofi · Multichain testnet wallet
 
-[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [**Try live testnets**](https://ezurumelijah.github.io/Kodofi/#testnets) · [Transaction history](https://ezurumelijah.github.io/Kodofi/#history) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
+[**Open Kodofi**](https://ezurumelijah.github.io/Kodofi/) · [How it works](#how-it-works) · [Send SOL](#send-test-sol-on-devnet) · [Send ETH](#send-test-eth-on-sepolia) · [Offline demo](#offline-demo) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
-**Built with vanilla TypeScript, HTML and CSS.** The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
+Kodofi lets you send test ETH on Ethereum Sepolia and test SOL on Solana Devnet. Review the fee, approve the transfer in your browser wallet and follow the public transaction through confirmation. Bitcoin Signet supports balance and transaction lookups.
 
-Kodofi combines an offline five-asset simulator with live testnet tools. Explore balances and receipts without connecting a wallet. On Ethereum Sepolia, you can also estimate gas, review a test ETH transfer and ask your browser wallet to approve and submit it. The wallet holds the keys. Solana Devnet and Bitcoin Signet support read-only lookups.
+**Your connected wallet holds the keys.** Kodofi never creates or imports private keys. It supports test networks only. The separate **Demo** tab uses fictional assets and prices.
 
-[![Kodofi wallet with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/)
+Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
+
+[![Kodofi showing a finalized Solana Devnet transaction, its slot, actual fee and downloadable receipt](docs/testnets.png)](https://ezurumelijah.github.io/Kodofi/)
 
 ## Try it in a minute
 
-Open [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets), choose **Ethereum Sepolia** and click **Try example**. Switch from **Balance** to **Transaction** and try the second example. **Download receipt** saves the execution result and fee. **Open explorer** takes you to the public record. No account or wallet is required for this walkthrough.
+1. Open [Wallet](https://ezurumelijah.github.io/Kodofi/), choose **Solana Devnet**, then **Transaction** and **Try example**. No extension or account is required.
+2. Compare the slot, status and fee with **Open explorer**. Choose **Download receipt** to save the result.
+3. Switch to **Balance** and try the public example on each network. These lookups require no signature.
 
-To try the independent simulator, return to **Overview**.
+## How it works
+
+| Network | Optional browser wallet | Balance and transaction data | Explorer |
+| --- | --- | --- | --- |
+| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
+| Solana Devnet | [Phantom](https://docs.phantom.com/solana/establishing-a-connection) with Wallet Standard signing on Devnet | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
+| Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
+
+**Connect wallet** asks the selected extension to share a public account. **Check balance** starts the lookup. You can also paste a public address or transaction identifier. The [reader](src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
+
+Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
+
+Testnet queries require internet access. Solana fee checks also share the sender, recipient and proposed amount with the Devnet endpoint. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps testnet inputs out of local storage and demo receipts. Changing networks or leaving the view cancels pending lookups and clears the account. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
+
+The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
+
+## Send test SOL on Devnet
+
+1. Choose **Solana Devnet → Send SOL** in [Wallet](https://ezurumelijah.github.io/Kodofi/). Connect a Phantom extension with Devnet enabled and a funded test account. Older connections that only share a public key can check balances.
+2. Enter another standard Solana wallet address you control and an amount in test SOL. **Estimate fee & review** checks the sender balance, recipient account, rent requirements and [network fee](https://solana.com/docs/rpc/http/getfeeformessage).
+3. Check the recipient, amount, fee and total. Select **Continue to Phantom** and verify the request again before signing. The review expires after 60 seconds or when the blockhash expires, whichever comes first.
+4. Save the signature with **Copy ID**. Kodofi checks every five seconds until finalization, failure or 24 automatic retries. Paste the signature into **Transaction** to resume later. If submission is uncertain, check the signature before retrying.
+
+![SOL transfer review with an offline mock of Phantom and illustrative accounts](docs/devnet-review.png)
+
+This review screenshot uses a mock extension. The [Devnet module](src/devnet.ts) builds a single native transfer in integer lamports using Solana Kit. It requests a [Phantom signature](https://docs.phantom.com/solana/sending-a-transaction), checks that the signed message matches the review and verifies the signature. Kodofi checks the network again before [submitting with preflight enabled](https://solana.com/docs/rpc/http/sendtransaction). A lost response starts tracking the signed transaction without resubmitting it.
+
+When the provider returns a confirmed or finalized record, Kodofi checks its signature, slot and execution result. Receipts show the actual fee and commitment. Only a single direct SOL transfer gets a payment amount and recipient. The [Devnet tests](test/devnet.test.mjs) use temporary signing keys and simulated network responses. They cover altered messages, invalid signatures, expired reviews, account changes and lost responses.
+
+## Send test ETH on Sepolia
+
+1. Select Sepolia in an Ethereum browser wallet with a funded test account. Choose **Send ETH** in [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets) and connect that wallet.
+2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your wallet. No signature is requested at this stage.
+3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over or **Continue to wallet** to request approval. Verify the network, amount, destination and fees again in the wallet before approving.
+4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **Transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
+
+![Sepolia transfer review using a mock wallet with illustrative addresses and fees](docs/sepolia-review.png)
+
+The screenshot uses a mock extension. The [transfer module](src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and Sepolia chain ID are checked again before the request.
+
+Changing accounts or leaving the page clears the review. An open wallet prompt must be dismissed in the wallet. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
+
+For mined Sepolia transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
+
+## Offline demo
+
+[**Demo**](https://ezurumelijah.github.io/Kodofi/#overview), [**History**](https://ezurumelijah.github.io/Kodofi/#history) and [**Simulator**](https://ezurumelijah.github.io/Kodofi/#transfers) share a local portfolio. All balances, transfers, prices and fees in these tabs are simulated. A testnet transaction never appears in demo history.
+
+[![Demo portfolio with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/#overview)
 
 1. Select **Send**, choose USDC on Ethereum, select **Use sample** and enter **12.50**. Review the recipient, amount and fee before confirming.
 2. The simulation deducts **12.50 USDC** and **0.00065 ETH**. Open **History**, filter by **Sent**, then select the row and **Save receipt**. Reload the page to see the same balances.
-3. Select **Receive** on the overview. Choose an asset and network, enter an optional amount and save the QR image. Select **Try this QR in a temporary wallet**. In that tab, choose **Send** and **Load QR image** to fill in the request.
+3. Select **Receive** in **Demo**. Choose an asset and network, enter an optional amount and save the QR image. Select **Try this QR in a temporary wallet**. In that tab, choose **Send** and **Load QR image** to fill in the request.
 
 <p align="center">
   <img src="docs/qr.png" width="30%" alt="Create a demo request for 12.50 USDC on Ethereum">
@@ -26,42 +78,7 @@ To try the independent simulator, return to **Overview**.
 
 A QR shares a request. Confirming a send updates only the sender's demo wallet. Use **Simulate deposit** in the receiving tab to model a credit separately. A [temporary wallet](https://ezurumelijah.github.io/Kodofi/?guest=1) starts fresh on every reload.
 
-## Send test ETH on Sepolia
-
-**Overview → Send** is always a local simulation. **Testnets → Ethereum Sepolia → Send ETH** can submit a public transaction that spends test ETH. The two flows have separate balances and receipts.
-
-1. Select Sepolia in an Ethereum browser wallet with a funded test account. Choose **Send ETH** in [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets) and connect that wallet.
-2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your wallet. No signature is requested at this stage.
-3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over or **Continue to wallet** to request approval. Verify the network, amount, destination and fees again in the wallet before approving.
-4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **Transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
-
-![Sepolia transfer review using a mock wallet with illustrative addresses and fees](docs/sepolia-review.png)
-
-The screenshot uses a simulated wallet. The [transfer module](src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and Sepolia chain ID are checked again before the request.
-
-Changing accounts or leaving the page clears the review. An open wallet prompt must be dismissed in the wallet. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
-
-For mined Sepolia transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
-
-## Live testnets
-
-[![Sepolia balance displayed alongside its exact value in wei and a link to the public record](docs/testnets.png)](https://ezurumelijah.github.io/Kodofi/#testnets)
-
-| Network | Optional browser wallet | Balance and transaction data | Explorer |
-| --- | --- | --- | --- |
-| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
-| Solana Devnet | [Phantom](https://docs.phantom.com/solana/establishing-a-connection) public key | [Devnet RPC](https://solana.com/docs/references/clusters) for finalized lamports and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
-| Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
-
-**Connect wallet** asks the selected extension to share a public account. **Check balance** starts the lookup. You can also paste a public address or transaction identifier. The [reader](src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
-
-Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
-
-Testnet queries require internet access. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps testnet inputs out of local storage and demo receipts. Changing networks or leaving the view cancels pending lookups and clears the account. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
-
-The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
-
-## Transaction history
+### Demo history
 
 [![History showing simulated transfers, shortened recipients and a deposit awaiting confirmations](docs/history.png)](https://ezurumelijah.github.io/Kodofi/#history)
 
@@ -71,11 +88,11 @@ The [storage module](src/storage.ts) saves demo inputs in this browser's local s
 
 Use **Reset transfers** to remove saved sends, receipts and fees. The simulator keeps its current step. Normal tabs share saved data. If another tab changes the wallet, reload before continuing. Blocked storage or unreadable data triggers a warning and a temporary session. Browser storage is editable and clearing site data removes it.
 
-## Replay a deposit
+### Replay a deposit
 
 1. Switch the chart from **30D** to **24H**. Drag across the chart or use the arrow keys to inspect a point. Select an asset to see its price, quantity, share and daily range.
 2. Open **Pending · 125.00 USDC**. Choose **Chain reorg**, then **Next event**. The pending amount disappears when block A is removed. The available portfolio stays at **$24,936.08**.
-3. Step forward until the transfer settles in block B. Return to **Overview**. The portfolio is now **$25,061.08**. Stepping back in the simulator reverses the change. The earlier chart points stay the same.
+3. Step forward until the transfer settles in block B. Return to **Demo**. The portfolio is now **$25,061.08**. Stepping back in the simulator reverses the change. The earlier chart points stay the same.
 
 Use the pencil in the simulator to change the deposit. The figures above assume the default deposit and no other transfers. The eye button masks portfolio and history amounts and disables downloads of transaction data. Prices, percentage shares, amounts you enter and the simulator's example amounts remain visible. **Offline copy** saves the app as a single HTML file without your activity.
 
@@ -85,7 +102,7 @@ Use the pencil in the simulator to change the deposit. The figures above assume 
 | Chain reorg | The wallet drops a provisional credit, counts confirmations on the replacement block and ignores the old receipt. |
 | Network outage | The wallet marks its last balance as stale. Only a fresh snapshot clears the warning. |
 
-## How it works
+### How the demo works
 
 The [payment model](src/payments.ts) supports BTC, ETH, SOL and AVAX on their corresponding simulated networks. USDC can use Solana, Ethereum or Avalanche C-Chain. These routes share one demo USDC balance. Fees are fixed examples paid in the selected network's native asset. **Max** reserves that fee for native transfers. A token transfer checks the fee balance separately.
 
@@ -123,14 +140,16 @@ npm ci --ignore-scripts
 npm run verify
 ```
 
-Open `dist/index.html` in a browser. The simulator works offline. For wallet extensions, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). No API key or database is required. Run `npm test` to exercise the model in isolation. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish the demo to GitHub Pages.
+Open `dist/index.html` in a browser. The simulator works offline. For wallet extensions, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). No API key or database is required. Run `npm test` to run the offline test suite. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish Kodofi to GitHub Pages.
 
 ## Scope and next steps
 
-The three-confirmation rule is an illustrative policy for a fictional network. The model assumes that an upstream service has already identified one transfer and ordered its observations. It does not establish chain consensus, reconcile multiple accounts or provide a production ledger.
+Kodofi currently depends on external wallets for signing. It has no mainnet transfer flow or built-in account recovery. The next priorities are a connected account activity view, end-to-end tests with browser extensions on funded test accounts and an independent security review before considering mainnet support.
 
-Next steps include modeling concurrent deposits and reconciling each one independently during a network outage.
+The offline simulator illustrates a three-confirmation policy on a fictional network. It models one deposit at a time and assumes an upstream service orders the observations. It does not provide a production ledger.
 
 ## License
 
-Copyright 2026 Kodofi contributors. Distributed under the [Apache License 2.0](LICENSE). The offline build includes the license texts for [uqr](https://github.com/unjs/uqr), [@scure/base](https://github.com/paulmillr/scure-base) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) (MIT) and [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0).
+Copyright 2026 Kodofi contributors. Distributed under the [Apache License 2.0](LICENSE).
+
+The single-file build includes license texts for [uqr](https://github.com/unjs/uqr), [@scure/base](https://github.com/paulmillr/scure-base), [@noble/hashes](https://github.com/paulmillr/noble-hashes) and [Solana Kit](https://github.com/anza-xyz/kit) (MIT), plus [jsQR](https://github.com/cozmo/jsQR), [Solana System Program](https://github.com/solana-program/system) and [Wallet Standard](https://github.com/wallet-standard/wallet-standard) (Apache 2.0).

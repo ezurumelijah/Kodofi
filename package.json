@@ -1,8 +1,8 @@
 {
   "name": "kodofi",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "Apache-2.0",
-  "description": "Vanilla TypeScript wallet simulator with wallet-approved Sepolia transfers, gas estimates, receipts and live testnet lookups.",
+  "description": "Multichain testnet wallet built with vanilla TypeScript, HTML and CSS. Send Sepolia ETH and Devnet SOL with connected wallets and explore Bitcoin Signet.",
   "private": true,
   "type": "module",
   "engines": {
