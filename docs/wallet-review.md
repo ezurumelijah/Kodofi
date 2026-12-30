@@ -1,8 +1,18 @@
-# Kodofi wallet review · v1.1.1
+# Kodofi wallet review · v1.3
 
 **Use test accounts only.** The code and browser checks cover Kodofi’s public web app. Native app routing, approval in a real wallet and transfers of funded test assets still need device testing. The local signer has not had an independent security audit.
 
-## Mobile connection
+## Solana and WalletConnect
+
+The [Solana chooser](../src/connect-ui.ts) lists compatible Wallet Standard providers and separates address-only connections from signing accounts. The [mobile checks](../test/mobile.browser.mjs) simulate wallet registration after page load, rejected requests, return from the background and a selected account disappearing. The [transfer tests](../test/devnet.test.mjs) use temporary signers and intercepted Devnet responses.
+
+For a physical device check, use a separate test account on each device.
+
+1. In Android Chrome and iOS Chrome, choose **Solana Devnet → Connect wallet**. Open Phantom, repeat with Solflare and check that the app shows the public Kodofi URL, Devnet and a blank form. Verify the copy fallback. Access should require a wallet selection.
+2. In a wallet with Devnet support over WalletConnect, scan the code from a second screen or paste the private pairing URI. Return to the original tab and compare addresses. Switch between two paired wallets, disconnect one, then change networks. Confirm the old address and amount are cleared.
+3. With test assets, reject a request, then check a separately approved test SOL transfer and a test USDC transfer against the Devnet explorer. Record the device, browser and wallet versions and the transaction results. Keep pairing codes, credentials and backup files private.
+
+## Direct MetaMask connection
 
 In mobile Chrome, the earlier chooser relied on a provider already present on the page. Installing the MetaMask app alone did not give that page a provider in our reproduction. Kodofi now uses [MetaMask’s app link](https://docs.metamask.com/metamask-connect/evm/guides/metamask-exclusive/use-deeplinks/) to open the public site in MetaMask’s browser. A copyable URL covers devices that open an intermediate page or block app links.
 
@@ -30,9 +40,9 @@ npm run test:browser
 npm audit --audit-level=moderate
 ```
 
-- **Build and tests.** Type checking, 108 Node tests and eight Chrome tests passed on a clean install. Chrome uses Android and iPhone viewport, touch and user-agent settings. Both layouts run in Chromium. The test harness intercepts app links and network traffic.
+- **Build and tests.** The v1.3 checks include type checking, 122 unit tests, 13 Chrome wallet checks and cross-browser backup recovery. Chrome uses Android and iPhone viewport, touch and user-agent settings. Both layouts run in Chromium. The test harness intercepts app links and network traffic.
 - **Additional browser checks.** Disposable profiles covered desktop provider discovery, local account creation, backup download and restore, wrong passwords, duplicate backups, account switching and idle lock. Transfer checks exercised test ETH, SOL, BTC and USDC with intercepted submissions. Other checks covered QR downloads and decoding, activity filters, CSV export, address book removal, demo reset and stale tabs.
-- **Dependencies and release.** Playwright Core is a development dependency. The application still builds to one static HTML file. The lockfile audit reported zero known vulnerabilities at review time. A local secret scan passed. These checks cannot establish that every dependency or deployment is safe.
+- **Dependencies and release.** Playwright Core is a development dependency. The offline demo builds to one HTML file. WalletConnect loads a separate SDK bundle on demand. The lockfile audit reported zero known vulnerabilities at review time. A local secret scan passed. These checks cannot establish that every dependency or deployment is safe.
 
 ## Phone acceptance checklist
 

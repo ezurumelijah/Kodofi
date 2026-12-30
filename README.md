@@ -4,7 +4,7 @@
 
 Kodofi tracks balances and transactions across Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Share a connected account’s receive address or QR and watch for incoming test ETH, SOL or BTC. Review fees and send test ETH, SOL, BTC and USDC. Save recipients by network and search or export recent portfolio activity.
 
-**v1.2 adds [WalletConnect](#walletconnect) and [backup previews](#local-test-wallet-and-recovery).** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
+**v1.3 adds [Phantom and Solflare on mobile](#solana-wallets) and [WalletConnect](#walletconnect) on Solana Devnet.** Create an encrypted test wallet in Kodofi or use a browser extension for compatible networks. You can also look up public addresses without a wallet. **Test networks only. The local wallet is unaudited. Never use it for real funds.** The separate **Demo** tab uses fictional assets and prices.
 
 Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
 
@@ -20,18 +20,37 @@ Built with **vanilla TypeScript, HTML and CSS**. The interface uses native DOM A
 
 Open [Wallet](https://ezurumelijah.github.io/Kodofi/#testnets) and select **Connect wallet** on the Balance, Receive or Send screen.
 
+### Solana wallets
+
+Open [Solana Devnet → Connect wallet](https://ezurumelijah.github.io/Kodofi/?connect=solana). Enable Devnet in your wallet and use a test account.
+
+| Where you start | How to connect | Where to continue |
+| --- | --- | --- |
+| Desktop browser with an extension | Select Phantom, Solflare or another detected Wallet Standard provider. Review the account request. | The same tab |
+| Phone with Phantom or Solflare | Choose **Phantom** or **Solflare** under **Open in a wallet**. In the app, tap the wallet name to request access. If the app link fails, select **Copy Kodofi link** and paste it into the wallet's browser. | The browser inside the app |
+| Browser with a separate wallet that supports WalletConnect on Devnet | Choose **WalletConnect** and approve the Devnet pairing. Support for this test network varies by wallet. | The original browser tab |
+
+<p>
+  <img src="docs/solana-mobile.png" width="315" alt="Mobile Chrome showing WalletConnect and links for Phantom and Solflare">
+  <img src="docs/solana-choices.png" width="315" alt="Two simulated Devnet providers available to send and receive">
+</p>
+
+The [Phantom](https://docs.phantom.com/phantom-deeplinks/other-methods/browse) and [Solflare](https://docs.solflare.com/solflare/technical/deeplinks/other-methods/browse) links open a fixed Kodofi URL. Your transfer draft stays in the original tab. The new page opens the chooser and waits for a tap before requesting access. Choose **Check again** if your wallet is still loading.
+
+The [wallet selector](src/wallets.ts) checks for Devnet and legacy transaction signing through Wallet Standard. **Read only** means the provider can share an address for balances and receiving. Sending requires a signing wallet. Check that the full address matches the one in your wallet before using it.
+
 ### WalletConnect
 
-Use a compatible wallet from Chrome or another browser. The deployment needs a [Reown Project ID](#configure-walletconnect). If the site asks for one, you can use your own public ID for that tab or choose another connection method.
+Pair a wallet from your browser on Ethereum Sepolia or Solana Devnet. The [public site](https://ezurumelijah.github.io/Kodofi/) is configured. A fork needs its own [Reown Project ID](#configure-walletconnect).
 
-1. Choose **Ethereum Sepolia → Connect wallet → WalletConnect**. On another device, scan the QR with your wallet's WalletConnect scanner. On the same phone, select **MetaMask** or **Trust Wallet**, or use **Copy pairing URI** if your wallet accepts pasted codes. Keep the code private.
-2. Check the site, Sepolia network and account in the wallet, approve the connection, then return to the **original browser tab**. Check the address before using it. Each pairing uses the first approved Sepolia account. Kodofi supports test ETH and test USDC through WalletConnect.
+1. Select **Ethereum Sepolia** or **Solana Devnet**, then **Connect wallet → WalletConnect**. Scan the QR with the wallet on another device. On the same phone use **Copy pairing URI** if your wallet accepts pasted codes. Sepolia also offers shortcuts to MetaMask and Trust Wallet. Keep the pairing code private.
+2. Verify the site, test network and account in the wallet, then approve and return to the **original browser tab**. Check the address. Kodofi uses the first approved account for the chosen network. You can send test ETH on Sepolia, test SOL on Devnet and test USDC on either.
 3. Select **Manage wallets → WalletConnect** to pair another wallet. Select a row to switch. Only the active wallet receives transfer requests. Switching clears the draft and review. Reject any obsolete requests already open in your wallet.
-4. Select **Disconnect** for one wallet or **Disconnect all paired wallets**. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
+4. Select **Disconnect** for one wallet or **Disconnect all paired wallets**. Changing networks, opening Transaction or leaving Wallet disconnects paired wallets. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
 
 <img src="docs/walletconnect.png" width="315" alt="Two disposable WalletConnect clients paired on Sepolia with the second one active">
 
-The [connection module](src/walletconnect.ts) uses [WalletConnect Sign Client](https://docs.reown.com/advanced/api/sign/dapp-usage). Pairing contacts WalletConnect services and shares app metadata with the wallet. The SDK loads on demand and keeps its session store in memory. Kodofi requests only `eth_sendTransaction` on `eip155:11155111`. It checks the account and network again before forwarding a reviewed transfer. Solana Devnet and Bitcoin Signet use the connection methods below.
+The [connection module](src/walletconnect.ts) uses [WalletConnect Sign Client](https://docs.reown.com/advanced/api/sign/dapp-usage). Pairing contacts WalletConnect services and shares app metadata with the wallet. The SDK loads on demand and keeps its session store in memory. Each pairing requests a single method on one network. On Sepolia, `eth_sendTransaction` asks the wallet to approve and submit. On Devnet, `solana_signTransaction` asks for a signature. Kodofi verifies the signature and reviewed message before submitting to Devnet. The [Devnet tests](test/devnet.test.mjs) cover both signed transaction and detached signature replies.
 
 ### MetaMask on mobile
 
@@ -95,7 +114,7 @@ Tracking is watch-only. Moving to **Portfolio** releases the wallet connection a
 | Network | Optional browser wallet | Balance and transaction data | Explorer |
 | --- | --- | --- | --- |
 | Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia or [WalletConnect](#walletconnect) | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
-| Solana Devnet | [Phantom](https://docs.phantom.com/solana/establishing-a-connection) with Wallet Standard signing on Devnet | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
+| Solana Devnet | [Solana Wallet Standard](#solana-wallets) or [WalletConnect](#walletconnect) with Devnet signing | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
 | Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
 
 **Connect wallet** opens the chooser. Selecting an extension requests a public account. Creating or unlocking a local wallet works without an extension. **Check balance** starts the lookup. You can also paste a public address or transaction identifier. The [reader](src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
@@ -108,7 +127,7 @@ The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test
 
 ## Receive test assets
 
-1. Open [Wallet](https://ezurumelijah.github.io/Kodofi/), choose the test network and select **Receive**. Use the local wallet or connect an Ethereum extension, Phantom or UniSat. Receiving requires no signature.
+1. Open [Wallet](https://ezurumelijah.github.io/Kodofi/), choose the test network and select **Receive**. Use the local wallet or connect a compatible Ethereum, Solana or UniSat wallet. Receiving requires no signature.
 2. Check the full address against the intended test account. Select **Watch for transfers** before sending and wait for the starting block or slot to appear.
 3. Choose **Copy address** or **Save QR**. The PNG includes the test network name. **Verify the network and recipient in the sending wallet.** A copied address alone does not select a network.
 4. Keep Receive open. Select a detected credit to look up the transaction or use **Explorer** to check the account independently. A transaction ID can also be pasted into **Wallet → Transaction**.
@@ -160,14 +179,14 @@ Kodofi supports the two [test USDC deployments listed by Circle](https://develop
 
 ## Send test SOL on Devnet
 
-1. Choose **Solana Devnet → Send → SOL** in [Wallet](https://ezurumelijah.github.io/Kodofi/). Use a local account with test SOL or connect a funded Phantom test account with Devnet enabled. Older connections that only share a public key can check balances and show a receive address.
+1. Choose **Solana Devnet → Send → SOL** in [Wallet](https://ezurumelijah.github.io/Kodofi/). Use a local account with test SOL or connect a [Solana wallet](#solana-wallets) with test SOL and Devnet enabled. Older connections that only share a public key can check balances and show a receive address.
 2. Enter another standard Solana wallet address you control and an amount in test SOL. **Estimate fee & review** checks the sender balance, recipient account, rent requirements and [network fee](https://solana.com/docs/rpc/http/getfeeformessage).
-3. Check the recipient, amount, fee and total. For a local account enter the Kodofi password and select **Sign & send test SOL**. For Phantom select **Continue to Phantom** and verify the request again before signing. The review expires after 60 seconds or when the blockhash expires, whichever comes first.
+3. Check the recipient, amount, fee and total. For a local account enter the Kodofi password and select **Sign & send test SOL**. For an external account, continue to the selected wallet and verify the request again before signing. The review expires after 60 seconds or when the blockhash expires, whichever comes first.
 4. Save the signature with **Copy ID**. Kodofi checks every five seconds until finalization, failure or 24 automatic retries. Paste the signature into **Transaction** to resume later. If submission is uncertain, check the signature before retrying.
 
 ![SOL transfer review with an offline mock of Phantom and illustrative accounts](docs/devnet-review.png)
 
-This review screenshot uses a mock extension. The [Devnet module](src/devnet.ts) builds a single native transfer in integer lamports using Solana Kit. It obtains a local or [Phantom signature](https://docs.phantom.com/solana/sending-a-transaction), checks that the signed message matches the review and verifies the signature. Kodofi checks the network again before [submitting with preflight enabled](https://solana.com/docs/rpc/http/sendtransaction). A lost response starts tracking the signed transaction without resubmitting it.
+This review screenshot uses a mock extension. The [Devnet module](src/devnet.ts) builds a single native transfer in integer lamports using Solana Kit. It obtains a signature locally or from the connected wallet, checks that the signed message matches the review and verifies the signature. Kodofi checks the network again before [submitting with preflight enabled](https://solana.com/docs/rpc/http/sendtransaction). A lost response starts tracking the signed transaction without resubmitting it.
 
 When the provider returns a confirmed or finalized record, Kodofi checks its signature, slot and execution result. Receipts show the actual fee and commitment. Payment details are shown for a direct SOL transfer or a supported USDC transfer. The [Devnet tests](test/devnet.test.mjs) use temporary signing keys and simulated network responses. They cover altered messages, invalid signatures, expired reviews, account changes and lost responses.
 
@@ -280,7 +299,7 @@ To repeat the cross-browser recovery checks locally with Chrome already installe
 
 ## Scope and next steps
 
-The next priorities are testing WalletConnect with physical Android and iOS devices, verifying funded test transfers with independent wallets and obtaining an independent security review. There is no mainnet transfer flow.
+The next priorities are testing Phantom, Solflare and WalletConnect on physical Android and iOS devices, verifying funded test transfers and obtaining an independent security review. There is no mainnet transfer flow.
 
 The offline simulator illustrates a three-confirmation policy on a fictional network. It models one deposit at a time and assumes an upstream service orders the observations. It does not provide a production ledger.
 
