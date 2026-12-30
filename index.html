@@ -160,11 +160,42 @@
     </section>
     <p id="history-tip" hidden>Try a simulated send or receive in the <a href="#overview">demo portfolio</a> to add your first receipt.</p>
   </main>
+  <main class="wrap" id="markets" hidden>
+    <div class="row page-heading"><h1>Markets</h1><button id="market-refresh"><svg class="icon"><use href="#restart"/></svg>Refresh</button></div>
+    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio">Test accounts</a><a href="#markets" aria-current="page">Markets &amp; P/L</a></nav>
+    <div class="market-layout">
+      <section class="market-panel" aria-label="Market prices">
+        <div class="row"><span id="market-name"></span><div id="market-periods" class="flex" role="group" aria-label="Chart period"></div></div>
+        <strong id="market-price">—</strong><span id="market-change"></span>
+        <div id="market-chart"></div>
+        <p id="market-status" role="status"></p>
+      </section>
+      <div id="market-assets" class="surface" role="group" aria-label="Chart asset"></div>
+    </div>
+    <section class="surface position-card">
+      <h2>My holdings</h2>
+      <p>Enter quantities and average costs for a USD estimate. Test coins are excluded. Updating an asset replaces its position.</p>
+      <form id="market-form" autocomplete="off">
+        <label>Asset<select id="market-product"><option>BTC</option><option>ETH</option><option>SOL</option><option>AVAX</option></select></label>
+        <label>Quantity<input required id="market-quantity" maxlength="40" inputmode="decimal" placeholder="0.00"></label>
+        <label>Avg. cost per coin (USD)<input required id="market-cost" maxlength="14" inputmode="decimal" placeholder="0.00"></label>
+        <button class="primary">Save holding</button>
+      </form>
+      <p id="market-message" role="status"></p>
+      <div id="market-holdings"></div>
+      <div id="market-total" hidden></div>
+    </section>
+    <div class="net-info">
+      <p>Charts use Coinbase Exchange prices and today's entered quantities across the selected period. P/L excludes fees and realized trades.</p>
+      <p>Only market symbols go to Coinbase. Holdings stay in this tab until reload, clearing the portfolio or opening Demo.</p>
+    </div>
+  </main>
   <main class="wrap" id="portfolio" hidden>
     <div class="row page-heading">
       <h1>Testnet portfolio</h1>
       <button id="accounts-refresh" hidden><svg class="icon" aria-hidden="true"><use href="#restart"/></svg>Refresh all</button>
     </div>
+    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio" aria-current="page">Test accounts</a><a href="#markets">Markets &amp; P/L</a></nav>
     <section id="accounts-welcome" class="overview-card">
       <div>
         <h2>Follow your test accounts</h2>

@@ -315,6 +315,41 @@ test("lookalike recipient and disproportionate gas require fresh acknowledgement
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("markets show manual holdings separately, redact partial totals and clear entries on entering Demo", async t => {
+  const p = await phone(t, android, 320);
+  const urls = [];
+  let offline = false;
+  await p.route("https://api.exchange.coinbase.com/**", r => {
+    const u = new URL(r.request().url());
+    urls.push(u.href);
+    const step = Number(u.searchParams.get("granularity"));
+    const now = Math.floor(Date.now() / 1000);
+    const json = step ? Array.from({ length: 350 }, (_, i) => [now - now % step - step * i, 0, 0, 0, 95, 1])
+      : { time: new Date().toISOString(), price: "100.00" };
+    return r.fulfill({ status: offline && u.href.includes("BTC") ? 429 : 200, json,
+      headers: { "access-control-allow-origin": "*" } });
+  });
+  await p.goto(site + "#portfolio");
+  assert.equal(urls.length, 0);
+  await p.tap('#portfolio a[href="#markets"]');
+  await p.waitForSelector("#market-chart input");
+  await p.fill("#market-quantity", "2.12345");
+  await p.fill("#market-cost", "75");
+  await p.tap("#market-form button");
+  assert.match(await p.innerText("#market-total"), /\$212.35.*\$159.26.*\$53.09/);
+  await p.getByRole("button", { name: "30D", exact: true }).tap();
+  await p.waitForSelector("#market-chart input[max='120']");
+  assert(!urls.some(x => x.includes("2.12345")));
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  offline = true;
+  await p.tap("#market-refresh");
+  await p.waitForSelector("#market-refresh:enabled");
+  assert.match(await p.innerText("#market-total"), /Waiting/);
+  await p.tap('.views a[href="#overview"]');
+  await p.waitForSelector("#dashboard");
+  assert.equal(await p.locator(".market-position").count(), 0);
+});
+
 async function pendingSend(t) {
   const p = await phone(t);
   await p.addInitScript(inject, { address });

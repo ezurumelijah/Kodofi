@@ -1,3 +1,49 @@
+/* Market data is independent of test accounts. */
+.portfolio-tabs { display: flex; gap: 4px; padding: 4px; background: #e5ece2; border-radius: 14px; width: fit-content; margin: 0 0 20px; }
+.portfolio-tabs a, #market-refresh { padding: 12px 16px; border-radius: 11px; }
+.portfolio-tabs [aria-current], #market-refresh { background: white; box-shadow: 0 2px 5px #18352810; color: var(--green); }
+.market-layout { display: grid; grid-template-columns: minmax(0,2.3fr) minmax(230px,1fr); gap: 16px; }
+.market-panel, .position-card { padding: clamp(18px,3vw,32px); min-width: 0; border-radius: 22px; }
+.market-panel { background: #123f31; color: #fff; }
+.market-panel .row { gap: 12px; flex-wrap: wrap; }
+#market-periods { gap: 2px; }
+#market-periods button { padding: 10px; color: #d9eee4; border-radius: 10px; }
+#market-periods button[aria-pressed=true] { color: var(--ink); background: var(--lime); }
+#market-price { display: inline-block; font-size: clamp(28px,4vw,46px); letter-spacing: -.04em; margin: 14px 14px 0 0; overflow-wrap: anywhere; max-width: 100%; }
+#market-change, #market-chart { color: var(--lime); }
+#market-change.down { color: #ffd0bd; }
+#market-chart { margin-top: 14px; min-height: 158px; }
+#market-status { color: #d6eadf; margin-top: 18px; font-size: 13px; line-height: 1.45; }
+#market-assets { display: flex; flex-direction: column; justify-content: space-evenly; padding: 12px; }
+#market-assets button { padding: 12px; text-align: left; justify-content: flex-start; border-radius: 14px; gap: 13px; overflow-wrap: anywhere; }
+#market-assets button:hover, #market-assets [aria-pressed=true] { background: #ebf5e5; }
+#market-assets :is(.icon, .coin) { width: 33px; height: 33px; flex-shrink: 0; }
+#market-assets small, .market-position small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; font-weight: 450; }
+.position-card { margin-top: 18px; }
+.position-card h2 { font-size: 22px; }
+.position-card p { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+#market-form { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr auto; gap: 14px; align-items: end; margin: 18px 0 8px; }
+#market-form label { font-size: 14px; }
+#market-form :is(input,select), .asset-field { display: block; width: 100%; min-width: 0; font: inherit; font-size: 16px; border: 1px solid #ccd8d0; background: white; color: var(--ink); padding: 12px; border-radius: 11px; margin-top: 7px; height: 46px; }
+#market-form button { padding: 0 18px; height: 46px; background: var(--lime); color: var(--ink); }
+#market-form button:hover { background: #abec68; }
+#markets .page-heading { flex-direction: row; align-items: center; justify-content: space-between; }
+#market-refresh { width: auto; }
+.market-position { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; padding: 15px 0; border-top: 1px solid var(--line); gap: 12px; overflow-wrap: anywhere; }
+.market-position button { color: #873c25; padding-block: 12px; }
+.market-position .negative { color: #a33521; }
+.market-position .positive { color: var(--green); }
+#market-total { font-weight: 600; overflow-wrap: anywhere; border-radius: 12px; padding: 15px; background: #edf6e7; line-height: 1.6; }
+@media(max-width:790px) {
+  .market-layout, #market-form { grid-template-columns: minmax(0,1fr); }
+  #market-assets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  #market-assets button { gap: 6px; padding: 9px 5px; font-size: 13px; }
+  #market-assets small { font-size: 12px; }
+  #market-assets :is(.icon,.coin) { width: 25px; height: 25px; }
+  .market-position { font-size: 14px; grid-template-columns: 1fr auto; }
+  .market-position button { grid-column: 1/-1; justify-self: start; padding: 3px 0; }
+  .portfolio-tabs a { padding: 11px 12px; font-size: 13px; }
+}
 /* Live account balances and activity */
 #net-lookup:has(#net-track:not([hidden])) { gap: 16px; }
 #net-lookup:has(#net-track:not([hidden])) #net-reading { min-height: 120px; }

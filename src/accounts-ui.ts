@@ -3,6 +3,7 @@ import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
 import { downloadText, element, find, icon } from "./ui.ts";
 import { exportActivity, searchActivity } from "./feed.ts";
+import { showMarkets } from "./market-ui.ts";
 
 type Balance = Extract<Reading, { kind: "address" }>;
 type Selection = { chain: Chain; address: string; balance?: Balance };
@@ -201,7 +202,7 @@ export function setupAccounts(open: typeof openWallet) {
   refresh.onclick = () => {
     for (const { chain, address } of accounts.values()) watch({ chain, address });
   };
-  find("#accounts-clear").onclick = clearAccounts;
+  find("#accounts-clear").onclick = () => { clearAccounts(); showMarkets(false, true); };
   search.oninput = networkFilter.onchange = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
   more.onclick = () => { visible += pageSize; renderFeed(); };
   window.addEventListener("pagehide", clearAccounts);
