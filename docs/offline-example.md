@@ -1,0 +1,68 @@
+# Offline payment example
+
+This optional developer example uses fictional balances, prices and transactions. It is excluded from the deployed wallet. From the repository root, install dependencies with `npm ci --ignore-scripts` and run `npm run example:offline`. Open `offline/index.html` locally.
+
+![Example with fictional prices and a pending deposit](../preview.png)
+
+1. Select **Send**, choose USDC on Ethereum, select **Use sample** and enter **12.50**. Review the recipient, amount and fee before confirming.
+2. The simulation deducts **12.50 USDC** and **0.00065 ETH**. Open **Demo history**, filter by **Sent**, then select the row and **Save receipt**. Reload the page to see the same balances.
+3. Select **Receive** in **Demo**. Choose an asset and network, enter an optional amount and save the QR image. Select **Try this QR in a temporary wallet**. In that tab, choose **Send** and **Load QR image** to fill in the request.
+
+<p align="center">
+  <img src="qr.png" width="30%" alt="Create a demo request for 12.50 USDC on Ethereum">
+  <img src="review.png" width="30%" alt="Review the recipient, amount, fee and new balance">
+  <img src="receipt.png" width="30%" alt="Inspect the matching simulated receipt">
+</p>
+
+A QR shares a request. Confirming a send updates only the sender's demo wallet. Use **Simulate deposit** in the receiving tab to model a credit separately. A [temporary wallet](https://ezurumelijah.github.io/Kodofi/?guest=1) starts fresh on every reload.
+
+### Demo history
+
+![Fictional transfer history in the offline example](history.png)
+
+Search by network, ticker, receipt ID or the visible part of a recipient. Combine asset, type, status and inclusive local dates. **Export CSV** includes every matching row, even beyond the first page. Individual text receipts and CSV files use UTC timestamps and identify the simulation. The simulator has one live row that changes as you step through events.
+
+The [storage module](../src/storage.ts) saves demo inputs in this browser's local storage. Reloading reconstructs balances from those inputs. A receipt retains the USDC available when it was confirmed, so replaying the simulator later leaves historical totals intact. Public recipients are shortened to their first eight and last six characters before recording. Demo addresses stay intact.
+
+Use **Reset transfers** to remove saved sends, receipts and fees. The simulator keeps its current step. Normal tabs share saved data. If another tab changes the wallet, reload before continuing. Blocked storage or unreadable data triggers a warning and a temporary session. Browser storage is editable and clearing site data removes it.
+
+### Replay a deposit
+
+1. Switch the chart from **30D** to **24H**. Drag across the chart or use the arrow keys to inspect a point. Select an asset to see its price, quantity, share and daily range.
+2. Open **Pending · 125.00 USDC**. Choose **Chain reorg**, then **Next event**. The pending amount disappears when block A is removed. The available portfolio stays at **$24,936.08**.
+3. Step forward until the transfer settles in block B. Return to **Demo**. The portfolio is now **$25,061.08**. Stepping back in the simulator reverses the change. The earlier chart points stay the same.
+
+Use the pencil in the simulator to change the deposit. The figures above assume the default deposit and no other transfers. The eye button masks portfolio and history amounts and disables downloads of transaction data. Prices, percentage shares, amounts you enter and the simulator's example amounts remain visible. **Offline copy** saves the app as a single HTML file without your activity.
+
+| Scenario | What to watch for |
+| --- | --- |
+| Duplicate event | A repeated receipt arrives both before and after settlement. Only one credit appears. |
+| Chain reorg | The wallet drops a provisional credit, counts confirmations on the replacement block and ignores the old receipt. |
+| Network outage | The wallet marks its last balance as stale. Only a fresh snapshot clears the warning. |
+
+### How the demo works
+
+The [payment model](../src/payments.ts) supports BTC, ETH, SOL and AVAX on their corresponding simulated networks. USDC can use Solana, Ethereum or Avalanche C-Chain. These routes share one demo USDC balance. Fees are fixed examples paid in the selected network's native asset. **Max** reserves that fee for native transfers. A token transfer checks the fee balance separately.
+
+The [QR reader](../src/qr.ts) accepts local PNG, JPEG and WebP images up to 8 MB. Kodofi requests such as `KODO-USDC-ETH-ACED8220?amount=12.50` include the route and an optional amount. For a plain public address, select the asset and network first. Clipboard input and QR import use the same [address checks](../src/addresses.ts).
+
+| Route | Accepted public format for simulated sends |
+| --- | --- |
+| Ethereum and Avalanche C-Chain | 20-byte hex with a `0x` prefix. Mixed case must pass [ERC-55](https://eips.ethereum.org/EIPS/eip-55). Both networks use the same format. |
+| Solana | Base58 encoding of a [32-byte address](https://solana.com/docs/core/accounts). |
+| Bitcoin mainnet | Legacy P2PKH and P2SH with Base58Check, SegWit v0 with Bech32 and Taproot v1 with [Bech32m](https://bips.dev/350/). |
+
+The checks only validate syntax and applicable checksums. They cannot establish account ownership, activity or token support. **Use sample** supplies public documentation examples. Never send funds to these examples or enter a private key or seed phrase. **Receive** always generates a fictional Kodofi address and QR. The demo has no signing keys.
+
+The demo rejects sends to its own Kodofi address, unsupported asset and network combinations, overprecision and overspending. It rechecks the balance on confirmation and ignores a repeated confirmation of the same entry. A simulated deposit is limited to $1,000,000. Transfers pause when the simulator shows stale data. Rewinding a deposit is blocked if the resulting USDC balance would be negative.
+
+The [portfolio model](../src/portfolio.ts) values BTC, ETH, SOL, USDC and AVAX in integer base units. It rounds each position to the nearest cent before adding the values. The allocation ring distributes leftover tenths of a percent by largest remainder so the displayed weights sum to 100.0%.
+
+The [charts](../src/chart.ts) sample a fixed fictional history ending December 29, 2026 at 12:00 UTC. The same timestamp returns the same price across time ranges. USDC stays fixed at $1. The portfolio chart measures **balance change**, including transfers and fees at the final point. The individual asset charts measure **unit price change**. The [portfolio tests](../test/portfolio.test.mjs) check that the charts and holdings agree.
+
+The [scenario definitions](../src/scenarios.ts) provide an ordered sequence of observations for one transfer. The [projection function](../src/transfer.ts) replays the selected history and returns a balance, confirmation count, block identity and connection status. The [interface](../src/app.ts) only selects the events and draws the result. Going back one step means replaying a shorter history.
+
+- **Exact amounts.** Each USDC amount becomes an integer number of millionths using `bigint`. Extra precision is rejected at input. Formatting happens at the display boundary.
+- **One deposit, one credit.** The available balance is the opening balance plus the deposit if it has settled. Repeating an inclusion cannot increment a stored total. A removed block stays excluded until a trusted snapshot supersedes it.
+- **Explicit uncertainty.** After a disconnect, individual callbacks cannot close the gap. If an observation contradicts settlement, the model freezes the last result for review. This case is covered in the [test suite](../test/transfer.test.mjs).
+- **Bounded replay.** Rebuilding from the start makes a five-step example easy to inspect. It takes linear time in the event count and tracks removed blocks in memory. A longer history would need checkpoints and durable storage.

@@ -1,6 +1,18 @@
-# Kodofi wallet review · v1.3
+# Kodofi wallet review · v1.7
 
 **Use test accounts only.** The code and browser checks cover Kodofi’s public web app. Native app routing, approval in a real wallet and transfers of funded test assets still need device testing. The local signer has not had an independent security audit.
+
+## Balances, history and markets
+
+The public app has four destinations. Wallet handles signing and individual lookups. Balances and History share an in-memory, watch-only list with one public address per network. Selecting **View balances & history** shares the selected public address with the listed providers. Opening these views releases the signer. Polling runs once a minute while either view is visible. A clear, removal or replacement invalidates outstanding requests. The former offline payment example is built independently and has no route in the deployed wallet.
+
+[Browser checks](../test/mobile.browser.mjs) follow a connected address, advance time, check a changed balance, keep filters when opening a network record, then clear the account. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
+
+## Transfer checks and recovery
+
+- [Review rules](../src/safety.ts) limit proposed fees and flag similar addresses, contract recipients and disproportionate costs. ETH, SOL and token sends require a successful unsigned simulation at review and before submission. Signet uses local transaction checks. Public data providers and the signing wallet can still disagree.
+- [Offline recovery](../src/recovery.ts) is active only on a top-level local file with Web Crypto. Its network policy, separate bundle and lack of storage limit accidental disclosure. A modified download, malicious extension, compromised host or screen recording can still expose secrets. Use only disposable Kodofi test words. Password changes affect only the exported copy.
+- [Recovery checks](../test/recovery.browser.mjs) confirm that hosted pages have no active phrase fields, that different valid words fail confirmation and that the same three addresses survive recovery and a password change. Chrome runs this file test offline. The cross-browser tests cover the encrypted JSON import path.
 
 ## Solana and WalletConnect
 
@@ -26,7 +38,7 @@ The [chooser](../src/connect-ui.ts) sends a fixed public destination with a choo
 | Wallet injection can be delayed or fail alongside another extension. | Listen for [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) announcements and initialisation, probe briefly and allow manual refresh. Provider names render as text. | The chooser handles delayed injection, broken getters and independent announcements. |
 | A slow preflight could prompt after dismissal. Account changes can occur during consent or backgrounding. | Cancel obsolete checks. Verify the selected account and Sepolia after consent, on return and before submission using [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) requests. Release listeners and clear the active form and QR on invalidation. | [Provider tests](../test/wallets.test.mjs) and browser tests cover cancellation, rejected or pending requests, identical events and lost permission. |
 | A suspended page can delay an idle timer. | Check deadlines directly on form and review actions. Clear local password fields when hidden. | A browser test advances the clock without firing the timer. [Vault tests](../test/vault.test.mjs) cover recovery and approval expiry. |
-| Leaving Send during a prompt could lose the transaction ID. | Keep a late ID under its original network in Updates. Flag ambiguous submission. Clearing Updates or opening Demo invalidates pending records. | Browser tests check navigation and clearing. [Signet](../test/signet.test.mjs) and [Devnet](../test/devnet.test.mjs) tests interrupt a simulated submission and check that only one attempt occurred. |
+| Leaving Send during a prompt could lose the transaction ID. | Keep a late ID under its original network in Updates. Flag ambiguous submission. Clearing Updates invalidates pending records. History only shows records returned by network providers. | Browser tests check late results and navigation. [Signet](../test/signet.test.mjs) and [Devnet](../test/devnet.test.mjs) tests interrupt a simulated submission and check that only one attempt occurred. |
 | A confirmed hash could describe a different transfer. | Compare the receipt to the retained review on Sepolia and Devnet. Surface a mismatch in the result and Updates and suppress receipt download. Recheck token account creation rent before signing on Devnet. | A browser fixture returns the wrong recipient for a mined hash. The Devnet suite changes rent after review. |
 
 ## What the checks cover
@@ -40,9 +52,9 @@ npm run test:browser
 npm audit --audit-level=moderate
 ```
 
-- **Build and tests.** The v1.3 checks include type checking, 122 unit tests, 13 Chrome wallet checks and cross-browser backup recovery. Chrome uses Android and iPhone viewport, touch and user-agent settings. Both layouts run in Chromium. The test harness intercepts app links and network traffic.
-- **Additional browser checks.** Disposable profiles covered desktop provider discovery, local account creation, backup download and restore, wrong passwords, duplicate backups, account switching and idle lock. Transfer checks exercised test ETH, SOL, BTC and USDC with intercepted submissions. Other checks covered QR downloads and decoding, activity filters, CSV export, address book removal, demo reset and stale tabs.
-- **Dependencies and release.** Playwright Core is a development dependency. The offline demo builds to one HTML file. WalletConnect loads a separate SDK bundle on demand. The lockfile audit reported zero known vulnerabilities at review time. A local secret scan passed. These checks cannot establish that every dependency or deployment is safe.
+- **Build and tests.** The workflow checks types, runs unit and browser tests, then verifies encrypted backup recovery across Chrome, Firefox and WebKit. Chrome uses Android and iPhone viewport, touch and user-agent settings. Both layouts run in Chromium. The test harness intercepts app links and network traffic.
+- **Additional browser checks.** Disposable profiles covered desktop provider discovery, local account creation, backup download and restore, wrong passwords, duplicate backups, account switching and idle lock. Transfer checks exercised test ETH, SOL, BTC and USDC with intercepted submissions. Other checks covered QR downloads and decoding, activity filters, CSV export, address book removal, stale tabs and clearing followed accounts.
+- **Dependencies and release.** Playwright Core is a development dependency. The offline payment example has its own build outside the published directory. WalletConnect loads a separate SDK bundle on demand. The lockfile audit reported zero known vulnerabilities at review time. A local secret scan passed. These checks cannot establish that every dependency or deployment is safe.
 
 ## Phone acceptance checklist
 
@@ -57,5 +69,5 @@ Use a disposable MetaMask test account with Sepolia enabled. No funds or signatu
 
 1. **Device coverage.** Test the native handoff on physical Android and iOS devices and real desktop extensions. Provider names and flags are self-reported. Verify the site and selected wallet in the wallet’s own prompt.
 2. **Signing and custody.** Before any production use, isolate the app on its own origin, review the deployment supply chain and obtain an independent wallet security audit. GitHub Pages projects under the same host share browser storage. Encrypted JSON backups are per account and require the original password. Contacts are stored unencrypted.
-3. **Submission and recovery.** Test funded transfers with dedicated testnet accounts under controlled conditions. A wallet can keep a prompt open after navigation or omit a hash. Check wallet activity before retrying. Updates retain only 20 entries in this tab and disappear on reload, clearing or opening Demo. A confirmed status alone cannot verify the intended payment.
+3. **Submission and recovery.** Test funded transfers with dedicated testnet accounts under controlled conditions. A wallet can keep a prompt open after navigation or omit a hash. Check wallet activity before retrying. Updates retain only 20 entries in this tab and disappear on reload or clearing. A confirmed status alone cannot verify the intended payment.
 4. **Availability and privacy.** Lookups send public identifiers to network providers. History can be partial and rate limits can interrupt polling. The app does not run a background monitoring service. The offline demo has separate fictional balances and no authority over testnet accounts.
