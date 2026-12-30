@@ -95,10 +95,8 @@ function inclusion(height: number, tip: number, failed = false): Extract<Reading
 const missing: Reading = { kind: "tx", status: "Not found", detail: "No record returned. Check the network or try again later." };
 const pending: Reading = { kind: "tx", status: "Pending", detail: "Waiting for inclusion in a block." };
 
-// Check chain identity before sending any account or transaction data.
-export async function networkClient(chain: Chain, signal: AbortSignal, request: typeof fetch = fetch) {
-  const { endpoint, label } = chains[chain];
-  async function read(path: string, body?: string) {
+export function reader(endpoint: string, label: string, signal: AbortSignal, request: typeof fetch) {
+  return async function read(path: string, body?: string) {
     signal.throwIfAborted();
     const response = await request(endpoint + path, {
       signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
@@ -108,7 +106,13 @@ export async function networkClient(chain: Chain, signal: AbortSignal, request: 
     if (response.status === 404 && path.startsWith("/tx/")) return null;
     if (!response.ok) throw new Error(label + " is unavailable right now. Try again later.");
     return response;
-  }
+  };
+}
+
+// Check chain identity before sending any account or transaction data.
+export async function networkClient(chain: Chain, signal: AbortSignal, request: typeof fetch = fetch) {
+  const { endpoint, label } = chains[chain];
+  const read = reader(endpoint, label, signal, request);
   async function rpc(method: string, params: unknown[] = []): Promise<unknown> {
     const response = await read("", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
     check(response);
