@@ -4,13 +4,13 @@
 
 **Built with vanilla TypeScript, HTML and CSS.** The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
 
-Kodofi combines an offline five-asset wallet simulator with a read-only testnet explorer. Preview a fee, simulate a transfer and inspect its receipt. Then check a real public testnet transaction and compare the network's confirmation status with the simulator. Kodofi never requests a signature or broadcasts a transaction.
+Kodofi combines an offline five-asset simulator with live testnet tools. Explore balances and receipts without connecting a wallet. On Ethereum Sepolia, you can also estimate gas, review a test ETH transfer and ask your browser wallet to approve and submit it. The wallet holds the keys. Solana Devnet and Bitcoin Signet support read-only lookups.
 
 [![Kodofi wallet with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/)
 
 ## Try it in a minute
 
-Open [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets), choose a network and click **Try example**. Switch from **Balance** to **Transaction** and try the second example. **Refresh** fetches a new reading. **Open explorer** takes you to the matching public record. No account or wallet is required.
+Open [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets), choose **Ethereum Sepolia** and click **Try example**. Switch from **Balance** to **Transaction** and try the second example. **Download receipt** saves the execution result and fee. **Open explorer** takes you to the public record. No account or wallet is required for this walkthrough.
 
 To try the independent simulator, return to **Overview**.
 
@@ -26,6 +26,23 @@ To try the independent simulator, return to **Overview**.
 
 A QR shares a request. Confirming a send updates only the sender's demo wallet. Use **Simulate deposit** in the receiving tab to model a credit separately. A [temporary wallet](https://ezurumelijah.github.io/Kodofi/?guest=1) starts fresh on every reload.
 
+## Send test ETH on Sepolia
+
+**Overview → Send** is always a local simulation. **Testnets → Ethereum Sepolia → Send ETH** can submit a public transaction that spends test ETH. The two flows have separate balances and receipts.
+
+1. Select Sepolia in an Ethereum browser wallet with a funded test account. Choose **Send ETH** in [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets) and connect that wallet.
+2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your wallet. No signature is requested at this stage.
+3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over or **Continue to wallet** to request approval. Verify the network, amount, destination and fees again in the wallet before approving.
+4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **Transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
+
+![Sepolia transfer review using a mock wallet with illustrative addresses and fees](docs/sepolia-review.png)
+
+The screenshot uses a simulated wallet. The [transfer module](src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and Sepolia chain ID are checked again before the request.
+
+Changing accounts or leaving the page clears the review. An open wallet prompt must be dismissed in the wallet. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
+
+For mined Sepolia transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
+
 ## Live testnets
 
 [![Sepolia balance displayed alongside its exact value in wei and a link to the public record](docs/testnets.png)](https://ezurumelijah.github.io/Kodofi/#testnets)
@@ -40,7 +57,7 @@ A QR shares a request. Confirming a send updates only the sender's demo wallet. 
 
 Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
 
-Testnet queries require internet access. The selected provider receives the public identifier and connection metadata. Kodofi keeps these inputs out of local storage, URLs and demo receipts. Changing networks or leaving the view cancels pending reads and clears the account. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
+Testnet queries require internet access. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps testnet inputs out of local storage and demo receipts. Changing networks or leaving the view cancels pending lookups and clears the account. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
 
 The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
 
