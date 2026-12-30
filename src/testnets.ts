@@ -52,6 +52,11 @@ export function explorerLink(chain: Chain, kind: Kind, input: string) {
   return chains[chain].explorer + "/" + kind + "/" + id + (chain === "devnet" ? "?cluster=devnet" : "");
 }
 
+export type DevnetReceipt = Readonly<{
+  signature: string; slot: number; fee: bigint; failed: boolean; finalized: boolean;
+  transfer?: { from: string; to: string; value: bigint };
+}>;
+
 export type SepoliaReceipt = Readonly<{
   hash: string; from: string; to: string | null; value: bigint; fee: bigint;
   gas: bigint; height: number; blockHash: string; confirmations: number; failed: boolean;
@@ -60,18 +65,18 @@ export type SepoliaReceipt = Readonly<{
 export type Reading =
   | { kind: "address"; units: bigint; basis: string }
   | { kind: "tx"; status: "Confirmed" | "Finalized" | "Processed" | "Failed" | "Pending" | "Not found";
-      detail: string; confirmations?: number; receipt?: SepoliaReceipt };
+      detail: string; confirmations?: number; receipt?: SepoliaReceipt | DevnetReceipt };
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error("Unexpected network response. Try refreshing in a moment.");
 }
 
-function object(data: unknown) {
+export function object(data: unknown) {
   check(data && typeof data === "object" && !Array.isArray(data));
   return data as Record<string, unknown>;
 }
 
-function count(value: unknown) {
+export function count(value: unknown) {
   check(typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
   return value;
 }
@@ -90,11 +95,8 @@ function inclusion(height: number, tip: number, failed = false): Extract<Reading
 const missing: Reading = { kind: "tx", status: "Not found", detail: "No record returned. Check the network or try again later." };
 const pending: Reading = { kind: "tx", status: "Pending", detail: "Waiting for inclusion in a block." };
 
-// This public reader only issues fixed reads. Verify chain identity
-// before sending the address or transaction ID to the chosen endpoint.
-export async function lookup(chain: Chain, kind: Kind, input: string, signal: AbortSignal,
-  request: typeof fetch = fetch): Promise<Reading> {
-  const id = publicId(chain, kind, input);
+// Check chain identity before sending any account or transaction data.
+export async function networkClient(chain: Chain, signal: AbortSignal, request: typeof fetch = fetch) {
   const { endpoint, label } = chains[chain];
   async function read(path: string, body?: string) {
     signal.throwIfAborted();
@@ -119,6 +121,13 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     : chain === "devnet" ? await rpc("getGenesisHash") === devnetGenesis
     : (await (await read("/block-height/0"))!.text()).trim() === signetGenesis;
   if (!identity) throw new Error("Network identity did not match " + label + ". Lookup stopped.");
+  return { rpc, read };
+}
+
+export async function lookup(chain: Chain, kind: Kind, input: string, signal: AbortSignal,
+  request: typeof fetch = fetch): Promise<Reading> {
+  const id = publicId(chain, kind, input);
+  const { rpc, read } = await networkClient(chain, signal, request);
 
   if (chain === "sepolia") {
     if (kind === "address") {
@@ -165,7 +174,15 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     const state = tx.confirmationStatus;
     check("err" in tx && (state === "processed" || state === "confirmed" || state === "finalized"));
     const status = tx.err !== null ? "Failed" : state === "finalized" ? "Finalized" : state === "confirmed" ? "Confirmed" : "Processed";
-    return { kind, status, detail: "Slot " + count(tx.slot).toLocaleString("en-US"),
+    const slot = count(tx.slot);
+    let receipt: DevnetReceipt | undefined;
+    if (state !== "processed") {
+      const result = await rpc("getTransaction", [id, {
+        encoding: "jsonParsed", commitment: state, maxSupportedTransactionVersion: 0,
+      }]);
+      if (result !== null) receipt = devnetReceipt(result, id, slot, tx.err !== null, state === "finalized");
+    }
+    return { kind, status, detail: "Slot " + slot.toLocaleString("en-US"), ...(receipt ? { receipt } : {}),
       ...(tx.confirmations === null ? {} : { confirmations: count(tx.confirmations) }) };
   }
 
@@ -187,4 +204,24 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
   const height = (await (await read("/blocks/tip/height"))!.text()).trim();
   check(/^\d+$/.test(height));
   return inclusion(count(status.block_height), count(Number(height)));
+}
+
+function devnetReceipt(data: unknown, signature: string, slot: number, failed: boolean, finalized: boolean): DevnetReceipt {
+  const result = object(data);
+  const meta = object(result.meta);
+  const tx = object(result.transaction);
+  check(result.slot === slot && Array.isArray(tx.signatures) && tx.signatures[0] === signature);
+  check("err" in meta && (meta.err !== null) === failed);
+  const summary = { signature, slot, failed, finalized, fee: BigInt(count(meta.fee)) };
+  // Only describe a single plain System transfer as a payment.
+  const instructions = object(tx.message).instructions;
+  if (!Array.isArray(instructions) || instructions.length !== 1) return summary;
+  const instruction = object(instructions[0]);
+  if (instruction.programId !== "11111111111111111111111111111111" || !instruction.parsed) return summary;
+  const parsed = object(instruction.parsed);
+  if (parsed.type !== "transfer") return summary;
+  const { source, destination, lamports } = object(parsed.info);
+  check(typeof source === "string" && validAccount("devnet", source));
+  check(typeof destination === "string" && validAccount("devnet", destination));
+  return { ...summary, transfer: { from: source, to: destination, value: BigInt(count(lamports)) } };
 }

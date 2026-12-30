@@ -1,5 +1,6 @@
 import { estimate, ethText, TransferError, UncertainSubmission, type Quote, type Transfer } from "./sepolia.ts";
-import { explorerLink, type SepoliaReceipt } from "./testnets.ts";
+import { explorerLink, type SepoliaReceipt, type DevnetReceipt } from "./testnets.ts";
+import { quantityText } from "./portfolio.ts";
 import { downloadText, element, find } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
 
@@ -25,11 +26,33 @@ function rows(list: HTMLElement, entries: string[][]) {
   }));
 }
 
-export function showReceipt(receipt?: SepoliaReceipt, expected?: Transfer) {
+const solText = (amount: bigint) => quantityText(amount, 9) + " SOL";
+
+export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?: Transfer) {
   save.hidden = true;
   save.onclick = null;
   rows(receiptFacts, []);
   if (!receipt) return;
+  if ("signature" in receipt) {
+    const { transfer, signature, slot, fee, finalized, failed } = receipt;
+    if (expected && (expected.from !== transfer?.from || expected.to !== transfer.to || expected.value !== transfer.value)) {
+      rows(receiptFacts, [["Warning", "The record differs from the reviewed SOL transfer. Check Solana Explorer."]]);
+      return;
+    }
+    const details = [
+      ...(transfer ? [["From", transfer.from], ["To", transfer.to],
+        [failed ? "Attempted value" : "Transfer amount", solText(transfer.value)]] : []),
+      ["Actual fee", solText(fee)], ["Commitment", finalized ? "Finalized" : "Confirmed"],
+    ];
+    rows(receiptFacts, details);
+    save.hidden = false;
+    save.onclick = () => downloadText("Kodofi-Devnet-" + signature.slice(0, 12) + ".txt", [
+      "KODOFI   /   SOLANA DEVNET   /   TESTNET RECEIPT", "Test SOL only. No mainnet payment.",
+      "Execution  " + (failed ? "Failed" : "Successful"), "Signature  " + signature, "Slot  " + slot,
+      ...details.map(pair => pair.join("  ")), "Actual fee in lamports  " + fee, explorerLink("devnet", "tx", signature), "",
+    ].join("\n"));
+    return;
+  }
   const { from, to, value, hash, failed, gas, fee, height, confirmations, blockHash } = receipt;
   if (expected && (expected.from.toLowerCase() !== from.toLowerCase() ||
     expected.to.toLowerCase() !== to?.toLowerCase() || expected.value !== value)) {

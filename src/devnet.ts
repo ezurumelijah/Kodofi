@@ -1,0 +1,130 @@
+import {
+  address, appendTransactionMessageInstruction, assertIsFullySignedTransaction, blockhash, compileTransaction,
+  createNoopSigner, createTransactionMessage, getBase64Decoder, getBase64EncodedWireTransaction,
+  getPublicKeyFromAddress, getSignatureFromTransaction, getTransactionDecoder, getTransactionEncoder,
+  isOffCurveAddress, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash, verifySignature,
+} from "@solana/kit";
+import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
+import { examples } from "./addresses.ts";
+import { assetFor, parseAmount } from "./payments.ts";
+import { TransferError } from "./sepolia.ts";
+import { chains, count, networkClient, object, validAccount } from "./testnets.ts";
+import type { SolanaSigner } from "./wallets.ts";
+
+const commitment = "confirmed";
+export type SolQuote = Awaited<ReturnType<typeof estimateSol>>;
+
+function requireSol(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new TransferError(message);
+}
+
+export async function estimateSol(signer: SolanaSigner, from: string, destination: string, amount: string,
+  signal: AbortSignal, request: typeof fetch = fetch) {
+  const to = destination.trim();
+  requireSol(validAccount("devnet", to), "Enter a valid Solana wallet address.");
+  requireSol(to !== from && to !== examples.SOL && to !== chains.devnet.address && to !== SYSTEM_PROGRAM_ADDRESS,
+    "Use another test wallet as the recipient. Sample and system addresses are unavailable.");
+  const source = address(from);
+  const target = address(to);
+  requireSol(!isOffCurveAddress(target), "Choose a Solana wallet address instead of a program address.");
+  let value: bigint;
+  try {
+    value = parseAmount(amount, assetFor("SOL"));
+  } catch (error) {
+    throw new TransferError((error as Error).message);
+  }
+  requireSol(value <= 0xffff_ffff_ffff_ffffn, "Amount exceeds the SOL transfer limit.");
+  const transfer = Object.freeze({ from, to, value });
+  function active() {
+    signal.throwIfAborted();
+    requireSol(signer.active(), "Phantom account changed. Reconnect and review again.");
+  }
+  active();
+  const { rpc } = await networkClient("devnet", signal, request);
+  const latest = object(object(await rpc("getLatestBlockhash", [{ commitment }])).value);
+  const lastValidBlockHeight = count(latest.lastValidBlockHeight);
+  requireSol(typeof latest.blockhash === "string", "Missing Devnet blockhash. Estimate again.");
+  const lifetime = { blockhash: blockhash(latest.blockhash), lastValidBlockHeight: BigInt(lastValidBlockHeight) };
+  const instruction = getTransferSolInstruction({ source: createNoopSigner(source), destination: target, amount: value });
+  const message = pipe(
+    createTransactionMessage({ version: "legacy" }),
+    tx => setTransactionMessageFeePayer(source, tx),
+    tx => setTransactionMessageLifetimeUsingBlockhash(lifetime, tx),
+    tx => appendTransactionMessageInstruction(instruction, tx),
+  );
+  const unsigned = compileTransaction(message);
+  const encoded = getBase64Decoder().decode(unsigned.messageBytes);
+  const balance = async () => BigInt(count(object(await rpc("getBalance", [source, { commitment }])).value));
+  const [available, response, account, minimum] = await Promise.all([
+    balance(), rpc("getFeeForMessage", [encoded, { commitment }]),
+    rpc("getAccountInfo", [target, { commitment, encoding: "base64", dataSlice: { offset: 0, length: 0 } }]),
+    rpc("getMinimumBalanceForRentExemption", [0, { commitment }]),
+  ]);
+  active();
+  const receiver = object(account).value;
+  const reserve = BigInt(count(minimum));
+  if (receiver === null) {
+    requireSol(value >= reserve, "A new account needs at least " + reserve + " lamports. Increase the amount.");
+  } else {
+    const info = object(receiver);
+    requireSol(info.owner === SYSTEM_PROGRAM_ADDRESS && info.executable === false && info.space === 0,
+      "Choose a standard SOL wallet. Token and program accounts are unsupported.");
+  }
+  const quoted = object(response).value;
+  requireSol(quoted !== null, "Devnet could not quote this blockhash. Estimate again.");
+  const fee = BigInt(count(quoted));
+  const total = value + fee;
+  function affordable(funds: bigint) {
+    requireSol(funds >= total, "Insufficient Devnet SOL for the transfer and fee.");
+    requireSol(funds === total || funds - total >= reserve, "Leave enough SOL for the sender’s rent reserve.");
+  }
+  affordable(available);
+  const expires = Date.now() + 60_000;
+  let consumed = false;
+  async function ensureFresh() {
+    active();
+    const height = count(await rpc("getBlockHeight", [{ commitment }]));
+    requireSol(Date.now() < expires && height <= lastValidBlockHeight, "Blockhash or estimate expired. Review again.");
+    active();
+  }
+  async function submit() {
+    requireSol(!consumed, "This review has already been used.");
+    consumed = true;
+    await ensureFresh();
+    affordable(await balance());
+    active();
+    let signedBytes: Uint8Array;
+    try {
+      signedBytes = await signer.sign(new Uint8Array(getTransactionEncoder().encode(unsigned)));
+    } catch (reason) {
+      const code = (reason as { code?: number } | null)?.code;
+      throw new TransferError(code === 4001 ? "Phantom declined the request. Nothing was sent."
+        : "Phantom could not sign. Check your Devnet account and try again.");
+    }
+    active();
+    const signed = getTransactionDecoder().decode(signedBytes);
+    const original = unsigned.messageBytes;
+    requireSol(signed.messageBytes.length === original.length && original.every((byte, i) => signed.messageBytes[i] === byte),
+      "The signed transaction differs from the review. Nothing was submitted.");
+    assertIsFullySignedTransaction(signed);
+    const signature = signed.signatures[source];
+    requireSol(signature && await verifySignature(await getPublicKeyFromAddress(source), signature, original),
+      "Could not verify the Phantom signature. Nothing was submitted.");
+    await ensureFresh();
+    const id = getSignatureFromTransaction(signed);
+    const client = await networkClient("devnet", signal, request);
+    active();
+    // The signature already identifies the exact transaction. If the response
+    // is lost, track that signature without asking the wallet to sign again.
+    try {
+      const response = await client.rpc("sendTransaction", [getBase64EncodedWireTransaction(signed), {
+        encoding: "base64", skipPreflight: false, preflightCommitment: commitment, maxRetries: 0,
+      }]);
+      return { id, uncertain: response !== id };
+    } catch {
+      signal.throwIfAborted();
+      return { id, uncertain: true };
+    }
+  }
+  return Object.freeze({ transfer, available, fee, total, lastValidBlockHeight, expires, submit });
+}

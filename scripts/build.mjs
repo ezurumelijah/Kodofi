@@ -10,7 +10,7 @@ const [html, css, dashboard, payments, history, testnets, js, license, ...notice
   readFile("src/testnets.css", "utf8"),
   build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true }),
   readFile("LICENSE", "utf8"),
-  ...["uqr", "@scure/base", "@noble/hashes"].map(async name =>
+  ...["uqr", "@scure/base", "@noble/hashes", "@solana/kit", "@wallet-standard/app"].map(async name =>
     name + "\n" + await readFile("node_modules/" + name + "/LICENSE", "utf8")),
 ]);
 
@@ -19,6 +19,7 @@ const page = html
   .replace("/* styles */", () => [css, dashboard, payments, history, testnets].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))
   .replace("<!doctype html>", () => "<!doctype html>\n<!-- Copyright 2026 Kodofi contributors\n"
-    + "Kodofi and jsQR are distributed under Apache 2.0.\n" + license + "\n" + notices.join("\n") + "\n-->");
+    + "Kodofi, jsQR, @solana-program/system and Wallet Standard are distributed under Apache 2.0.\n"
+    + license + "\n" + notices.join("\n") + "\n-->");
 await mkdir("dist", { recursive: true });
 await writeFile("dist/index.html", page);

@@ -1,4 +1,7 @@
 import { chains, publicId, sepoliaId, type Chain } from "./testnets.ts";
+import { getWallets } from "@wallet-standard/app";
+import type { StandardConnectFeature, StandardEventsFeature } from "@wallet-standard/features";
+import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 
 type Events = {
   on(event: string, callback: () => void): void;
@@ -24,7 +27,54 @@ export type Providers = {
   };
 };
 
-export type Connection = { address: string; release(): void; ethereum?: Ethereum };
+export type SolanaSigner = {
+  active(): boolean;
+  sign(bytes: Uint8Array): Promise<Uint8Array>;
+};
+export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner };
+
+type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
+const devnet = "solana:devnet";
+const signing = "solana:signTransaction";
+
+export async function connectPhantom(wallet: StandardWallet, changed: () => void): Promise<Connection> {
+  const features = wallet.features as Partial<StandardConnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
+  const signer = features[signing];
+  const events = features["standard:events"];
+  const adapter = features["standard:connect"];
+  if (!adapter || !events || !signer?.supportedTransactionVersions.includes("legacy") || !wallet.chains.includes(devnet)) {
+    throw new Error("Select Devnet in Phantom and enable transaction signing.");
+  }
+  const [account] = (await adapter.connect()).accounts;
+  if (!account?.chains.includes(devnet) || !account.features.includes(signing)) {
+    throw new Error("Select a Phantom account that supports Devnet transfers.");
+  }
+  const address = publicId("devnet", "address", account.address);
+  let released = false;
+  const unsubscribe = events.on("change", event => {
+    if (!released && (event.accounts || event.chains || event.features)) {
+      release();
+      changed();
+    }
+  });
+  function release() {
+    if (!released) {
+      released = true;
+      unsubscribe();
+    }
+  }
+  const active = () => !released && wallet.chains.includes(devnet) && wallet.accounts.some(a =>
+    a.address === address && a.chains.includes(devnet) && a.features.includes(signing));
+  return { address, release, solana: {
+    active,
+    async sign(transaction) {
+      if (!active()) throw new Error("Reconnect Phantom.");
+      const results = await signer.signTransaction({ account, chain: devnet, transaction });
+      if (results.length !== 1 || !results[0]?.signedTransaction) throw new Error("Invalid wallet response.");
+      return results[0].signedTransaction;
+    },
+  } };
+}
 
 function first(accounts: unknown): string {
   if (!Array.isArray(accounts) || typeof accounts[0] !== "string") {
@@ -59,7 +109,9 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     provider = btc;
     events = ["accountsChanged", "networkChanged"];
   } else {
-    // Phantom exposes the public key. The reader independently pins Devnet.
+    const standard = getWallets().get().find(wallet => wallet.name === "Phantom" && signing in wallet.features);
+    if (standard) return connectPhantom(standard, changed);
+    // Older injected providers can still expose a public key for reads.
     const sol = providers.phantom?.solana;
     if (!sol?.connect) throw missing;
     account = (await sol.connect()).publicKey.toString();

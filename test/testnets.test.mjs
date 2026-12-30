@@ -107,10 +107,16 @@ test("a reverted Sepolia transaction is failed even with multiple confirmations"
 });
 
 test("Devnet handles finality, failed instructions, unknown signatures and unsafe numbers", async () => {
-  const get = tx => fixture("devnet", "tx", [{ value: [tx] }]).result;
+  const get = (tx, record = null) => fixture("devnet", "tx", [{ value: [tx] }, record]).result;
   const tx = { confirmationStatus: "finalized", confirmations: null, err: null, slot: 85 };
   assert.equal((await get(null)).status, "Not found");
   assert.deepEqual(await get(tx), { kind: "tx", status: "Finalized", detail: "Slot 85" });
+  const record = { slot: 85, meta: { err: null, fee: 5000 }, transaction: { signatures: [chains.devnet.tx],
+    message: { instructions: [{ programId: "1".repeat(32), parsed: { type: "transfer",
+      info: { source: chains.devnet.address, destination: "1".repeat(32), lamports: 17 } } }] } } };
+  assert.equal((await get(tx, record)).receipt.transfer.value, 17n);
+  await assert.rejects(get(tx, { ...record, slot: 84 }));
+  await assert.rejects(get(tx, { ...record, meta: { fee: 5000, err: "failure" } }));
   assert.equal((await get({ ...tx, err: { InstructionError: [1, "error"] } })).status, "Failed");
   assert.equal((await get({ ...tx, confirmationStatus: "confirmed", confirmations: 7 })).confirmations, 7);
   await assert.rejects(fixture("devnet", "address", [{ context: { slot: 1 }, value: 2 ** 54 }]).result);
