@@ -1,8 +1,8 @@
 # Kodofi · Multichain testnet wallet
 
-[**Open Kodofi**](https://ezurumelijah.github.io/Kodofi/) · [**Try the portfolio**](https://ezurumelijah.github.io/Kodofi/#portfolio) · [How it works](#how-it-works) · [Send SOL](#send-test-sol-on-devnet) · [Send ETH](#send-test-eth-on-sepolia) · [Offline demo](#offline-demo) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
+[**Open Kodofi**](https://ezurumelijah.github.io/Kodofi/) · [**Try the portfolio**](https://ezurumelijah.github.io/Kodofi/#portfolio) · [How it works](#how-it-works) · [Receive](#receive-test-assets) · [Send SOL](#send-test-sol-on-devnet) · [Send ETH](#send-test-eth-on-sepolia) · [Offline demo](#offline-demo) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
-Kodofi tracks live balances and recent activity across Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Send test ETH or SOL from a connected wallet, review the network fee and follow the transaction through confirmation. Bitcoin Signet is read-only.
+Kodofi tracks balances and transactions across Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Share a connected account’s receive address or QR and watch for incoming test ETH, SOL or BTC. Send test ETH and SOL with fee review and wallet approval. Bitcoin sending is unsupported.
 
 **Your connected wallet holds the keys.** Kodofi never creates or imports private keys. It supports test networks only. The separate **Demo** tab uses fictional assets and prices.
 
@@ -48,9 +48,30 @@ Testnet queries require internet access. Solana fee checks also share the sender
 
 The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
 
+## Receive test assets
+
+1. Open [Wallet](https://ezurumelijah.github.io/Kodofi/), choose the test network and select **Receive**. Connect your Ethereum extension, Phantom or UniSat. Kodofi asks for the public account without requesting a signature.
+2. Check the full address against your extension. Select **Watch for transfers** before sending and wait for the starting block or slot to appear.
+3. Choose **Copy address** or **Save QR**. The PNG includes the test network name. **Verify the network and recipient in the sending wallet.** A copied address alone does not select a network.
+4. Keep Receive open. Select a detected credit to look up the transaction or use **Explorer** to check the account independently. A transaction ID can also be pasted into **Wallet → Transaction**.
+
+![Solana Devnet receive screen before a public account is shared](docs/receive.png)
+
+| Network | QR format | What the monitor checks |
+| --- | --- | --- |
+| Ethereum Sepolia | [ERC-681](https://eips.ethereum.org/EIPS/eip-681) with chain ID `11155111` | A successful incoming ETH transfer with matching recipient, amount and block across Blockscout and PublicNode. |
+| Solana Devnet | [Solana Pay](https://solana.com/developers/docs/tools/solana-pay/quickstart/transfer-requests) with a Devnet label | A confirmed or finalized transaction with one direct native SOL transfer to the account. |
+| Bitcoin Signet | [Bitcoin URI](https://bips.dev/321/) with a Signet label | A confirmed net increase for the connected address after subtracting its spent inputs. |
+
+Solana and Bitcoin labels cannot force a network selection. Wallet support for payment URIs varies. The [QR generator](src/qr.ts) runs locally and keeps these requests separate from the fictional addresses in **Demo**.
+
+The [monitor](src/receive.ts) checks up to ten recent records every 15 seconds for blocks or slots after the starting point. Checks pause after a match, an unavailable history request or 24 attempts. **Resume checks** keeps the same starting point. Changing accounts or networks, closing the page or leaving Receive clears the QR and ends monitoring. The connected account can receive funds independently of these checks.
+
+Busy accounts, delayed indexing and complex transactions can cause missed credits. Use the explorer to verify any missing payment. The [tests](test/receive.test.mjs) decode QR images and check failed, unrelated, duplicate and older transactions using offline fixtures.
+
 ## Send test SOL on Devnet
 
-1. Choose **Solana Devnet → Send SOL** in [Wallet](https://ezurumelijah.github.io/Kodofi/). Connect a Phantom extension with Devnet enabled and a funded test account. Older connections that only share a public key can check balances.
+1. Choose **Solana Devnet → Send SOL** in [Wallet](https://ezurumelijah.github.io/Kodofi/). Connect a Phantom extension with Devnet enabled and a funded test account. Older connections that only share a public key can check balances and show a receive address.
 2. Enter another standard Solana wallet address you control and an amount in test SOL. **Estimate fee & review** checks the sender balance, recipient account, rent requirements and [network fee](https://solana.com/docs/rpc/http/getfeeformessage).
 3. Check the recipient, amount, fee and total. Select **Continue to Phantom** and verify the request again before signing. The review expires after 60 seconds or when the blockhash expires, whichever comes first.
 4. Save the signature with **Copy ID**. Kodofi checks every five seconds until finalization, failure or 24 automatic retries. Paste the signature into **Transaction** to resume later. If submission is uncertain, check the signature before retrying.
@@ -160,7 +181,7 @@ Open `dist/index.html` in a browser. The simulator works offline. For wallet ext
 
 ## Scope and next steps
 
-Kodofi currently depends on external wallets for signing. It has no mainnet transfer flow or built-in account recovery. The next priorities are receiving test assets with network-specific addresses and QR codes, end-to-end tests with browser extensions on funded test accounts and an independent security review before considering mainnet support.
+Kodofi currently depends on external wallets for signing. It has no mainnet transfer flow or built-in account recovery. The next priorities are designing account creation and recovery for test accounts, testing with funded testnet wallets and obtaining an independent security review before considering mainnet support.
 
 The offline simulator illustrates a three-confirmation policy on a fictional network. It models one deposit at a time and assumes an upstream service orders the observations. It does not provide a production ledger.
 

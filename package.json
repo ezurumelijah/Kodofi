@@ -1,8 +1,8 @@
 {
   "name": "kodofi",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "Apache-2.0",
-  "description": "Multichain testnet wallet built with vanilla TypeScript, HTML and CSS. Track balances and activity on Sepolia, Devnet and Signet. Send test ETH and SOL with connected wallets.",
+  "description": "Multichain testnet wallet built with vanilla TypeScript, HTML and CSS. Receive test ETH, SOL and BTC with QR codes, monitor incoming transfers and send test ETH and SOL.",
   "private": true,
   "type": "module",
   "engines": {
