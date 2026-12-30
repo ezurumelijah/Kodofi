@@ -2,32 +2,40 @@
 
 [Open the wallet](https://ezurumelijah.github.io/Kodofi/) · [Development and data sources](development.md) · [Limitations](wallet-review.md)
 
-**Test networks only.** Balances and transaction history come from Ethereum Sepolia, Solana Devnet and Bitcoin Signet. Base Sepolia and OP Sepolia support read-only token scans. The local wallet and recovery tool are unaudited. Never use real funds or a real wallet phrase.
+**Test networks only.** Balances and transaction history come from Ethereum Sepolia, BNB Smart Chain Testnet, Solana Devnet and Bitcoin Signet. Base Sepolia and OP Sepolia support read-only token scans. The local wallet and recovery tool are unaudited. Never use real funds or a real wallet phrase.
 
 | Tab | What you can do |
 | --- | --- |
-| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | [Connect or create an account](#connect-or-create-a-wallet), check a public balance or [scan tokens](#token-scanner). |
-| [Send](https://ezurumelijah.github.io/Kodofi/#send) | [Review a transfer](#transfer-review) of test [ETH](#send-test-eth-on-sepolia), [SOL](#send-test-sol-on-devnet), [BTC](#send-test-btc-on-signet) or [USDC](#send-test-usdc). |
-| [Receive](https://ezurumelijah.github.io/Kodofi/#receive) | [Share an address or QR code](#receive-test-assets) and watch for an incoming transfer. |
-| [History](https://ezurumelijah.github.io/Kodofi/#history) | [Review recent activity](#wallet-balances-and-history) or look up one transaction by ID. |
+| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | [Connect](#connect-or-create-a-wallet), [send](#transfer-review), [receive](#receive-test-assets), [scan tokens](#token-scanner) or [check activity for each coin](#wallet-balances-and-activity). |
+| [Swap](https://ezurumelijah.github.io/Kodofi/#swap) | [Compare quotes and exchange test ETH and USDC](#swap-eth-and-usdc) on Ethereum Sepolia. |
 | [Prices](https://ezurumelijah.github.io/Kodofi/#prices) | [Compare USD prices](#prices-and-holdings) and estimate the value of quantities you enter. |
 
-## Wallet balances and history
+## Wallet balances and activity
 
 1. In **Wallet**, choose a network. Use **Connect wallet** to select an account or enter a public address. Select **Check balance**. **Try example** checks a public address without connecting.
 2. Choose **Follow this address** to share the address with the listed providers for ongoing read-only checks. You can follow a connected account without checking its balance first. **Follow example accounts** loads one public example on each network when your list is empty.
-3. Under [**Followed accounts**](balances.png), check the balances and the three most recent transactions across accounts. Choose **View history** to see up to ten records per network. Select a row to check its status, then **Open explorer** to compare the network record.
-4. To check a transfer without following anyone, open [History → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction), choose the network and paste the transaction ID or Solana signature.
+3. Under [**Balances and activity**](balances.png), choose **ETH activity**, **BNB activity**, **SOL activity** or **BTC activity** on the coin’s card. Select a row to check its status, then **Open explorer** to see the network record.
+4. To check a transfer without following anyone, open [Wallet → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction), choose the network and paste the transaction ID or Solana signature.
 
-Wallet and History refresh followed accounts every minute while visible. Use **Refresh all** or **Refresh** for an immediate update. Failed requests are marked unavailable. Open the address in its explorer for older activity.
+Followed accounts refresh every minute while Wallet is visible. **Refresh all** checks immediately. Each account shows up to ten recent transactions. BNB covers only the latest 32 blocks, so a quiet account may show no activity. Select the address to check older transactions in its explorer.
 
-[![History filtered to live Sepolia contract interactions for a public example address](history-live.png)](https://ezurumelijah.github.io/Kodofi/#history)
+[![Coin balances and the selected ETH account’s recent activity](balances.png)](https://ezurumelijah.github.io/Kodofi/#wallet)
 
-Search by full or partial transaction ID, network, native asset, status or activity. Combine search with network and status filters. **Export CSV** downloads all matching loaded rows, including those beyond the current page, with UTC timestamps and exact native amounts where available. The export includes public transaction IDs. Token transfers can appear as contract calls or generic transactions. Open the record to check a supported USDC receipt.
+Search by full or partial transaction ID, network, native asset, status or activity. [Combine search](history-live.png) with network and status filters. **Export CSV** downloads all matching loaded rows, including those beyond the current page, with UTC timestamps and exact native amounts where available. The export includes public transaction IDs. Token transfers can appear as contract calls or generic transactions. Open the record to check a supported USDC receipt.
 
 Follow one address per network. **Replace followed address** switches the account for that network. **Remove** stops following one account. **Stop following all** clears the list and activity. Reloading or leaving the app clears followed addresses, token scans and manual holdings. See [how balances and activity are calculated](development.md#balances-and-activity).
 
-### Token scanner
+## Swap ETH and USDC
+
+1. Open [Swap](https://ezurumelijah.github.io/Kodofi/#swap). Choose the direction with the arrows. Enter the amount you want to pay and select **Get quote**, or select **Try example** without connecting.
+2. Check the estimated output, minimum received and pool fee. The quote lasts 60 seconds and allows at most 0.5% less output. Sepolia pool prices can differ substantially from real market prices.
+3. Connect a Sepolia wallet with test ETH for gas. Select **Review swap**. Check the simulation, your account, the router and the maximum network fee. The output goes back to your account.
+4. When paying USDC, review any requested permission separately. Kodofi first resets a different nonzero allowance to zero, then requests only the amount entered. Each step costs gas and requires its own confirmation and a fresh quote before the next step. An unused approval can remain active until spent or revoked.
+5. Check the confirmation box and continue to your wallet, or use the local wallet password. Verify each prompt before signing. Wait for **Swap confirmed** and check final amounts in Blockscout. If interrupted, check your wallet or the notification bell before trying again. See [how the swap is built](development.md#sepolia-swaps).
+
+[![Live Sepolia ETH to USDC quote with minimum received and pool fee](swap.png)](https://ezurumelijah.github.io/Kodofi/#swap)
+
+## Token scanner
 
 In [Wallet → Scan tokens](https://ezurumelijah.github.io/Kodofi/#tokens), enter a public EVM address. **Scan balances** shares the address with Ethereum Sepolia, [Base Sepolia](https://docs.base.org/get-started/connect-to-base) and [OP Sepolia](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op). Each network is checked before querying its accounts. ETH, [USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) and WETH are totaled separately. Missing data marks the affected total incomplete.
 
@@ -35,7 +43,7 @@ Token discovery is limited. Add missing contracts by address. Kodofi excludes un
 
 [![Read-only balances for three EVM test networks](tokens.png)](https://ezurumelijah.github.io/Kodofi/#tokens)
 
-### Prices and holdings
+## Prices and holdings
 
 [Prices](https://ezurumelijah.github.io/Kodofi/#prices) shows live USD prices and charts for BTC, ETH, SOL and AVAX from Coinbase Exchange. Test balances are separate. A missing or stale price prevents a combined estimate.
 
@@ -45,7 +53,7 @@ Enter your quantity and average USD cost per coin to see estimated value and unr
 
 ## Connect or create a wallet
 
-Choose the network in **Wallet**, **Send** or **Receive**, then select **Connect wallet**. You can move between these three tabs on the same network while connected. Leaving **Send** clears an unfinished transfer. Changing networks or opening **History**, **Prices**, **Scan tokens** or **Transaction lookup** disconnects the wallet and locks a local account. Following an address keeps its public activity available after disconnecting.
+Choose a network in **Wallet** and select **Connect wallet**. **Send** and **Receive** keep the same connection. **Swap** uses Ethereum Sepolia and can reuse your connected Sepolia wallet. Leaving a form clears the draft. Changing networks or opening **Prices**, **Scan tokens** or **Transaction lookup** disconnects the active wallet and locks a local account. Followed addresses stay visible after disconnecting.
 
 [MetaMask on mobile](#metamask-on-mobile) · [MetaMask on desktop](#metamask-on-desktop) · [Solana wallets](#solana-wallets) · [WalletConnect](#walletconnect) · [Local wallet and backup](#local-test-wallet-and-recovery) · [Offline recovery](#offline-recovery-tool)
 
@@ -65,34 +73,34 @@ The [wallet selector](../src/wallets.ts) checks for Devnet and legacy transactio
 
 ### WalletConnect
 
-Pair a wallet from your browser on Ethereum Sepolia or Solana Devnet. The [public site](https://ezurumelijah.github.io/Kodofi/) is configured. A fork needs its own [Reown Project ID](development.md#configure-walletconnect).
+Pair a wallet from your browser on Ethereum Sepolia, BNB Smart Chain Testnet or Solana Devnet. The [public site](https://ezurumelijah.github.io/Kodofi/) is configured. A fork needs its own [Reown Project ID](development.md#configure-walletconnect).
 
-1. Select **Ethereum Sepolia** or **Solana Devnet**, then **Connect wallet → WalletConnect**. Scan the QR with the wallet on another device. On the same phone use **Copy pairing URI** if your wallet accepts pasted codes. Sepolia also offers shortcuts to MetaMask and Trust Wallet. Keep the pairing code private.
-2. Verify the site, test network and account in the wallet, then approve and return to the **original browser tab**. Check the address. Kodofi uses the first approved account for the chosen network. You can send test ETH on Sepolia, test SOL on Devnet and test USDC on either.
+1. Select **Ethereum**, **BNB** or **Solana**, then **Connect wallet → WalletConnect**. Scan the QR with the wallet on another device. On the same phone use **Copy pairing URI** if your wallet accepts pasted codes. Ethereum and BNB also offer shortcuts to MetaMask and Trust Wallet. Keep the pairing code private.
+2. Verify the site, test network and account in the wallet, then approve and return to the **original browser tab**. Check the address. Kodofi uses the first approved account for the chosen network. You can send test ETH on Sepolia, test BNB on BNB Smart Chain Testnet, test SOL on Devnet and test USDC on either.
 3. Select **Manage wallets → WalletConnect** to pair another wallet. Select a row to switch. Only the active wallet receives transfer requests. Switching clears the draft and review. Reject any obsolete requests already open in your wallet.
 4. Select **Disconnect** for one wallet or **Disconnect all paired wallets**. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
 
 ### MetaMask on mobile
 
-1. In Chrome on your phone, choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. You can also [open Kodofi in MetaMask directly](https://link.metamask.io/dapp/ezurumelijah.github.io/Kodofi/?connect=metamask).
+1. In Chrome on your phone, select **Ethereum** or **BNB**, then **Connect wallet → Open in MetaMask**. Direct links open the chooser for [Sepolia](https://link.metamask.io/dapp/ezurumelijah.github.io/Kodofi/?connect=metamask) or [BNB Smart Chain Testnet](https://link.metamask.io/dapp/ezurumelijah.github.io/Kodofi/?connect=bnb).
 2. Unlock the MetaMask app. Check that the page is `ezurumelijah.github.io/Kodofi/`. If the chooser is closed, tap **Connect wallet**. Tap **MetaMask** in the chooser.
-3. If prompted, switch to **Sepolia** and approve the test account. Look for the matching public address and **Disconnect**. Use **Check balance** to make a read-only lookup.
+3. If prompted, switch to **Sepolia** or **BSC Testnet** as selected and approve the test account. Look for the matching public address and **Disconnect**. Use **Check balance** to make a read-only lookup.
 
 **For Open in MetaMask, stay inside MetaMask to use the connection.** Chrome and MetaMask have separate browser sessions. If the app does not open, choose **Copy Kodofi link** and paste it into the browser inside MetaMask. If the wallet is slow to appear, unlock the app and tap **Check again**. Never enter a MetaMask password or recovery phrase on the site.
 
 ### MetaMask on desktop
 
-1. Unlock MetaMask in the same browser profile. Select **Ethereum Sepolia → Connect wallet → MetaMask** in Kodofi.
-2. If prompted, select **Switch to Sepolia** and review the network change in MetaMask. You can also select Sepolia manually in the extension.
+1. Unlock MetaMask in the same browser profile. In Kodofi choose **Ethereum** or **BNB**, then **Connect wallet → MetaMask**.
+2. If prompted, select **Switch to Sepolia** or **Switch to BSC Testnet** and check the network in MetaMask before approving. If your wallet lacks BNB Testnet, use [BNB Chain’s testnet settings](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) for chain ID 97.
 3. Approve the test account in MetaMask. An authorized account can reconnect without another popup. Look for its address and the **Disconnect** button in Kodofi.
 
 If the extension is missing, check its access to the site and select **Check again**. If a request is pending, open MetaMask from the browser toolbar. Kodofi [discovers providers](../src/wallets.ts) using [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) and injected providers. The [network switch](https://eips.ethereum.org/EIPS/eip-3326) runs only after you choose it. An extension keeps its own keys. Never enter your extension password or recovery phrase in Kodofi.
 
 ### Local test wallet and recovery
 
-1. Select **Create test wallet** and choose a unique password of at least 12 characters. Kodofi generates fresh test accounts for Ethereum Sepolia, Solana Devnet and Bitcoin Signet. They start without funds.
+1. Select **Create test wallet** and choose a unique password of at least 12 characters. The Ethereum Sepolia and BNB Smart Chain Testnet accounts share one address but have separate balances and activity. Solana Devnet and Bitcoin Signet each have their own address.
 2. Choose **Download encrypted backup** and keep the JSON file and password separately. **Recovery requires both.** There is no password reset. You can download the encrypted file again from **Connect wallet** while the wallet is locked.
-3. Select **Use on Sepolia**, **Use on Devnet** or **Use on Signet**. Check the address before receiving test assets. For Bitcoin signing, use the local wallet on Signet.
+3. Select **Use on Sepolia**, **Use on BSC Testnet**, **Use on Devnet** or **Use on Signet**. Check the address before receiving test assets. For Bitcoin signing, use the local wallet on Signet.
 4. Select **Lock wallet** when done. The session locks after five minutes of inactivity, on a network change, when you open a view outside Wallet, Send or Receive, or on reload. To reconnect, select **Connect wallet → Unlock test wallet**. Each local send requires the password again.
 5. Select **Connect wallet → Check or restore backup**, choose the JSON file and enter its password. Compare the three public addresses with your records. **Back to wallets** leaves storage unchanged. **Restore as new account** saves the encrypted record. If the same backup is already here, Kodofi shows the matching account number and leaves it locked.
 6. Choose **Switch account → Create another account** or select an existing account and unlock it. Switching locks the previous account and clears its transfer review. The original v1.0 wallet stays available as Account 1.
@@ -112,16 +120,16 @@ Use only disposable test accounts created for this exercise. Standard accounts c
 
 ## Receive test assets
 
-1. Open [Receive](https://ezurumelijah.github.io/Kodofi/#receive) and choose the test network. Use the local wallet or connect a compatible Ethereum, Solana or UniSat wallet. Receiving requires no signature.
+1. Open [Wallet → Receive](https://ezurumelijah.github.io/Kodofi/#receive) and choose the test network. Use the local wallet or connect a compatible Ethereum, BNB, Solana or UniSat wallet. Receiving requires no signature.
 2. Check the full address against the intended test account. Select **Watch for transfers** before sending and wait for the starting block or slot to appear.
 3. Choose **Copy address** or **Save QR**. The PNG includes the test network name. **Verify the network and recipient in the sending wallet.** A copied address alone does not select a network.
-4. Keep Receive open. Select a detected credit to look up the transaction or use **Explorer** to check the account independently. A transaction ID can also be pasted into **Wallet → Transaction**.
+4. Keep Receive open. Select a detected credit to look up the transaction or use **Explorer** to check the account independently. A transaction ID can also be pasted into **Wallet → Look up a transaction**.
 
 ![Solana Devnet receive screen before a public account is shared](receive.png)
 
 Solana and Bitcoin labels cannot force a network selection. Wallet support for payment URIs varies. The [QR generator](../src/qr.ts) runs locally.
 
-The [monitor](../src/receive.ts) checks up to ten recent records every 15 seconds for blocks or slots after the starting point. Checks pause after a match, an unavailable history request or 24 attempts. **Resume checks** keeps the same starting point. Changing accounts or networks, closing the page or leaving Receive clears the QR and ends monitoring. The connected account can receive funds independently of these checks.
+The [monitor](../src/receive.ts) checks up to ten recent records every 8 seconds on BNB and every 15 seconds on other networks for blocks or slots after the starting point. Checks pause after a match, an unavailable history request or 24 attempts. **Resume checks** keeps the same starting point. Changing accounts or networks, closing the page or leaving Receive clears the QR and ends monitoring. The connected account can receive funds independently of these checks.
 
 Busy accounts, delayed indexing and complex transactions can cause missed credits. Use the explorer to verify any missing payment. See [QR formats and monitoring](development.md#qr-formats-and-monitoring).
 
@@ -133,9 +141,17 @@ The **Transfer notifications** bell shows the latest status for up to 20 transfe
 
 ## Transfer review
 
-Kodofi checks Sepolia ETH and USDC with [eth_call](https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_call) and checks recipient code before review and again before requesting a signature. Devnet SOL and USDC use [simulateTransaction](https://solana.com/docs/rpc/http/simulatetransaction) on the unsigned message at both steps. A failed or unavailable simulation stops the request. Bitcoin Signet checks confirmed inputs, outputs and change locally and rechecks unspent inputs before signing. A successful check cannot guarantee settlement.
+Open **Wallet → Send** to transfer [ETH](#send-test-eth-on-sepolia), [BNB](#send-test-bnb), [SOL](#send-test-sol-on-devnet), [BTC](#send-test-btc-on-signet) or [USDC](#send-test-usdc).
 
-[Review warnings](../src/safety.ts) require fresh acknowledgement when a recipient resembles a saved address or the sender, when a Sepolia recipient has contract code, when the fee reaches 10% of a native transfer or when the maximum spend reaches 90% of the native balance. Check the entire address and the final wallet prompt. The app caps proposed fees at 0.01 test ETH, 0.0005 test SOL or 2,000 satoshis. Devnet token account rent is capped separately at 0.01 SOL.
+Kodofi checks test BNB, Sepolia ETH and Sepolia USDC with [eth_call](https://ethereum.org/en/developers/docs/apis/json-rpc/#eth_call) and checks recipient code before review and again before requesting a signature. Devnet SOL and USDC use [simulateTransaction](https://solana.com/docs/rpc/http/simulatetransaction) on the unsigned message at both steps. A failed or unavailable simulation stops the request. Bitcoin Signet checks confirmed inputs, outputs and change locally and rechecks unspent inputs before signing. A successful check cannot guarantee settlement.
+
+[Review warnings](../src/safety.ts) require fresh acknowledgement when a recipient resembles a saved address or the sender, when a Sepolia or BNB recipient has contract code, when the fee reaches 10% of a native transfer or when the maximum spend reaches 90% of the native balance. Check the entire address and the final wallet prompt. The app caps proposed fees at 0.01 test ETH, 0.01 test BNB, 0.0005 test SOL or 2,000 satoshis. Devnet token account rent is capped separately at 0.01 SOL.
+
+## Send test BNB
+
+1. Select **Wallet → BNB → Send**. Connect a local wallet, MetaMask or WalletConnect on **BNB Smart Chain Testnet** (chain ID 97).
+2. Enter the recipient and amount in test BNB. Choose **Estimate gas & review**. Check the network, full address, maximum fee and total before signing.
+3. Keep the transaction ID. Use **Wallet → Look up a transaction** on BNB or check [BscScan Testnet](https://testnet.bscscan.com/). Only native test BNB is supported on this network.
 
 ## Send test BTC on Signet
 
@@ -163,13 +179,13 @@ Kodofi supports the two [test USDC deployments listed by Circle](https://develop
 1. Choose **Send → Solana Devnet → SOL**. Use a local account with test SOL or connect a [Solana wallet](#solana-wallets) with test SOL and Devnet enabled. Older connections that only share a public key can check balances and show a receive address.
 2. Enter another standard Solana wallet address you control and an amount in test SOL. **Estimate fee & review** checks the sender balance, recipient account, rent requirements and [network fee](https://solana.com/docs/rpc/http/getfeeformessage).
 3. Check the recipient, amount, fee and total. For a local account enter the Kodofi password and select **Sign & send test SOL**. For an external account, continue to the selected wallet and verify the request again before signing. The review expires after 60 seconds or when the blockhash expires, whichever comes first.
-4. Save the signature with **Copy ID**. Kodofi checks every five seconds until finalization, failure or 24 automatic retries. Paste the signature into **History → Look up a transaction** to resume later. If submission is uncertain, check the signature before retrying.
+4. Save the signature with **Copy ID**. Kodofi checks every five seconds until finalization, failure or 24 automatic retries. Paste the signature into **Wallet → Look up a transaction** to resume later. If submission is uncertain, check the signature before retrying.
 
 ## Send test ETH on Sepolia
 
 1. Choose **Send → Ethereum Sepolia → ETH**. Connect a local account, browser wallet or WalletConnect wallet with test ETH.
 2. Enter a test recipient you control and an amount. **Estimate gas & review** reads the pending balance and estimates gas through your extension or PublicNode for local and paired wallets. No signature is requested at this stage.
 3. Check the full recipient, amount, estimated fee and maximum total. Select **Edit transfer** to start over. For local signing enter the Kodofi password and select **Sign & send test ETH**. For a browser or paired wallet select **Continue to wallet** and verify the details again before approving.
-4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **History → Look up a transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
+4. After submission, use **Copy ID** to save the transaction hash. Kodofi checks PublicNode every 15 seconds until three confirmations, a failed execution or 24 automatic retries. You can paste the hash into **Wallet → Look up a transaction** later and select **Refresh**. Three confirmations are a display threshold. They do not imply network finality.
 
 If the wallet reports an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.

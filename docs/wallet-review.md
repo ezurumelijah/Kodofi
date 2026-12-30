@@ -1,18 +1,24 @@
-# Kodofi wallet review · v1.7
+# Kodofi wallet review
 
 **Use test accounts only.** The code and browser checks cover Kodofi’s public web app. Native app routing, approval in a real wallet and transfers of funded test assets still need device testing. The local signer has not had an independent security audit.
 
-## Navigation, balances and history
+## Navigation, balances and activity
 
-The [five tabs](wallet-guide.md) separate account management, sending, receiving, transaction history and prices. Moving between Wallet, Send and Receive on the same network retains the signer and clears unfinished forms. The browser tests check Back and Forward, active tab labels, address retention and draft removal. Opening History, Prices, the token scanner or transaction details releases the signer.
+The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details releases the signer. Browser tests check Back and Forward, active tab labels, address retention and draft removal.
 
-**Follow this address** shares the selected public address with the listed providers. Wallet and History share an in-memory, read-only list with one public address per network. Polling runs once a minute while either view is visible. Removing or replacing an address cancels outstanding requests. The offline payment example is built separately and excluded from the published wallet.
+**Follow this address** shares the selected public address with the listed providers. Wallet keeps an in-memory, read-only list with one public address per network. Polling runs once a minute while the Wallet overview is visible. Removing or replacing an address cancels outstanding requests. The offline payment example is built separately and excluded from the published wallet.
 
 [Browser checks](../test/mobile.browser.mjs) follow a connected address, advance time, check a changed balance, keep filters when opening a network record, then clear the account. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
 
+## BNB and swap checks
+
+- [BNB tests](../test/bnb.test.mjs) check chain ID 97, reject mainnet and Sepolia, and match recent blocks to receipts. [Local signing tests](../test/vault.test.mjs) decode a signed BNB transfer with submission intercepted. The last 32 blocks can miss activity. Check older transactions on BscScan Testnet.
+- [Swap tests](../test/swap.test.mjs) cover both directions, minimum output, approval amounts, account changes, expiry, rejection, form cancellation and mismatched receipts. [WalletConnect tests](../test/walletconnect.test.mjs) reject copied swap requests and replays. The mobile browser suite exercises the quote through confirmation with mocked responses.
+- Live checks used public data for quotes and unsigned simulations. No funded trade was submitted. A wallet can change a request and a permission can outlive the quote. Check the final prompt and verify any unused USDC allowance in your wallet.
+
 ## Transfer checks and recovery
 
-- [Review rules](../src/safety.ts) limit proposed fees and flag similar addresses, contract recipients and disproportionate costs. ETH, SOL and token sends require a successful unsigned simulation at review and before submission. Signet uses local transaction checks. Public data providers and the signing wallet can still disagree.
+- [Review rules](../src/safety.ts) limit proposed fees and flag similar addresses, contract recipients and disproportionate costs. ETH, BNB, SOL and token sends require a successful unsigned simulation at review and before submission. Signet uses local transaction checks. Public data providers and the signing wallet can still disagree.
 - [Offline recovery](../src/recovery.ts) is active only on a top-level local file with Web Crypto. Its network policy, separate bundle and lack of storage limit accidental disclosure. A modified download, malicious extension, compromised host or screen recording can still expose secrets. Use only disposable Kodofi test words. Password changes affect only the exported copy.
 - [Recovery checks](../test/recovery.browser.mjs) confirm that hosted pages have no active phrase fields, that different valid words fail confirmation and that the same three addresses survive recovery and a password change. Chrome runs this file test offline. The cross-browser tests cover the encrypted JSON import path.
 
@@ -36,12 +42,12 @@ The [chooser](../src/connect-ui.ts) sends a fixed public destination with a choo
 
 | Finding | Change | Automated check |
 | --- | --- | --- |
-| Chrome offered no route to the installed app. | Added **Open in MetaMask** and **Copy Kodofi link** for mobile Sepolia. A blocked clipboard reveals selectable text. | [Browser tests](../test/mobile.browser.mjs) check the exact link, absence of a referrer, narrow layouts and network scope. |
+| Chrome offered no route to the installed app. | Added **Open in MetaMask** and **Copy Kodofi link** for Sepolia and BNB Testnet on mobile. A blocked clipboard reveals selectable text. | [Browser tests](../test/mobile.browser.mjs) check the exact link, absence of a referrer, narrow layouts and network scope. |
 | Wallet injection can be delayed or fail alongside another extension. | Listen for [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) announcements and initialisation, probe briefly and allow manual refresh. Provider names render as text. | The chooser handles delayed injection, broken getters and independent announcements. |
-| A slow preflight could prompt after dismissal. Account changes can occur during consent or backgrounding. | Cancel obsolete checks. Verify the selected account and Sepolia after consent, on return and before submission using [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) requests. Release listeners and clear the active form and QR on invalidation. | [Provider tests](../test/wallets.test.mjs) and browser tests cover cancellation, rejected or pending requests, identical events and lost permission. |
+| A slow preflight could prompt after dismissal. Account changes can occur during consent or backgrounding. | Cancel obsolete checks. Verify the selected account and selected test network after consent, on return and before submission using [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) requests. Release listeners and clear the active form and QR on invalidation. | [Provider tests](../test/wallets.test.mjs) and browser tests cover cancellation, rejected or pending requests, identical events and lost permission. |
 | A suspended page can delay an idle timer. | Check deadlines directly on form and review actions. Clear local password fields when hidden. | A browser test advances the clock without firing the timer. [Vault tests](../test/vault.test.mjs) cover recovery and approval expiry. |
-| Leaving Send during a prompt could lose the transaction ID. | Keep a late ID under its original network in the notification list. Flag ambiguous submission. Clearing notifications invalidates pending records. History only shows records returned by network providers. | Browser tests check late results and navigation. [Signet](../test/signet.test.mjs) and [Devnet](../test/devnet.test.mjs) tests interrupt a simulated submission and check that only one attempt occurred. |
-| A confirmed hash could describe a different transfer. | Compare the receipt to the retained review on Sepolia and Devnet. Surface a mismatch in the result and notification list and suppress receipt download. Recheck token account creation rent before signing on Devnet. | A browser fixture returns the wrong recipient for a mined hash. The Devnet suite changes rent after review. |
+| Leaving Send during a prompt could lose the transaction ID. | Keep a late ID under its original network in the notification list. Flag ambiguous submission. Clearing notifications invalidates pending records. Wallet activity only shows records returned by network providers. | Browser tests check late results and navigation. [Signet](../test/signet.test.mjs) and [Devnet](../test/devnet.test.mjs) tests interrupt a simulated submission and check that only one attempt occurred. |
+| A confirmed hash could describe a different transfer. | Compare the receipt to the retained review on Sepolia, BNB and Devnet. Surface a mismatch in the result and notification list and suppress receipt download. Recheck token account creation rent before signing on Devnet. | A browser fixture returns the wrong recipient for a mined hash. The Devnet suite changes rent after review. |
 
 ## What the checks cover
 
@@ -62,8 +68,8 @@ npm audit --audit-level=moderate
 
 Use a disposable MetaMask test account with Sepolia enabled. No funds or signatures are needed for these steps.
 
-1. Open [Kodofi](https://ezurumelijah.github.io/Kodofi/) in Chrome on Android and iOS separately. Choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. Verify the origin and path inside the app. If the link opens a web page, paste the copied Kodofi URL into the in-app browser.
-2. Wait for **MetaMask** to appear. Verify that the landing page alone leaves account access untouched. Tap the wallet name and decline once. Retry and approve. If switching fails, select Sepolia inside MetaMask and retry. Already authorised accounts may reconnect silently.
+1. Open [Kodofi](https://ezurumelijah.github.io/Kodofi/) in Chrome on Android and iOS separately. Choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. Verify the origin and path inside the app. If the link opens a web page, paste the copied Kodofi URL into the in-app browser. Repeat with BNB Testnet and verify chain ID 97.
+2. Wait for **MetaMask** to appear. Verify that the landing page alone leaves account access untouched. Tap the wallet name and decline once. Retry and approve. If switching fails, select the chosen test network inside MetaMask and retry. Already authorised accounts may reconnect silently.
 3. Compare the full public address in both apps and choose **Check balance**. No signing prompt should appear. Open **Receive**, switch accounts or revoke permission in MetaMask, then return. The previous account and QR should disappear when access changes.
 4. Disconnect. Verify the Chrome tab remains separate. Repeat with the phone locked during approval and with app links disabled. Record OS, browser and app versions, the last visible step and any redacted error. Never collect recovery phrases, passwords, keys or backup files.
 

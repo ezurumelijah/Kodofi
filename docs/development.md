@@ -33,27 +33,28 @@ The original [offline payment example](offline-example.md) is available separate
 
 ## Navigation and signing state
 
-[The router](../src/app.ts) gives each task its own URL, heading and browser title. Wallet, Send and Receive share the same network selector and [connection state](../src/testnet-ui.ts). A switch between those tabs clears the previous form, quote and receive monitor while keeping the active signer on the same network. Changing networks, opening transaction details, History, Prices or the token scanner releases the signer. A wallet can still have an outstanding approval prompt. Check its status before trying again.
+[The router](../src/app.ts) has three tabs. Wallet contains Send, Receive, Scan tokens, activity and transaction lookup. Swap is limited to Ethereum Sepolia. Prices works independently. Wallet, Send, Receive and Swap can keep a [signer](../src/testnet-ui.ts) on the same network. Navigation clears unfinished forms, quotes and monitoring. Changing networks, opening transaction details, Prices or Scan tokens releases the signer. An open wallet prompt can outlive a form. Check its status before trying again.
 
-The router keeps the selected address, transfer details and transaction ID out of navigation URLs. A direct link to `#transaction` opens an empty lookup. A history row passes its network and ID to the lookup in memory. The bell keeps transfer notifications for this tab, including IDs returned after leaving Send. History reads activity for explicitly followed addresses from network providers.
+The router keeps the selected address, transfer details and transaction ID out of navigation URLs. A direct link to `#transaction` opens an empty lookup. An activity row passes its network and ID to the lookup in memory. The bell keeps transfer notifications for this tab, including IDs returned after leaving Send or Swap. Wallet reads activity for explicitly followed addresses from network providers.
 
 ## Networks and wallet connections
 
 | Network | Optional browser wallet | Balance and transaction data | Explorer |
 | --- | --- | --- | --- |
 | Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia or [WalletConnect](wallet-guide.md#walletconnect) | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
+| BNB Smart Chain Testnet | Injected wallet or WalletConnect on chain ID 97 | [BNB Chain RPC](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) for native balances, blocks, fees and receipts | [BscScan Testnet](https://testnet.bscscan.com/) |
 | Solana Devnet | [Solana Wallet Standard](wallet-guide.md#solana-wallets) or [WalletConnect](wallet-guide.md#walletconnect) with Devnet signing | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
 | Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
 
-**Connect wallet** opens the chooser. Selecting an extension requests a public account. Creating or unlocking a local wallet works without an extension. **Check balance** starts the lookup. Paste a public address in Wallet or a transaction identifier in History → Look up a transaction. The [reader](../src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
+**Connect wallet** opens the chooser. Selecting an extension requests a public account. Creating or unlocking a local wallet works without an extension. **Check balance** starts the lookup. Paste a public address in Wallet or a transaction identifier in Wallet → Look up a transaction. The [reader](../src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
 
 Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
 
-Testnet queries require internet access. For WalletConnect and local ETH, SOL and USDC transfers, fee checks and simulations share transaction details with PublicNode or Solana Devnet. Signet requests the sender’s outputs and previous transactions from Blockstream and submits the signed transfer there. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps public lookups out of persistent storage. The encrypted local wallet stays in IndexedDB. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
+Testnet queries require internet access. For WalletConnect and local ETH, BNB, SOL and USDC transfers, fee checks and simulations share transaction details with PublicNode, BNB Chain or Solana Devnet. Signet requests the sender’s outputs and previous transactions from Blockstream and submits the signed transfer there. The selected provider receives the public identifier and connection metadata. Opening an explorer includes that identifier in its URL. Kodofi keeps public lookups out of persistent storage. The encrypted local wallet stays in IndexedDB. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
 
 The [network tests](../test/testnets.test.mjs) and [wallet tests](../test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
 
-The [connection module](../src/walletconnect.ts) uses [WalletConnect Sign Client](https://docs.reown.com/advanced/api/sign/dapp-usage). Pairing contacts WalletConnect services and shares app metadata with the wallet. The SDK loads on demand and keeps its session store in memory. Each pairing requests a single method on one network. On Sepolia, `eth_sendTransaction` asks the wallet to approve and submit. On Devnet, `solana_signTransaction` asks for a signature. Kodofi verifies the signature and reviewed message before submitting to Devnet. The [Devnet tests](../test/devnet.test.mjs) cover both signed transaction and detached signature replies.
+The [connection module](../src/walletconnect.ts) uses [WalletConnect Sign Client](https://docs.reown.com/advanced/api/sign/dapp-usage). Pairing contacts WalletConnect services and shares app metadata with the wallet. The SDK loads on demand and keeps its session store in memory. Each pairing requests a single method on one network. On Sepolia and BNB Smart Chain Testnet, `eth_sendTransaction` asks the wallet to approve and submit. On Devnet, `solana_signTransaction` asks for a signature. Kodofi verifies the signature and reviewed message before submitting to Devnet. The [Devnet tests](../test/devnet.test.mjs) cover both signed transaction and detached signature replies.
 
 Kodofi uses [MetaMask’s mobile app link](https://docs.metamask.com/metamask-connect/evm/guides/metamask-exclusive/use-deeplinks/). The link always opens the public deployment with the wallet chooser open. Enter transfer details inside the app. Local passwords, accounts and payment drafts stay in the original browser.
 
@@ -63,7 +64,7 @@ The [vault](../src/vault.ts) saves an encrypted record in IndexedDB. The backup 
 
 The [local signer](../src/local-wallet.ts) decrypts keys for one approval and clears its temporary byte buffer before submission. JavaScript cannot guarantee complete memory erasure. This design relies on the browser, extensions and code served from the same origin. Other pages on the same origin share access to browser storage. Clearing site data or closing a private session can remove the wallet. Keep a backup and test recovery before relying on it. The [vault tests](../test/vault.test.mjs) cover recovery, tampering, lock expiry and local signing with intercepted submissions.
 
-The [offline implementation](../src/mnemonic.ts) supports one [BIP39](https://bips.dev/39/) account without an additional passphrase. It uses `m/44'/60'/0'/0/0` for Ethereum, `m/44'/501'/0'/0'` for Solana with SLIP-0010 and [BIP84](https://bips.dev/84/) `m/84'/1'/0'/0/0` for Bitcoin Signet. The file contains the encrypted keys only. The page clears inputs on hiding or after five minutes of inactivity. A content security policy blocks network requests. JavaScript cannot guarantee complete memory erasure.
+The [offline implementation](../src/mnemonic.ts) supports one [BIP39](https://bips.dev/39/) account without an additional passphrase. It uses `m/44'/60'/0'/0/0` for both Ethereum and BNB Smart Chain, `m/44'/501'/0'/0'` for Solana with SLIP-0010 and [BIP84](https://bips.dev/84/) `m/84'/1'/0'/0/0` for Bitcoin Signet. The file contains the encrypted keys only. The page clears inputs on hiding or after five minutes of inactivity. A content security policy blocks network requests. JavaScript cannot guarantee complete memory erasure. Existing three-key backups already cover BNB. Ethereum and BNB use the same address and have separate network balances and nonces.
 
 ## Balances and activity
 
@@ -72,10 +73,11 @@ The [activity reader](../src/activity.ts) checks each provider's network before 
 | Network | What the activity row means |
 | --- | --- |
 | Ethereum Sepolia | [Blockscout](https://docs.blockscout.com/api-reference/get-address-transactions) lists transactions involving the address. Successful transfers show the ETH value before gas. Failed and pending rows have no settled amount. |
+| BNB Smart Chain Testnet | A batch reads the latest 32 blocks and checks matching direct transactions against receipts. [BNB tests](../test/bnb.test.mjs) cover shuffled responses, failed execution and mismatched block hashes. The window can miss transfers between refreshes. |
 | Solana Devnet | [Solana RPC](https://solana.com/docs/rpc/http/getsignaturesforaddress) lists signatures referencing the account. Open a row to check execution, fees and any supported direct SOL or USDC transfer. |
 | Bitcoin Signet | [Blockstream](https://github.com/Blockstream/esplora/blob/master/API.md) returns inputs and outputs. The net change equals outputs to the tracked address minus inputs spent from it. A pending change is excluded from the confirmed balance. |
 
-The [activity tests](../test/activity.test.mjs) cover chain identity checks, integer amounts, failed transfers and unavailable history. Followed accounts are held in memory and refresh while Wallet or History is visible.
+The [activity tests](../test/activity.test.mjs) cover chain identity checks, integer amounts, failed transfers and unavailable history. Followed accounts are held in memory and refresh while the Wallet overview is visible.
 
 The [scanner](../src/tokens.ts) uses listed contract addresses and up to 12 contracts you add for this tab. Base and OP also check up to 100 inbound transfer logs in the latest 200 blocks for up to five other contracts each. Ethereum Sepolia requires a contract filter at the configured provider. This limited search can miss tokens. Unverified contracts are excluded from totals regardless of the symbol they claim. Scanning cannot request a signature or enable transfers on these networks. Use **Clear scan** to forget this list.
 
@@ -86,6 +88,7 @@ The [scanner](../src/tokens.ts) uses listed contract addresses and up to 12 cont
 | Network | QR format | What the monitor checks |
 | --- | --- | --- |
 | Ethereum Sepolia | [ERC-681](https://eips.ethereum.org/EIPS/eip-681) with chain ID `11155111` | A successful incoming ETH transfer with matching recipient, amount and block across Blockscout and PublicNode. |
+| BNB Smart Chain Testnet | ERC-681 with chain ID `97` | A direct incoming BNB transfer matched to its receipt within the 32-block window. |
 | Solana Devnet | [Solana Pay](https://solana.com/developers/docs/tools/solana-pay/quickstart/transfer-requests) with a Devnet label | A confirmed or finalized transaction with one direct native SOL transfer to the account. |
 | Bitcoin Signet | [Bitcoin URI](https://bips.dev/321/) with a Signet label | A confirmed net increase for the connected address after subtracting its spent inputs. |
 
@@ -103,13 +106,19 @@ The [Devnet module](../src/devnet.ts) builds a single native transfer in integer
 
 When the provider returns a confirmed or finalized record, Kodofi checks its signature, slot and execution result. Receipts show the actual fee and commitment. Payment details are shown for a direct SOL transfer or a supported USDC transfer. The [Devnet tests](../test/devnet.test.mjs) use temporary signing keys and simulated network responses. They cover altered messages, invalid signatures, expired reviews, account changes and lost responses.
 
-### Ethereum Sepolia
+### Ethereum Sepolia and BNB Smart Chain Testnet
 
-The [transfer module](../src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and Sepolia chain ID are checked again before the request.
+The [transfer module](../src/sepolia.ts) uses integer wei, a gas estimate and [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) fee fields. The proposed fee cap per gas is twice the next base fee plus the suggested priority fee. The maximum total includes that cap times the gas limit. Wallet edits can change the final cost. Reviews expire after 90 seconds and can trigger only one wallet request. The account, balance and selected chain ID are checked again before the request. BNB allows a zero base fee when the priority fee is positive.
 
-Changing accounts or leaving the page cancels the active form. Resolve any open wallet prompt in the wallet. The local signer uses the pending account nonce and rechecks the Sepolia chain ID before broadcasting through PublicNode. If the submission response is lost, Kodofi tracks the locally computed hash. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
+Changing accounts or leaving the page cancels the active form. Resolve any open wallet prompt in the wallet. The local signer uses the pending account nonce and rechecks the selected chain ID before broadcasting through PublicNode or BNB Chain. If the submission response is lost, Kodofi tracks the locally computed hash. If the wallet returns an error without a clear rejection or transaction hash, check wallet activity before retrying. Kodofi never resubmits automatically.
 
-For mined Sepolia transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](../test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
+For mined Sepolia and BNB transactions, Kodofi checks the transaction against the receipt and reports the actual fee from gas used and effective gas price. A failed receipt identifies the attempted amount separately. [Tests](../test/sepolia.test.mjs) use a simulated wallet and cover account changes, rejection, duplicate clicks, quote expiry and uncertain responses.
+
+### Sepolia swaps
+
+The [swap module](../src/swap.ts) queries four Uniswap v3 pool fee tiers at the same block using [QuoterV2](https://github.com/Uniswap/v3-periphery/blob/main/contracts/interfaces/IQuoterV2.sol). It selects the highest quoted output before network costs. The [Sepolia contracts](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments) are fixed in code. The router receives a locally encoded, single-pool swap with a minimum output and deadline. ETH uses WETH inside the router. Any unwrapping sends ETH to the connected account.
+
+Quotes last 60 seconds. The swap deadline is two minutes after quote expiry. Each [USDC allowance](https://eips.ethereum.org/EIPS/eip-20) change requires a separate review. Kodofi checks balances, account, chain, allowance and simulation again before a single submission. A receipt must match the reviewed account, destination, value and input data. The [swap tests](../test/swap.test.mjs) use mocked providers and intercept local broadcasts. A matching transaction does not independently verify the final transfer amounts. Check the explorer.
 
 ## What shipped in v1.4–v1.7
 
@@ -122,7 +131,7 @@ For mined Sepolia transactions, Kodofi checks the transaction against the receip
 
 ## Scope and next steps
 
-The next priorities are testing Phantom, Solflare and WalletConnect on physical Android and iOS devices, verifying funded test transfers and obtaining an independent security review. There is no mainnet transfer flow.
+The next priorities are testing MetaMask, Phantom, Solflare and WalletConnect on physical Android and iOS devices, verifying funded test transfers and swaps and obtaining an independent security review. There is no mainnet transfer flow.
 
 ## License
 
