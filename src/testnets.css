@@ -41,8 +41,38 @@
 #net-detail { margin-top: 12px; color: #d6ebdf; line-height: 1.55; font-size: 15px; }
 #net-reference:not(:empty) { background: #082a2480; font: 13px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; margin-top: 23px; border-radius: 10px; padding: 12px; }
 .net-links { border-top: 1px solid #ffffff30; padding-top: 19px; color: #d6ebdf; font-size: 13px; flex-wrap: wrap; }
-#net-explorer { color: var(--lime); gap: 4px; }
+#net-explorer, #net-copy { color: var(--lime); gap: 4px; }
+#net-copy:hover { text-decoration: underline; }
 .net-info { font-size: 14px; color: var(--muted); margin: 22px 0; line-height: 1.6; }
+.test-chip { font-size: 12px; background: #ffffff12; color: #d5ffa6; border-radius: 16px; padding: 7px 11px; }
+#sepolia-form { margin: 20px 0 12px; }
+#sepolia-form label { font-size: 14px; margin: 18px 0 8px; }
+#sepolia-form input { font-size: 16px; border-radius: 11px; border-color: #cdd8d0; }
+#sepolia-form input[readonly] { background: #f3f6f3; }
+#sepolia-warning, #sepolia-account { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 10px; }
+#sepolia-from { display: block; color: var(--ink); overflow-wrap: anywhere; margin-top: 5px; }
+#sepolia-value { font-size: clamp(24px, 3vw, 35px); color: var(--lime); letter-spacing: -.035em; overflow-wrap: anywhere; }
+#sepolia-guide { margin-top: 10px; line-height: 1.5; color: #daf0e2; font-size: 15px; }
+#sepolia-summary { margin: auto 0; }
+#sepolia-approve, #sepolia-estimate, #sepolia-edit, #net-receipt {
+  width: 100%; min-height: 46px; border-radius: 12px; font-weight: 600; padding: 8px 12px; flex: none;
+}
+#sepolia-estimate, #sepolia-edit { margin-top: 18px; }
+#sepolia-edit { background: #edf4ed; }
+#sepolia-approve, #net-receipt { color: var(--ink); background: var(--lime); border: 0; }
+#sepolia-approve:hover, #net-receipt:hover { background: #abec68; }
+.test-facts { margin: 0; font-size: 14px; }
+.test-facts div { display: flex; gap: 16px; justify-content: space-between; border-top: 1px solid #ffffff2b; padding: 10px 0; }
+.test-facts dt { color: #c7dece; flex-shrink: 0; }
+.test-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+#net-lookup:has(#net-facts:not([hidden])) { gap: 14px; }
+#net-lookup:has(#net-facts:not([hidden])) #net-reading { min-height: 0; }
+@media (max-width: 480px) {
+  .lookup-mode button { font-size: 12px; }
+  .test-facts { font-size: 13px; }
+  .test-facts div { gap: 10px; }
+  #sepolia-review .row { flex-wrap: wrap; }
+}
 @media (min-width: 791px) and (max-width: 1080px) {
   .views { gap: 18px; }
   .mast { gap: 24px; }

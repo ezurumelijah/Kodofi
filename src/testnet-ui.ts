@@ -2,14 +2,18 @@ import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { connect, connectionMessage, type Connection, type Providers } from "./wallets.ts";
 import { find } from "./ui.ts";
+import { attachSigner, resetSend, showReceipt } from "./sepolia-ui.ts";
+import type { Transfer } from "./sepolia.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
+const send = find<HTMLButtonElement>("#net-send");
 const input = find<HTMLInputElement>("#net-input");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
 const example = find<HTMLButtonElement>("#net-example");
 const link = find<HTMLAnchorElement>("#net-explorer");
+const copy = find<HTMLButtonElement>("#net-copy");
 const value = find("#net-value");
 const detail = find("#net-detail");
 const reference = find("#net-reference");
@@ -17,6 +21,9 @@ const timestamp = find("#net-time");
 const notice = find("#net-notice");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
+let sending = false;
+let tracking: { transfer: Transfer; attempts: number } | null = null;
+let poll: number | undefined;
 let controller: AbortController | null = null;
 let connection: Connection | null = null;
 let revision = 0;
@@ -28,11 +35,15 @@ function announce(message = "") {
 }
 
 function clearReading() {
+  clearTimeout(poll);
+  showReceipt();
   revision++;
   controller?.abort();
   controller = null;
   announce();
   link.hidden = true;
+  copy.hidden = true;
+  copy.textContent = "Copy ID";
   link.removeAttribute("href");
   reference.textContent = "";
   timestamp.textContent = "No request made";
@@ -45,18 +56,37 @@ function clearReading() {
   submit.textContent = checkLabel();
 }
 
-function reset() {
+function track(hash: string, transfer: Transfer) {
+  sending = false;
+  kind = "tx";
+  reset();
+  tracking = { transfer, attempts: 0 };
+  input.value = hash;
+  void run();
+}
+
+function reset(keepWallet = false) {
   clearReading();
-  connection?.release();
-  connection = null;
-  input.value = "";
-  input.readOnly = false;
-  example.hidden = false;
+  tracking = null;
+  if (!keepWallet) {
+    connection?.release();
+    connection = null;
+  }
+  input.value = connection?.address ?? "";
+  input.readOnly = !!connection;
+  example.hidden = !!connection;
+  send.hidden = chain !== "sepolia";
+  send.setAttribute("aria-pressed", String(sending));
+  find("#net-mode").textContent = sending ? "Test ETH only" : "Read only";
+  find("#net-form").hidden = find("#net-lookup").hidden = sending;
+  find("#net-wallet .or").hidden = sending;
+  find("#net-extension").hidden = !!connection;
+  resetSend(sending, connection, track);
   const net = chains[chain];
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
-  for (const button of modes) button.setAttribute("aria-pressed", String(button.dataset.kind === kind));
+  for (const button of modes) button.setAttribute("aria-pressed", String(!sending && button.dataset.kind === kind));
   find("#net-label").textContent = field;
   find("#net-output").textContent = net.label + (balance ? " balance" : " transaction");
   find("#net-source").textContent = net.service;
@@ -66,12 +96,14 @@ function reset() {
     : chain === "signet" ? "Signet and Bitcoin testnet share address formats. Only Signet is queried."
     : "Only " + net.label + " is queried, even if the address also exists on mainnet.";
   find("#net-wallet").hidden = !balance;
-  connectButton.textContent = "Connect wallet";
+  connectButton.textContent = connection ? "Disconnect" : "Connect wallet";
   connectButton.disabled = false;
   find("#net-extension").textContent = chain === "devnet" ? "Phantom shares the public key. Kodofi reads Devnet only."
     : "Select " + net.label + " in your " + net.wallet + " before connecting.";
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
-  find("#net-privacy").textContent = "Checking sends the " + identifier + " to " + net.service +
+  find("#net-privacy").textContent = sending
+    ? "Your wallet estimates gas and submits the transfer after approval. Kodofi checks the public transaction ID with PublicNode."
+    : "Checking sends the " + identifier + " to " + net.service +
     ". Kodofi clears it when you leave this view.";
 }
 
@@ -92,19 +124,33 @@ function show(reading: Reading, id: string) {
     const { confirmations } = reading;
     detail.textContent = reading.detail + (confirmations === undefined ? "" :
       " · " + confirmations.toLocaleString("en-US") + (confirmations === 1 ? " confirmation" : " confirmations"));
+    showReceipt(reading.receipt, tracking?.transfer);
   }
   reference.textContent = id;
+  copy.hidden = kind !== "tx";
   timestamp.textContent = "Checked " + new Date().toLocaleTimeString();
   link.href = explorerLink(chain, kind, id);
   link.hidden = false;
   submit.textContent = "Refresh";
-  if (matchMedia("(max-width: 790px)").matches) {
-    find(".net-result").scrollIntoView({ block: "nearest" });
+  if (!tracking && matchMedia("(max-width: 790px)").matches) {
+    find("#net-lookup").scrollIntoView({ block: "nearest" });
   }
 }
 
-async function run() {
-  clearReading();
+copy.onclick = async () => {
+  const version = revision;
+  try {
+    await navigator.clipboard.writeText(reference.textContent!);
+    if (version === revision) copy.textContent = "Copied";
+  } catch {
+    if (version !== revision) return;
+    input.select();
+    announce("Transaction ID selected. Use your device’s copy command.");
+  }
+};
+
+async function run(background = false) {
+  if (!background) clearReading();
   let id: string;
   try {
     id = publicId(chain, kind, input.value);
@@ -118,24 +164,50 @@ async function run() {
   const timeout = setTimeout(() => pending.abort(), 15000);
   submit.disabled = true;
   submit.textContent = "Checking…";
-  value.textContent = "Checking " + chains[chain].label + "…";
-  detail.textContent = "Reading public network data.";
-  timestamp.textContent = "";
+  if (!background) {
+    value.textContent = "Checking " + chains[chain].label + "…";
+    detail.textContent = "Reading public network data.";
+    timestamp.textContent = "";
+  }
+  if (tracking) {
+    reference.textContent = id;
+    copy.hidden = false;
+    link.href = explorerLink(chain, kind, id);
+    link.hidden = false;
+    announce("Wallet returned a transaction ID. Save it to resume tracking after you leave this view.");
+  }
+  let again = false;
   try {
     const result = await lookup(chain, kind, id, pending.signal);
-    if (revision === version) show(result, id);
+    if (revision !== version) return;
+    show(result, id);
+    if (tracking && result.kind === "tx") {
+      if (result.status === "Not found") {
+        value.textContent = "Awaiting network";
+        detail.textContent = "The provider has no record yet. Check your wallet before retrying.";
+      }
+      again = result.status !== "Failed" && (result.confirmations ?? 0) < 3;
+    }
   } catch (reason) {
     if (revision !== version) return;
+    showReceipt();
     value.textContent = "Lookup unavailable";
     detail.textContent = pending.signal.aborted ? "The network took too long. Try again."
       : reason instanceof TypeError || reason instanceof SyntaxError ? "Check your connection or try again later."
       : (reason as Error).message;
     submit.textContent = "Try again";
+    again = !!tracking;
   } finally {
     clearTimeout(timeout);
     if (revision === version) {
       controller = null;
       submit.disabled = false;
+      if (tracking && again && tracking.attempts++ < 24) {
+        announce("Tracking every 15 seconds. Save the transaction ID to resume later.");
+        poll = window.setTimeout(() => void run(true), 15000);
+      } else if (tracking && again) {
+        announce("Automatic checks paused. Use Refresh or check your wallet. Keep the transaction ID.");
+      }
     }
   }
 }
@@ -165,29 +237,48 @@ connectButton.onclick = async () => {
       return;
     }
     connection = session;
+    find("#net-extension").hidden = true;
     input.value = connection.address;
     connectButton.textContent = "Disconnect";
     submit.disabled = false;
-    announce("Connected. Select Check balance to look up this public address.");
+    if (sending) {
+      attachSigner(session);
+      announce();
+    } else announce("Connected. Select Check balance to look up this public address.");
   } catch (reason) {
     if (revision !== version) return;
     reset();
-    announce(connectionMessage(reason));
+    announce(sending && !((reason as { code?: unknown } | null)?.code === 4001)
+      ? "Connect an Ethereum browser wallet set to Sepolia to send test ETH."
+      : sending ? "Connection declined." : connectionMessage(reason));
   }
 };
 
 for (const button of networkButtons) button.onclick = () => {
   if (button.dataset.chain === chain) return;
   chain = button.dataset.chain as Chain;
+  sending = false;
   reset();
 };
 for (const button of modes) button.onclick = () => {
-  if (button.dataset.kind === kind) return;
+  if (!sending && button.dataset.kind === kind) return;
+  const keep = sending && button.dataset.kind === "address";
+  sending = false;
   kind = button.dataset.kind as Kind;
-  reset();
+  reset(keep);
 };
-input.oninput = clearReading;
+send.onclick = () => {
+  if (chain !== "sepolia" || sending) return;
+  sending = true;
+  kind = "address";
+  reset(true);
+};
+input.oninput = () => {
+  tracking = null;
+  clearReading();
+};
 example.onclick = () => {
+  tracking = null;
   input.value = chains[chain][kind];
   void run();
 };
@@ -197,6 +288,7 @@ find<HTMLFormElement>("#net-form").onsubmit = event => {
 };
 
 export function leaveTestnets() {
+  sending = false;
   chain = "sepolia";
   kind = "address";
   reset();

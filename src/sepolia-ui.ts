@@ -1,0 +1,178 @@
+import { estimate, ethText, TransferError, UncertainSubmission, type Quote, type Transfer } from "./sepolia.ts";
+import { explorerLink, type SepoliaReceipt } from "./testnets.ts";
+import { downloadText, element, find } from "./ui.ts";
+import type { Connection } from "./wallets.ts";
+
+const form = find<HTMLFormElement>("#sepolia-form");
+const recipient = find<HTMLInputElement>("#sepolia-to");
+const amount = find<HTMLInputElement>("#sepolia-amount");
+const estimateButton = find<HTMLButtonElement>("#sepolia-estimate");
+const edit = find<HTMLButtonElement>("#sepolia-edit");
+const approve = find<HTMLButtonElement>("#sepolia-approve");
+const value = find("#sepolia-value");
+const guide = find("#sepolia-guide");
+const facts = find("#sepolia-facts");
+const review = find("#sepolia-review");
+const receiptFacts = find("#net-facts");
+const save = find<HTMLButtonElement>("#net-receipt");
+
+function rows(list: HTMLElement, entries: string[][]) {
+  list.hidden = !entries.length;
+  list.replaceChildren(...entries.map(([key, text]) => {
+    const row = element("div");
+    row.append(element("dt", "", key), element("dd", "", text));
+    return row;
+  }));
+}
+
+export function showReceipt(receipt?: SepoliaReceipt, expected?: Transfer) {
+  save.hidden = true;
+  save.onclick = null;
+  rows(receiptFacts, []);
+  if (!receipt) return;
+  const { from, to, value, hash, failed, gas, fee, height, confirmations, blockHash } = receipt;
+  if (expected && (expected.from.toLowerCase() !== from.toLowerCase() ||
+    expected.to.toLowerCase() !== to?.toLowerCase() || expected.value !== value)) {
+    rows(receiptFacts, [["Warning", "The network record differs from the review. Check the transaction in your wallet."]]);
+    return;
+  }
+  const details = [
+    ["From", from], ["To", to ?? "Contract creation"],
+    [failed ? "Attempted value" : "Transaction value", ethText(value)],
+    ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", ethText(fee)],
+  ];
+  rows(receiptFacts, details);
+  save.hidden = false;
+  save.onclick = () => {
+    const lines = [
+      "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
+      "Test ETH only. No mainnet payment.",
+      "Execution  " + (failed ? "Failed. Value reverted. Gas charged." : "Successful"),
+      "Transaction  " + hash, "Block  " + height, "Block hash  " + blockHash,
+      "Confirmations at lookup  " + confirmations, ...details.map(pair => pair.join("  ")),
+      "Actual fee in wei  " + fee, explorerLink("sepolia", "tx", hash), "",
+    ];
+    downloadText("Kodofi-Sepolia-" + hash.slice(2, 12) + ".txt", lines.join("\n"));
+  };
+}
+
+let cycle = new AbortController();
+let connected: Connection | null = null;
+let quote: Quote | undefined;
+let requesting = false;
+let timer: number | undefined;
+let submitted: (hash: string, transfer: Transfer) => void;
+
+function compose(message?: string) {
+  clearTimeout(timer);
+  cycle.abort();
+  cycle = new AbortController();
+  quote = undefined;
+  const ready = !!connected?.ethereum;
+  recipient.readOnly = amount.readOnly = false;
+  estimateButton.hidden = !ready;
+  estimateButton.disabled = requesting;
+  edit.hidden = approve.hidden = true;
+  rows(facts, []);
+  value.textContent = "Send test ETH";
+  guide.textContent = message ?? (ready
+    ? "Review the destination, gas estimate and maximum cost before opening your wallet."
+    : "Select Sepolia in your Ethereum wallet, then connect to estimate gas. This flow uses test ETH only.");
+}
+
+export function resetSend(visible: boolean, session: Connection | null, track: typeof submitted) {
+  connected = visible ? session : null;
+  submitted = track;
+  form.hidden = review.hidden = !visible;
+  find("#sepolia-account").hidden = !connected;
+  find("#sepolia-from").textContent = connected?.address ?? "";
+  recipient.value = amount.value = "";
+  compose(requesting ? "Resolve the outstanding request in your wallet before continuing." : undefined);
+}
+
+export function attachSigner(session: Connection) {
+  connected = session;
+  find("#sepolia-account").hidden = false;
+  find("#sepolia-from").textContent = session.address;
+  compose();
+  recipient.focus();
+}
+
+function message(reason: unknown) {
+  return reason instanceof TransferError ? reason.message : "Unable to read Sepolia fees or balance. Check your wallet and try again.";
+}
+
+function focusReview() {
+  review.scrollIntoView({ block: "nearest" });
+}
+
+edit.onclick = () => {
+  compose();
+  recipient.focus();
+};
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (!connected?.ethereum || form.hidden || estimateButton.disabled || estimateButton.hidden || requesting) return;
+  const { signal } = cycle;
+  recipient.readOnly = amount.readOnly = true;
+  estimateButton.disabled = true;
+  edit.hidden = false;
+  value.textContent = "Estimating gas…";
+  guide.textContent = "Checking your Sepolia account, gas and fee limits.";
+  timer = window.setTimeout(() => compose("Estimation timed out. Check your wallet and try again."), 30000);
+  try {
+    const result = await estimate(connected.ethereum, connected.address, recipient.value, amount.value, signal);
+    if (signal.aborted) return;
+    quote = result;
+    const { transfer, gas, available, estimatedFee, maxFee, total, expires } = result;
+    value.textContent = ethText(transfer.value);
+    guide.textContent = "Check the network, recipient and final fee in your wallet. This estimate expires in 90 seconds.";
+    rows(facts, [
+      ["From", transfer.from], ["Recipient", transfer.to], ["Balance", ethText(available)],
+      ["Gas limit", gas.toLocaleString("en-US")], ["Estimated fee", ethText(estimatedFee)],
+      ["Maximum fee", ethText(maxFee)], ["Maximum total", ethText(total)],
+    ]);
+    clearTimeout(timer);
+    timer = window.setTimeout(() => compose("Estimate expired. Check the fees again."), expires - Date.now());
+    estimateButton.hidden = true;
+    approve.hidden = false;
+    approve.disabled = false;
+  } catch (reason) {
+    if (signal.aborted) return;
+    compose(message(reason));
+  }
+  focusReview();
+};
+
+approve.onclick = async () => {
+  if (requesting || !quote || approve.hidden || approve.disabled) return;
+  const { signal } = cycle;
+  const current = quote;
+  quote = undefined;
+  clearTimeout(timer);
+  requesting = true;
+  approve.disabled = true;
+  edit.hidden = true;
+  guide.textContent = "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
+  try {
+    const hash = await current.submit();
+    if (!signal.aborted) submitted(hash, current.transfer);
+  } catch (reason) {
+    if (signal.aborted) return;
+    requesting = false;
+    compose(message(reason));
+    if (reason instanceof UncertainSubmission) {
+      estimateButton.hidden = true;
+      edit.hidden = false;
+      value.textContent = "Check your wallet";
+    }
+    focusReview();
+  } finally {
+    if (requesting && signal.aborted && !form.hidden) {
+      compose("Check the previous request in your wallet before starting another transfer.");
+    }
+    requesting = false;
+    estimateButton.disabled = false;
+  }
+};

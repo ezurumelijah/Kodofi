@@ -162,7 +162,7 @@
   <main class="wrap" id="testnets" hidden>
     <div class="row page-heading">
       <h1>Testnet explorer</h1>
-      <span class="read-only">Read only</span>
+      <span class="read-only" id="net-mode">Read only</span>
     </div>
     <div class="networks" role="group" aria-label="Test network">
       <button data-chain="sepolia" aria-pressed="true"><svg class="coin" aria-hidden="true"><use href="#ETH"/></svg><span>Ethereum<small>Sepolia</small></span></button>
@@ -170,10 +170,11 @@
       <button data-chain="signet" aria-pressed="false"><svg class="coin" aria-hidden="true"><use href="#BTC"/></svg><span>Bitcoin<small>Signet</small></span></button>
     </div>
     <div class="testnet-panels">
-      <section class="surface" aria-label="Look up testnet data">
+      <section class="surface" aria-label="Testnet actions">
         <div class="lookup-mode" role="group" aria-label="Lookup type">
           <button data-kind="address" aria-pressed="true">Balance</button>
           <button data-kind="tx" aria-pressed="false">Transaction</button>
+          <button id="net-send" aria-pressed="false">Send ETH</button>
         </div>
         <form id="net-form" autocomplete="off">
           <div class="row">
@@ -184,6 +185,19 @@
           <p id="net-help"></p>
           <button class="primary" type="submit" id="net-submit">Check balance</button>
         </form>
+        <form id="sepolia-form" autocomplete="off" hidden>
+          <div id="sepolia-account" hidden>
+            <span>From your wallet</span>
+            <strong id="sepolia-from"></strong>
+          </div>
+          <label for="sepolia-to">Recipient address</label>
+          <input id="sepolia-to" placeholder="0x…" spellcheck="false" autocapitalize="off" autocomplete="off" required>
+          <label for="sepolia-amount">Amount in Sepolia ETH</label>
+          <input id="sepolia-amount" placeholder="0.001" maxlength="40" inputmode="decimal" autocomplete="off" required>
+          <p id="sepolia-warning">Use a test account. Your wallet will ask you to approve a public Sepolia transaction.</p>
+          <button id="sepolia-estimate" class="primary" type="submit" hidden>Estimate gas &amp; review</button>
+          <button id="sepolia-edit" type="button" hidden>Edit transfer</button>
+        </form>
         <div id="net-wallet">
           <div class="or">or</div>
           <button id="net-connect">Connect wallet</button>
@@ -191,17 +205,29 @@
         </div>
         <p id="net-notice" role="status" hidden></p>
       </section>
-      <section class="net-result" aria-labelledby="net-output">
+      <section class="net-result" id="net-lookup" aria-labelledby="net-output">
         <div class="row"><h2 id="net-output"></h2><span id="net-source"></span></div>
         <div id="net-reading" role="status" aria-live="polite" aria-atomic="true">
           <strong id="net-value"></strong>
           <p id="net-detail"></p>
           <p id="net-reference"></p>
         </div>
+        <dl class="test-facts" id="net-facts" hidden></dl>
+        <button id="net-receipt" hidden><svg class="icon"><use href="#save"/></svg>Download receipt</button>
         <div class="row net-links">
           <span id="net-time"></span>
+          <button id="net-copy" hidden>Copy ID</button>
           <a id="net-explorer" target="_blank" rel="noopener noreferrer" hidden>Open explorer <svg class="icon up"><use href="#arrow"/></svg></a>
         </div>
+      </section>
+      <section class="net-result" id="sepolia-review" aria-labelledby="sepolia-title" hidden>
+        <div class="row"><h2 id="sepolia-title">Transfer review</h2><span class="test-chip">Ethereum Sepolia</span></div>
+        <div aria-live="polite" id="sepolia-summary">
+          <strong id="sepolia-value">Send test ETH</strong>
+          <p id="sepolia-guide"></p>
+        </div>
+        <dl class="test-facts" id="sepolia-facts" hidden></dl>
+        <button class="primary" id="sepolia-approve" hidden>Continue to wallet</button>
       </section>
     </div>
     <div class="net-info">
@@ -256,7 +282,7 @@
     <div id="announce" role="status" class="sr-only"></div>
   </main>
   <footer class="wrap">
-    <span>Simulated payments and read-only testnets. No real funds.</span>
+    <span>Demo payments and Sepolia test ETH only.</span>
     <nav class="flex" aria-label="More options">
       <a id="download" href="./index.html" download="Kodofi.html">Offline copy</a>
       <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>

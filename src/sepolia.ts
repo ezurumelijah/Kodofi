@@ -80,6 +80,8 @@ export async function estimate(provider: Ethereum, account: string, destination:
   const nextBase = hex(fees[1]);
   const priority = hex(priorityResult);
   requireTransfer(gas >= 21000n && nextBase > 0n, "Invalid gas estimate. Estimate again.");
+  // Allow room for a base fee increase. These exact limits are sent to the
+  // wallet for final review, which can still reject or edit the request.
   const maxPrice = 2n * nextBase + priority;
   const estimatedFee = gas * (nextBase + priority);
   const maxFee = gas * maxPrice;
