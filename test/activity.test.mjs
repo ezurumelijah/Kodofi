@@ -40,7 +40,7 @@ const eth = {
 const sol = { signature: chains.devnet.tx, slot: 184, confirmationStatus: "finalized", blockTime: 1200, err: null };
 const output = value => ({ scriptpubkey_address: chains.signet.address, value });
 const btc = {
-  txid: chains.signet.tx, status: { confirmed: true, block_time: 900 },
+  txid: chains.signet.tx, status: { confirmed: true, block_time: 900, block_height: 450 },
   vin: [{ prevout: output(1200) }, { prevout: output(600) }],
   vout: [output(300), output(100), { scriptpubkey_address: "other", value: 1200 }],
 };
@@ -65,7 +65,7 @@ test("validate the network and public address before sharing any account history
 test("Blockscout keeps integer wei, direction and time, without claiming failed or pending ETH moved", async () => {
   const { calls, result } = fixture("sepolia", [eth, eth]);
   assert.deepEqual(await result, [{
-    id: eth.hash, chain: "sepolia", time: Date.parse(eth.timestamp), amount: 1234567890123456789n,
+    id: eth.hash, chain: "sepolia", time: Date.parse(eth.timestamp), height: 500, amount: 1234567890123456789n,
     action: "Sent", status: "Confirmed",
   }]);
   assert.deepEqual(calls, ["/blocks/0", "/addresses/" + from.hash + "/transactions"]
@@ -87,7 +87,7 @@ test("Blockscout keeps integer wei, direction and time, without claiming failed 
 test("Solana signatures include account references without claiming SOL payment amounts", async () => {
   const { result, calls } = fixture("devnet", [sol]);
   assert.deepEqual(await result, [{
-    id: sol.signature, chain: "devnet", action: "Transaction", status: "Finalized", time: 1200000,
+    id: sol.signature, chain: "devnet", action: "Transaction", status: "Finalized", time: 1200000, height: 184,
   }]);
   assert.equal(calls[0].method, "getGenesisHash");
   assert.equal(calls[1].method, "getSignaturesForAddress");
@@ -100,7 +100,7 @@ test("Solana signatures include account references without claiming SOL payment 
 test("Signet nets all owned inputs and outputs and handles coinbase and pending records", async () => {
   const { result, calls } = fixture("signet", [btc]);
   assert.deepEqual(await result, [{
-    id: btc.txid, chain: "signet", time: 900000, action: "Net debit", amount: 1400n, status: "Confirmed",
+    id: btc.txid, chain: "signet", time: 900000, action: "Net debit", amount: 1400n, status: "Confirmed", height: 450,
   }]);
   assert.equal(calls[1], chains.signet.endpoint + "/address/" + chains.signet.address + "/txs");
   const [credit] = await fixture("signet", [{ ...btc, vin: [{ is_coinbase: true, prevout: null }] }]).result;

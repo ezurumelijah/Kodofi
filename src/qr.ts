@@ -1,11 +1,20 @@
 import decoder from "jsqr";
 import { encode } from "uqr";
 import { readRequest, type Route } from "./payments.ts";
+import { receiveUri } from "./receive.ts";
+import { chains, type Chain } from "./testnets.ts";
 
-// Render at an integer pixel scale with a four-module quiet zone. The PNG
-// contains only the demo address and an optional amount, with no external URL.
 export function qrPixels(payload: string) {
   readRequest(payload);
+  return renderPixels(payload);
+}
+
+export function receivePixels(chain: Chain, address: string) {
+  return renderPixels(receiveUri(chain, address));
+}
+
+// Use an integer pixel scale with a four-module quiet zone for both formats.
+function renderPixels(payload: string) {
   const code = encode(payload, { ecc: "M", border: 4 });
   const scale = 12;
   const size = code.size * scale;
@@ -34,6 +43,23 @@ export function drawRequest(canvas: HTMLCanvasElement, payload: string) {
   const { pixels, size } = qrPixels(payload);
   canvas.width = canvas.height = size;
   canvas.getContext("2d")!.putImageData(new ImageData(pixels, size, size), 0, 0);
+}
+
+export function drawReceive(canvas: HTMLCanvasElement, chain: Chain, address: string) {
+  const { pixels, size } = receivePixels(chain, address);
+  const net = chains[chain];
+  canvas.width = size;
+  canvas.height = size + 90;
+  const ctx = canvas.getContext("2d")!;
+  ctx.putImageData(new ImageData(pixels, size, size), 0, 0);
+  ctx.fillStyle = "#f1fae9";
+  ctx.fillRect(0, size, size, 90);
+  ctx.fillStyle = "#10362b";
+  ctx.textAlign = "center";
+  ctx.font = "bold 31px sans-serif";
+  ctx.fillText(net.name + " " + net.label + " only", size / 2, size + 37);
+  ctx.font = "23px sans-serif";
+  ctx.fillText("Test " + net.asset + " · Verify the network before sending", size / 2, size + 70, size - 28);
 }
 
 export async function scanFile(file: File, selected: Route) {

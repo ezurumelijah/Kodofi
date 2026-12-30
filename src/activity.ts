@@ -8,6 +8,7 @@ export type Entry = Readonly<{
   chain: Chain;
   id: string;
   time: number | null;
+  height: number | null;
   status: "Confirmed" | "Finalized" | "Failed" | "Pending";
   action: "Sent" | "Received" | "Self" | "Contract" | "Transaction" | "Net credit" | "Net debit" | "No change";
   amount?: bigint;
@@ -42,7 +43,7 @@ function ethereum(data: unknown, address: string): Entry {
   check(from === account || to === account);
   const pending = tx.status === null && tx.block_number === null && tx.result === "pending";
   check(pending || tx.status === "ok" || tx.status === "error");
-  if (!pending) count(tx.block_number);
+  const height = pending ? null : count(tx.block_number);
   check(typeof tx.value === "string" && /^\d{1,78}$/.test(tx.value));
   const value = BigInt(tx.value);
   const status = pending ? "Pending" : tx.status === "error" ? "Failed" : "Confirmed";
@@ -51,19 +52,18 @@ function ethereum(data: unknown, address: string): Entry {
   const action = to === null || (contractCall && (!confirmed || value === 0n)) ? "Contract"
     : !confirmed || value === 0n ? "Transaction" : from === to ? "Self" : from === account ? "Sent" : "Received";
   return {
-    chain: "sepolia", id: identifier("sepolia", tx.hash).toLowerCase(), time: timestamp(tx.timestamp),
+    chain: "sepolia", id: identifier("sepolia", tx.hash).toLowerCase(), time: timestamp(tx.timestamp), height,
     status, action, ...(confirmed && value > 0n ? { amount: value } : {}),
   };
 }
 
 function solana(data: unknown): Entry {
   const tx = object(data);
-  count(tx.slot);
   check("err" in tx && (tx.confirmationStatus === "finalized" || tx.confirmationStatus === "confirmed"));
   // A signature can reference the account without moving SOL. Only a transaction
   // lookup can identify the transfer instructions and fee.
   return {
-    chain: "devnet", id: identifier("devnet", tx.signature), time: timestamp(tx.blockTime),
+    chain: "devnet", id: identifier("devnet", tx.signature), time: timestamp(tx.blockTime), height: count(tx.slot),
     status: tx.err !== null ? "Failed" : tx.confirmationStatus === "finalized" ? "Finalized" : "Confirmed",
     action: "Transaction",
   };
@@ -90,6 +90,7 @@ function bitcoin(data: unknown, address: string): Entry {
   // Compute the change for this address only, including any change outputs.
   return {
     chain: "signet", id: identifier("signet", tx.txid),
+    height: status.confirmed ? count(status.block_height) : null,
     time: status.confirmed ? timestamp(status.block_time) : null,
     status: status.confirmed ? "Confirmed" : "Pending",
     action: delta < 0n ? "Net debit" : delta > 0n ? "Net credit" : "No change",
