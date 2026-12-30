@@ -11,8 +11,10 @@ export const reviewLifetime = 90_000;
 
 export class TransferError extends Error {}
 export class UncertainSubmission extends TransferError {
-  constructor() {
+  readonly hash?: string;
+  constructor(hash?: string) {
     super("No reliable transaction ID returned. Check wallet activity before trying again. The transaction may already be submitted.");
+    if (hash) this.hash = hash;
   }
 }
 
@@ -107,6 +109,7 @@ export async function estimate(provider: Ethereum, account: string, destination:
         maxPriorityFeePerGas: encode(priority), maxFeePerGas: encode(maxPrice),
       }] });
     } catch (reason) {
+      if (reason instanceof TransferError) throw reason;
       if ((reason as { code?: unknown } | null)?.code === 4001) {
         throw new TransferError("Wallet request declined. Review again when ready.");
       }

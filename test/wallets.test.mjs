@@ -75,6 +75,8 @@ test("EIP-6963 discovers multiple providers without asking for accounts and igno
   assert.deepEqual(discover(injected).map(c => c.name), ["First", "Second"]);
   assert.equal(discover()[1].providers.ethereum, other);
   assert.equal(discoverEthereum(new EventTarget())({ providers: [other, injected] }).length, 2);
+  const legacy = discoverEthereum(new EventTarget())({ ...injected, isMetaMask: true });
+  assert.equal(legacy[0].name, "MetaMask");
 });
 
 test("explicit Sepolia switching verifies the new chain and never sends a transfer", async () => {

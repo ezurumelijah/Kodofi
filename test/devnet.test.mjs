@@ -7,6 +7,8 @@ import { estimateSol } from "../src/devnet.ts";
 import { chains } from "../src/testnets.ts";
 import { connectPhantom } from "../src/wallets.ts";
 import { examples } from "../src/addresses.ts";
+import { createVault } from "../src/vault.ts";
+import { localConnection } from "../src/local-wallet.ts";
 
 // Ephemeral test accounts. All network calls in this file terminate at a fixture.
 const source = await generateKeyPairSigner();
@@ -60,8 +62,28 @@ function harness() {
   }
   const estimate = (to = recipient.address, amount = "0.001") =>
     estimateSol(signer, source.address, to, amount, abort.signal, request);
-  return { state, estimate, abort, signer };
+  return { state, estimate, abort, signer, request };
 }
+
+test("a local Devnet transfer requires fresh approval and verifies the reviewed signature", async () => {
+  const password = crypto.randomUUID();
+  const { accounts, backup } = await createVault(password);
+  const { abort, request, state } = harness();
+  const session = localConnection("devnet", accounts, backup, () => {});
+  const quote = () => estimateSol(session.solana, session.address, recipient.address, "0.001", abort.signal, request);
+  const submit = async secret => {
+    const review = await quote();
+    return session.local.approve(secret, abort.signal, review.expires, review.submit);
+  };
+  await assert.rejects((await quote()).submit(), /expired/);
+  await assert.rejects(submit(password + "x"), /password/);
+  assert.equal(state.submissions, 0);
+  const result = await submit(password);
+  assert.deepEqual(result, { id: state.signature, uncertain: false });
+  assert.equal(state.submissions, 1);
+  session.release();
+  await assert.rejects(quote(), /changed/);
+});
 
 test("quotes exact lamports and submits the reviewed transaction once with preflight", async () => {
   const { state, estimate } = harness();

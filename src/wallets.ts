@@ -9,6 +9,7 @@ type Events = {
 };
 
 export type Ethereum = Events & {
+  isMetaMask?: boolean;
   request(options: {
     method: "eth_chainId" | "eth_requestAccounts" | "eth_accounts" | "eth_getBalance" | "eth_estimateGas"
       | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction" | "wallet_switchEthereumChain";
@@ -31,7 +32,10 @@ export type SolanaSigner = {
   active(): boolean;
   sign(bytes: Uint8Array): Promise<Uint8Array>;
 };
-export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner };
+export type LocalApproval = {
+  approve<T>(password: string, signal: AbortSignal, expires: number, submit: () => Promise<T>): Promise<T>;
+};
+export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; local?: LocalApproval };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 const devnet = "solana:devnet";
@@ -54,7 +58,8 @@ export function discoverEthereum(target: EventTarget) {
     const legacy = Array.isArray(injected?.providers) && injected.providers.length ? injected.providers : [injected];
     for (const provider of legacy) {
       if (provider && typeof provider.request === "function" && !available.has(provider)) {
-        available.set(provider, "Browser wallet" + (available.size ? " " + (available.size + 1) : ""));
+        const name = provider.isMetaMask ? "MetaMask" : "Browser wallet" + (available.size ? " " + (available.size + 1) : "");
+        available.set(provider, name);
       }
     }
     return Array.from(available, ([ethereum, name]) => ({ name, providers: { ethereum } }));

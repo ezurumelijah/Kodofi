@@ -13,7 +13,8 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
   readFile("src/wallet.css", "utf8"),
   build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true }),
   readFile("LICENSE", "utf8"),
-  ...["uqr", "@scure/base", "@noble/hashes", "@solana/kit", "@wallet-standard/app"].map(async name =>
+  ...["uqr", "@scure/base", "@noble/hashes", "@solana/kit", "@wallet-standard/app",
+    "@scure/btc-signer", "micro-eth-signer", "micro-packed", "@noble/curves", "@noble/ciphers"].map(async name =>
     name + "\n" + await readFile("node_modules/" + name + "/LICENSE", "utf8")),
 ]);
 

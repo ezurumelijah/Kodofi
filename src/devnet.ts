@@ -37,7 +37,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   const transfer = Object.freeze({ from, to, value });
   function active() {
     signal.throwIfAborted();
-    requireSol(signer.active(), "Phantom account changed. Reconnect and review again.");
+    requireSol(signer.active(), "Wallet account changed. Reconnect and review again.");
   }
   active();
   // Bound each network request separately so the user's wallet prompt has its own lifetime.
@@ -105,9 +105,10 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
     try {
       signedBytes = await signer.sign(new Uint8Array(getTransactionEncoder().encode(unsigned)));
     } catch (reason) {
+      if (reason instanceof TransferError) throw reason;
       const code = (reason as { code?: number } | null)?.code;
-      throw new TransferError(code === 4001 ? "Phantom declined the request. Nothing was sent."
-        : "Phantom could not sign. Check your Devnet account and try again.");
+      throw new TransferError(code === 4001 ? "Wallet declined the request. Nothing was sent."
+        : "Wallet could not sign. Check your Devnet account and try again.");
     }
     active();
     const signed = getTransactionDecoder().decode(signedBytes);
@@ -117,7 +118,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
     assertIsFullySignedTransaction(signed);
     const signature = signed.signatures[source];
     requireSol(signature && await verifySignature(await getPublicKeyFromAddress(source), signature, original),
-      "Could not verify the Phantom signature. Nothing was submitted.");
+      "Could not verify the wallet signature. Nothing was submitted.");
     await ensureFresh();
     const id = getSignatureFromTransaction(signed);
     const client = await networkClient("devnet", signal, timedRequest);
