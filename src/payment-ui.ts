@@ -53,7 +53,7 @@ function details(payment: Payment, complete: boolean, masked = false) {
   find("#pay-summary").hidden = false;
   find("#pay-note").textContent = complete ? "Simulated transfer · #" + payment.id
     : "Check the amount, address and network before confirming.";
-  title.textContent = complete ? (sending ? "Send complete" : "Deposit received") : "Review " + action;
+  title.textContent = complete ? (sending ? "Send simulated" : "Deposit simulated") : "Review " + action;
   find("#pay-emblem").replaceChildren(icon(complete ? "tick" : "arrow"));
   const figure = element("strong", "", redact(money(units, token)));
   figure.classList.toggle("long-amount", figure.textContent!.length > 18);
@@ -68,6 +68,7 @@ function details(payment: Payment, complete: boolean, masked = false) {
   }
   fact("Network", networks[draft.network].label);
   fact(sending ? "Recipient" : "Your address", draft.recipient);
+  if (!draft.recipient.startsWith("KODO-")) fact("Address check", "Format only · owner unknown");
   if (sending) {
     fact("Simulated fee", feeText(draft.network) + " (" + usd(payment.feeUsd) + ")");
     fact("Total debit", redact(token.symbol === draft.network ? money(units + fee, token)
@@ -76,9 +77,9 @@ function details(payment: Payment, complete: boolean, masked = false) {
   fact(complete ? "Balance after transfer" : "New balance", balancesHidden ? "••••••" : money(remaining, token));
   find("#pay-result-note").textContent = complete
     ? "Recorded in this session only. Refreshing clears the demo."
-    : "This simulation updates your demo wallet only.";
+    : "Only demo balances will change. No funds will move on the network.";
   find("#pay-edit").hidden = complete;
-  finish.textContent = complete ? "Done" : sending ? "Confirm send" : "Confirm receipt";
+  finish.textContent = complete ? "Done" : "Confirm simulation";
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   title.focus();
@@ -135,6 +136,7 @@ export function setupPayments(refresh: () => void) {
   function preview() {
     const token = asset();
     const route = network();
+    recipient.placeholder = (route === "BTC" ? "Bitcoin mainnet" : networks[route].label) + " or Kodofi address";
     const available = quantityOf(token, { available: wallet.receipt!.available, changes: wallet.session.changes });
     const raw = amount.value.trim();
     const receiving = mode === "receive";
@@ -189,8 +191,8 @@ export function setupPayments(refresh: () => void) {
     pending = null;
     const receiving = mode === "receive";
     title.textContent = receiving ? "Receive" : "Send";
-    find("#pay-note").textContent = receiving ? "Demo address only. Choose the matching network."
-      : "Demo transfers only. Use a sample or a Kodofi QR image.";
+    find("#pay-note").textContent = receiving ? "For Kodofi simulations only. Never send real funds to this QR."
+      : "Simulation only. Paste a public address or load a QR image. Never enter a private key or recovery phrase.";
     find("#pay-emblem").replaceChildren(icon("arrow"));
     find("#recipient-fields").hidden = receiving;
     find("#receive-fields").hidden = !receiving;
@@ -265,7 +267,7 @@ export function setupPayments(refresh: () => void) {
     preview();
     find("#scan-note").textContent = "Reading image…";
     try {
-      const request = await scanFile(file);
+      const request = await scanFile(file, { symbol: asset().symbol, network: network() });
       if (scan === revision && dialog.open) loadRequest(request);
     } catch (reason) {
       if (scan === revision) {

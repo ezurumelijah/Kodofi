@@ -1,5 +1,6 @@
 import { assets, quantityOf, valueInCents, type Asset, type Changes, type Ticker } from "./portfolio.ts";
 import type { Balance } from "./transfer.ts";
+import { matchesNetwork } from "./addresses.ts";
 
 export const networks = {
   BTC: { label: "Bitcoin", fee: 1200n },
@@ -32,15 +33,27 @@ export function parseAmount(input: string, asset: Asset): bigint {
   return units;
 }
 
-// Only fictional Kodofi addresses can cross this boundary. No real chain
-// endpoints, keys, address formats or payment URLs are accepted.
+// Receive requests are always fictional. A public address is allowed only
+// for simulated sends on an explicitly selected asset and network.
 export function address(asset: Asset, network: Network, account: string) {
   if (!routes[asset.symbol].includes(network)) throw new Error("Choose a supported network.");
   if (!/^[A-F0-9]{8}$/.test(account)) throw new Error("Invalid demo account.");
   return ["KODO", asset.symbol, network, account].join("-");
 }
 
-export function readRequest(text: string) {
+export type Route = Pick<Draft, "symbol" | "network">;
+export function readRequest(text: string, selected?: Route) {
+  const raw = text.trim();
+  if (selected && !raw.startsWith("KODO-")) {
+    const { symbol, network } = selected;
+    const asset = assetFor(symbol);
+    if (!routes[symbol].includes(network)) throw new Error("Choose a supported network.");
+    if (!matchesNetwork(raw, network)) {
+      const label = network === "BTC" ? "Bitcoin mainnet" : networks[network].label;
+      throw new Error("Enter a " + label + " public address or use the sample.");
+    }
+    return { asset, network, recipient: raw, amount: "" };
+  }
   const match = /^KODO-([A-Z]+)-([A-Z]+)-([0-9A-F]{8})(?:\?amount=([0-9.]+))?$/.exec(text.trim());
   if (!match) throw new Error("Use a Kodofi demo address or choose the sample recipient.");
   const asset = assetFor(match[1]!);
@@ -89,7 +102,7 @@ export function review(draft: Draft, session: Session, receipt: Balance): Paymen
   const { symbol, network, direction } = draft;
   const asset = assetFor(symbol);
   const mine = address(asset, network, session.account);
-  const request = readRequest(draft.recipient);
+  const request = readRequest(draft.recipient, direction === "send" ? draft : undefined);
   if (symbol !== request.asset.symbol) throw new Error("The address is for a different asset.");
   if (network !== request.network) throw new Error("The address is for " + networks[request.network].label + ".");
   if (direction === "send" && request.recipient === mine) throw new Error("This is your own demo address.");

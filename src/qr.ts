@@ -1,6 +1,6 @@
 import decoder from "jsqr";
 import { encode } from "uqr";
-import { readRequest } from "./payments.ts";
+import { readRequest, type Route } from "./payments.ts";
 
 // Render at an integer pixel scale with a four-module quiet zone. The PNG
 // contains only the demo address and an optional amount, with no external URL.
@@ -24,10 +24,10 @@ export function qrPixels(payload: string) {
   return { pixels, size };
 }
 
-export function decodeRequest(pixels: Uint8ClampedArray, width: number, height: number) {
+export function decodeRequest(pixels: Uint8ClampedArray, width: number, height: number, selected?: Route) {
   const code = decoder.default(pixels, width, height);
   if (!code) throw new Error("No QR code found. Try a clear image of the whole code.");
-  return readRequest(code.data);
+  return readRequest(code.data, selected);
 }
 
 export function drawRequest(canvas: HTMLCanvasElement, payload: string) {
@@ -36,7 +36,7 @@ export function drawRequest(canvas: HTMLCanvasElement, payload: string) {
   canvas.getContext("2d")!.putImageData(new ImageData(pixels, size, size), 0, 0);
 }
 
-export async function scanFile(file: File) {
+export async function scanFile(file: File, selected: Route) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
     throw new Error("Choose a PNG, JPEG or WebP image up to 8 MB.");
   }
@@ -50,7 +50,7 @@ export async function scanFile(file: File) {
     const height = canvas.height = Math.max(1, Math.round(image.height * ratio));
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0, width, height);
-    return decodeRequest(context.getImageData(0, 0, width, height).data, width, height);
+    return decodeRequest(context.getImageData(0, 0, width, height).data, width, height, selected);
   } finally {
     image.close();
   }
