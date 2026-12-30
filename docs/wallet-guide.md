@@ -12,12 +12,12 @@
 
 ## Wallet balances and activity
 
-1. In **Wallet**, choose a network. Use **Connect wallet** to select an account or enter a public address. Select **Check balance**. **Try example** checks a public address without connecting.
+1. In **Wallet**, choose a network. Select **Connect wallet** at the top right, or enter a public address under **Address lookup**. The clipboard button checks the address format on your device. **Check balance** shares the address with the named provider. **Try example** checks a public example immediately.
 2. Choose **Follow this address** to share the address with the listed providers for ongoing read-only checks. You can follow a connected account without checking its balance first. **Follow example accounts** loads one public example on each network when your list is empty.
-3. Under [**Balances and activity**](balances.png), choose **ETH activity**, **BNB activity**, **SOL activity** or **BTC activity** on the coin’s card. Select a row to check its status, then **Open explorer** to see the network record.
-4. To check a transfer without following anyone, open [Wallet → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction), choose the network and paste the transaction ID or Solana signature.
+3. Under [**Balances and activity**](balances.png), choose **ETH activity**, **BNB activity**, **SOL activity** or **BTC activity** on the coin’s card. Select a row to check its status. **Open explorer** shows the network record. **Back to activity** restores your coin and search filters.
+4. To check a transfer without following anyone, open [Wallet → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction), choose the network and paste the transaction ID or Solana signature. On small screens, tap the magnifying glass next to **Wallet overview**.
 
-Followed accounts refresh every minute while Wallet is visible. **Refresh all** checks immediately. Each account shows up to ten recent transactions. BNB covers only the latest 32 blocks, so a quiet account may show no activity. Select the address to check older transactions in its explorer.
+Followed accounts refresh every minute while Wallet is visible. The main balance updates with the followed account when the network and address match. **Refresh all** checks immediately. Each account shows up to ten recent transactions. BNB covers only the latest 32 blocks, so a quiet account may show no activity. Select the address to check older transactions in its explorer.
 
 [![Coin balances and the selected ETH account’s recent activity](balances.png)](https://ezurumelijah.github.io/Kodofi/#wallet)
 
@@ -45,7 +45,7 @@ Token discovery is limited. Add missing contracts by address. Kodofi excludes un
 
 ## Prices and holdings
 
-[Prices](https://ezurumelijah.github.io/Kodofi/#prices) shows live USD prices and charts for BTC, ETH, SOL and AVAX from Coinbase Exchange. Test balances are separate. A missing or stale price prevents a combined estimate.
+[Prices](https://ezurumelijah.github.io/Kodofi/#prices) shows live USD prices and charts for BTC, ETH, SOL and AVAX from Coinbase Exchange. Each coin’s chart and percentage change follow the selected time period. Test balances are separate. A missing or stale price prevents a combined estimate.
 
 Enter your quantity and average USD cost per coin to see estimated value and unrealized P/L. Re-entering an asset replaces its position. The chart applies current quantities to historical prices over 24 hours, 7 days, 30 days or 90 days. It excludes fees, realized trades and test balances. Quantities and costs stay in tab memory until removed or reloaded. Only product and interval requests go to Coinbase.
 

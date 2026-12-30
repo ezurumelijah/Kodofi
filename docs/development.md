@@ -35,7 +35,7 @@ The original [offline payment example](offline-example.md) is available separate
 
 [The router](../src/app.ts) has three tabs. Wallet contains Send, Receive, Scan tokens, activity and transaction lookup. Swap is limited to Ethereum Sepolia. Prices works independently. Wallet, Send, Receive and Swap can keep a [signer](../src/testnet-ui.ts) on the same network. Navigation clears unfinished forms, quotes and monitoring. Changing networks, opening transaction details, Prices or Scan tokens releases the signer. An open wallet prompt can outlive a form. Check its status before trying again.
 
-The router keeps the selected address, transfer details and transaction ID out of navigation URLs. A direct link to `#transaction` opens an empty lookup. An activity row passes its network and ID to the lookup in memory. The bell keeps transfer notifications for this tab, including IDs returned after leaving Send or Swap. Wallet reads activity for explicitly followed addresses from network providers.
+The router keeps the selected address, transfer details and transaction ID out of navigation URLs. A direct link to `#transaction` opens an empty lookup. An activity row passes its network and ID to the lookup in memory. Returning from that record restores keyboard focus to the activity heading and preserves filters. The public address clipboard button validates locally and waits for a separate lookup action. The bell keeps transfer notifications for this tab, including IDs returned after leaving Send or Swap. Wallet reads activity for explicitly followed addresses from network providers.
 
 ## Networks and wallet connections
 

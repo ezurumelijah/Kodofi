@@ -4,11 +4,11 @@
 
 ## Navigation, balances and activity
 
-The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details releases the signer. Browser tests check Back and Forward, active tab labels, address retention and draft removal.
+The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details releases the signer. Browser tests check navigation, responsive layout, address retention and draft removal. The clipboard button reads only on request. Tests cover blocked access, invalid input and a delayed result after switching networks.
 
 **Follow this address** shares the selected public address with the listed providers. Wallet keeps an in-memory, read-only list with one public address per network. Polling runs once a minute while the Wallet overview is visible. Removing or replacing an address cancels outstanding requests. The offline payment example is built separately and excluded from the published wallet.
 
-[Browser checks](../test/mobile.browser.mjs) follow a connected address, advance time, check a changed balance, keep filters when opening a network record, then clear the account. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
+[Browser checks](../test/mobile.browser.mjs) follow a connected address, advance time, check the updated balance in both views, return to filtered activity after opening a record, then clear the account. A second test checks that a refresh cannot overwrite another address lookup. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
 
 ## BNB and swap checks
 
