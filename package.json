@@ -1,8 +1,8 @@
 {
   "name": "kodofi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "Apache-2.0",
-  "description": "Explore a simulated five-asset portfolio and replay wallet deposits through duplicate receipts, chain reorganizations and outages.",
+  "description": "Simulate wallet transfers with QR requests, network fee previews, session receipts and a five-asset portfolio.",
   "private": true,
   "type": "module",
   "engines": {
