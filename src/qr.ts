@@ -40,7 +40,12 @@ export function decodeRequest(pixels: Uint8ClampedArray, width: number, height: 
 }
 
 export function drawRequest(canvas: HTMLCanvasElement, payload: string) {
-  const { pixels, size } = qrPixels(payload);
+  readRequest(payload);
+  drawCode(canvas, payload);
+}
+
+export function drawCode(canvas: HTMLCanvasElement, uri: string) {
+  const { pixels, size } = renderPixels(uri);
   canvas.width = canvas.height = size;
   canvas.getContext("2d")!.putImageData(new ImageData(pixels, size, size), 0, 0);
 }

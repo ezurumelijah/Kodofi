@@ -246,3 +246,79 @@ test("opening the demo discards any later wallet result", async t => {
   assert.equal(await p.locator(".update-entry").count(), 0);
   assert.equal(await p.inputValue("#net-input"), "");
 });
+
+test("WalletConnect pairs two wallets, clears stale drafts on switch and removes private codes", async t => {
+  const p = await phone(t, android, 320);
+  const sdk = site + "walletconnect.js";
+  let loads = 0;
+  await p.route(sdk, route => {
+    loads++;
+    return route.fulfill({ contentType: "text/javascript", body: `
+      let i = 0;
+      window.closedSessions = [];
+      const sessions = new Map();
+      export const SignClient = { async init(options) {
+        if (options.telemetryEnabled || !options.storage || !options.projectId) throw Error();
+        return {
+          on() {}, off() {}, session: sessions, core: {pairing: {async disconnect() {}}},
+          async connect({optionalNamespaces: {eip155}}) {
+            const topic = String(++i);
+            const addr = "0x" + topic.repeat(40);
+            const expiry = Math.floor(Date.now()/1000) + 300;
+            return {
+              uri: "wc:" + topic.repeat(64) + "@2?relay-protocol=irn&symKey=" + "a".repeat(64) + "&expiryTimestamp=" + expiry,
+              approval: () => new Promise(resolve => {
+                window.approvePair = () => {
+                  const session = { topic, expiry, peer: {metadata: {name: "Test wallet " + topic}},
+                    namespaces: {eip155: {...eip155, accounts: [eip155.chains[0] + ":" + addr]}} };
+                  sessions.set(topic, session);
+                  resolve(session);
+                };
+              })
+            };
+          },
+          async disconnect({topic}) { window.closedSessions.push(topic); sessions.delete(topic); }
+        };
+      } };
+    ` });
+  });
+  await p.goto(site);
+  await p.tap("#net-connect");
+  assert.equal(loads, 0);
+  async function connect() {
+    await p.tap("#wc-open");
+    if (await p.isVisible("#wc-setup")) {
+      await p.fill("#wc-project", "1".repeat(32));
+      await p.tap("#wc-setup button");
+    }
+    await p.waitForSelector("#wc-qr");
+    assert(await p.locator("#wallet-dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+    assert.match(await p.getAttribute("#wc-trust", "href"), /^trust:\/\/wc\?uri=wc%3A/);
+    await p.evaluate(() => window.approvePair());
+    await p.waitForSelector("#wallet-dialog", { state: "hidden" });
+    assert.equal(await p.getAttribute("#wc-meta", "href"), null);
+    assert.equal(await p.locator("#wc-qr").evaluate(c => c.width), 0);
+  }
+  await connect();
+  assert.equal(await p.inputValue("#net-input"), "0x" + "1".repeat(40));
+  await p.tap("#wc-manage");
+  await connect();
+  assert.equal(await p.inputValue("#net-input"), "0x" + "2".repeat(40));
+  await p.tap("#net-send");
+  await p.fill("#sepolia-to", address);
+  await p.fill("#sepolia-amount", "0.1");
+  await p.tap("#wc-manage");
+  assert.equal(await p.locator(".wc-account").count(), 2);
+  await p.locator(".wc-account").first().tap();
+  assert.equal(await p.inputValue("#sepolia-to"), "");
+  assert.equal(await p.inputValue("#sepolia-amount"), "");
+  assert.equal(await p.textContent("#sepolia-from"), "0x" + "1".repeat(40));
+  await p.tap("#wc-manage");
+  await p.tap("#wc-clear");
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["1", "2"]);
+  assert.equal(await p.textContent("#net-connect"), "Connect wallet");
+  assert.equal(loads, 1);
+  await p.tap("[data-chain=devnet]");
+  await p.tap("#net-connect");
+  assert(await p.isHidden("#wc-open"));
+});

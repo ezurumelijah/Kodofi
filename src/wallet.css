@@ -14,9 +14,21 @@
 #wallet-dialog #metamask-fallback { margin-top: 0; }
 #wallet-mobile[inert] { opacity: .5; }
 #wallet-refresh:hover, .wallet-secondary:hover { text-decoration: underline; }
-.wallet-primary, .wallet-secondary, .extension-option { width: 100%; min-height: 44px; margin-top: 10px; padding: 10px; border-radius: 12px; }
-.extension-option { background: #f6f9f5; justify-content: space-between; border: 1px solid var(--line); padding-inline: 14px; overflow-wrap: anywhere; }
-.extension-option:hover { background: #eaf6e6; }
+#wc-options { margin-bottom: 14px; }
+#wc-open span, .wc-account span { margin-right: auto; text-align: left; min-width: 0; }
+#wc-options small { display: block; color: var(--muted); margin-top: 3px; font-weight: 450; }
+#wc-open .icon:first-child { width: 28px; height: 28px; color: #235f42; }
+#wc-list .row { flex-wrap: nowrap; }
+#wc-list .wc-remove { padding: 10px 2px; color: #913d25; font-size: 13px; min-height: 44px; }
+#wc-qr { display: block; margin: 12px auto 0; max-width: 100%; width: 252px; border: 1px solid var(--line); border-radius: 16px; }
+#wc-code #wc-expiry { text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+#wc-setup label { font-size: 14px; }
+#wc-panel input { width: 100%; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 6px; }
+#wc-manage { color: var(--green); margin: auto; min-height: 44px; }
+#wc-status:focus { outline: none; }
+.wallet-primary, .wallet-secondary, .extension-option, .wc-option { width: 100%; min-height: 44px; margin-top: 10px; padding: 10px; border-radius: 12px; }
+.extension-option, .wc-option { background: #f6f9f5; justify-content: space-between; border: 1px solid var(--line); padding-inline: 14px; overflow-wrap: anywhere; }
+.extension-option:hover, .wc-option:hover { background: #eaf6e6; }
 .wallet-primary { background: var(--lime); color: var(--ink); }
 .wallet-primary:hover { background: #abec68; }
 .wallet-secondary { color: var(--green); margin-top: 3px; }

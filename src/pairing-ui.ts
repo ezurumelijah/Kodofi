@@ -1,0 +1,199 @@
+import { element, find, icon } from "./ui.ts";
+import { pair, PairingError } from "./walletconnect.ts";
+import { projectId, relay } from "./relay.ts";
+import { drawCode } from "./qr.ts";
+import type { Connection } from "./wallets.ts";
+
+const dialog = find<HTMLDialogElement>("#wallet-dialog");
+const choices = find("#wallet-choices");
+const title = find("#wallet-title");
+const options = find("#wc-options");
+const list = find("#wc-list");
+const open = find<HTMLButtonElement>("#wc-open");
+const clear = find<HTMLButtonElement>("#wc-clear");
+const panel = find("#wc-panel");
+const status = find("#wc-status");
+const code = find("#wc-code");
+const canvas = find<HTMLCanvasElement>("#wc-qr");
+const meta = find<HTMLAnchorElement>("#wc-meta");
+const trust = find<HTMLAnchorElement>("#wc-trust");
+const copy = find<HTMLButtonElement>("#wc-copy");
+const field = find<HTMLInputElement>("#wc-uri");
+const back = find<HTMLButtonElement>("#wc-back");
+const retry = find<HTMLButtonElement>("#wc-retry");
+const setup = find<HTMLFormElement>("#wc-setup");
+const project = find<HTMLInputElement>("#wc-project");
+const wallets = new Set<Connection>();
+let refresh: (() => void) | undefined;
+let configured = projectId;
+
+export function forgetWallet(wallet: Connection) {
+  wallets.delete(wallet);
+  wallet.release();
+}
+export function disconnectPaired() {
+  for (const wallet of wallets) forgetWallet(wallet);
+}
+
+export function pairingChooser(enabled: boolean, active: Connection | undefined, selected: (session: Connection) => void,
+  invalidated: (session: Connection) => void, hideMessage: () => void) {
+  let controller: AbortController | undefined;
+  let timer: number | undefined;
+  let timeout: number | undefined;
+  const other = find("#wallet-other");
+  options.hidden = !enabled;
+  other.hidden = !!active;
+  const heading = active ? "Manage wallets" : "Connect wallet";
+  function cancel() {
+    controller?.abort();
+    controller = undefined;
+    clearTimeout(timeout);
+    clearInterval(timer);
+    canvas.width = canvas.height = 0;
+    code.hidden = setup.hidden = field.hidden = retry.hidden = true;
+    copy.onclick = null;
+    field.value = project.value = "";
+    meta.removeAttribute("href");
+    trust.removeAttribute("href");
+    status.textContent = "";
+  }
+  function choose(wallet: Connection) {
+    dialog.close();
+    selected(wallet);
+  }
+  function render() {
+    title.textContent = heading;
+    clear.hidden = !wallets.size;
+    find("#wc-label").textContent = wallets.size ? "Pair another wallet"
+      : configured ? "Scan a QR code or open a wallet app" : "Developer setup required";
+    list.replaceChildren(...Array.from(wallets, wallet => {
+      const row = element("div", "row");
+      const pick = element("button", "wc-option wc-account");
+      const address = wallet.address;
+      const name = wallet.paired!.name;
+      const label = element("span", "", name);
+      label.append(element("small", "", address.slice(0, 8) + "…" + address.slice(-6) +
+        (wallet === active ? " · Active" : "")));
+      pick.append(label, icon("chevron"));
+      pick.title = address;
+      pick.onclick = () => { if (wallets.has(wallet)) choose(wallet); };
+      const remove = element("button", "wc-remove", "Disconnect");
+      remove.setAttribute("aria-label", "Disconnect " + name + " " + address.slice(-6));
+      remove.onclick = () => {
+        forgetWallet(wallet);
+        if (active === wallet) { dialog.close(); invalidated(wallet); }
+        else render();
+      };
+      row.append(pick, remove);
+      return row;
+    }));
+  }
+  function backToChoices() {
+    cancel();
+    panel.hidden = true;
+    choices.hidden = false;
+    render();
+    open.focus();
+  }
+  function failure(message: string) {
+    cancel();
+    status.textContent = message;
+    retry.hidden = false;
+    status.focus();
+  }
+  async function begin() {
+    cancel();
+    hideMessage();
+    choices.hidden = true;
+    panel.hidden = false;
+    title.textContent = "WalletConnect";
+    status.focus();
+    if (!window.isSecureContext || !/^https?:$/.test(location.protocol)) {
+      status.textContent = "Use Kodofi over HTTPS or localhost for WalletConnect. Local wallets still work offline.";
+      return;
+    }
+    if (!configured) {
+      setup.hidden = false;
+      status.textContent = "WalletConnect needs a project for this site. You can go back to use MetaMask directly. Developers can supply a public Project ID for this tab. Never enter a private key or recovery phrase.";
+      return;
+    }
+    const gate = controller = new AbortController();
+    const current = () => dialog.open && controller === gate && !gate.signal.aborted;
+    status.textContent = "Connecting to the WalletConnect relay…";
+    timeout = window.setTimeout(() => {
+      if (current()) failure("Relay unavailable. Check your connection and try again.");
+    }, 25_000);
+    let session: Connection | undefined;
+    try {
+      const client = await relay(configured);
+      if (!current()) return;
+      session = await pair(client, gate.signal, (uri, expires) => {
+        if (!current()) { gate.abort(); return; }
+        clearTimeout(timeout);
+        drawCode(canvas, uri);
+        code.hidden = false;
+        const tick = () => {
+          const seconds = Math.ceil((expires - Date.now()) / 1000);
+          if (seconds <= 0) return failure("Pairing code expired. Generate a new code.");
+          find("#wc-expiry").textContent = "Expires in " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        };
+        status.textContent = "Scan with a WalletConnect wallet or open an app on this device. Approve Sepolia, then return to Kodofi.";
+        meta.href = "metamask://wc?uri=" + encodeURIComponent(uri);
+        trust.href = "trust://wc?uri=" + encodeURIComponent(uri);
+        copy.textContent = "Copy pairing URI";
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(uri);
+            if (current()) copy.textContent = "Copied · Paste only in your wallet";
+          } catch {
+            if (!current()) return;
+            field.hidden = false;
+            field.value = uri;
+            field.select();
+          }
+        };
+        timer = window.setInterval(tick, 1000);
+        tick();
+      }, () => {
+        if (!session) return;
+        wallets.delete(session);
+        refresh?.();
+        invalidated(session);
+      });
+      if (!current()) { session.release(); return; }
+      wallets.add(session);
+      cancel();
+      choose(session);
+    } catch (error) {
+      if (!current()) return;
+      const reason = (error as { code?: number } | null)?.code;
+      failure(error instanceof PairingError ? error.message
+        : reason === 4001 || reason === 5000 ? "Your wallet declined the connection."
+        : "Pairing failed. Check your wallet, Sepolia support and connection, then try again.");
+    }
+  }
+  if (enabled) {
+    refresh = () => { if (!choices.hidden) render(); };
+    render();
+    open.onclick = retry.onclick = () => void begin();
+    setup.onsubmit = e => {
+      e.preventDefault();
+      if (setup.hidden || !/^[a-f0-9]{32}$/i.test(project.value)) return;
+      configured = project.value;
+      void begin();
+    };
+    back.onclick = backToChoices;
+    clear.onclick = () => {
+      disconnectPaired();
+      if (active) { dialog.close(); invalidated(active); }
+      else render();
+    };
+  }
+  return () => {
+    refresh = undefined;
+    cancel();
+    other.hidden = panel.hidden = true;
+    list.replaceChildren();
+    open.onclick = clear.onclick = back.onclick = retry.onclick = setup.onsubmit = null;
+  };
+}

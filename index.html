@@ -288,6 +288,7 @@
         <div id="net-wallet">
           <div class="or">or</div>
           <button id="net-connect" aria-haspopup="dialog">Connect wallet</button>
+          <button id="wc-manage" aria-haspopup="dialog" hidden>Manage wallets</button>
           <p id="local-session" hidden>Kodofi test wallet · Locks after 5 minutes of inactivity</p>
           <button id="switch-account" hidden>Switch account</button>
           <p id="net-extension"></p>
@@ -439,6 +440,16 @@
     </div>
     <div id="wallet-network" class="flex"></div>
     <div id="wallet-choices">
+      <div id="wc-options" hidden>
+        <div id="wc-list"></div>
+        <button type="button" id="wc-open" class="wc-option">
+          <svg class="icon" aria-hidden="true"><use href="#qr"/></svg>
+          <span>WalletConnect<small id="wc-label">Pair a mobile wallet</small></span>
+          <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
+        </button>
+        <button type="button" id="wc-clear" class="wallet-secondary" hidden>Disconnect all paired wallets</button>
+      </div>
+      <div id="wallet-other">
       <div class="row wallet-subhead"><h3 id="wallet-subtitle">Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
       <div id="wallet-options"></div>
       <p id="wallet-help"></p>
@@ -460,6 +471,28 @@
         <button class="wallet-secondary" id="local-restore">Restore encrypted backup</button>
         <button class="wallet-secondary" id="local-backup">Download encrypted backup</button>
       </div>
+      </div>
+    </div>
+    <div id="wc-panel" hidden>
+      <p id="wc-status" role="status" tabindex="-1"></p>
+      <form id="wc-setup" hidden autocomplete="off">
+        <label for="wc-project">Public Reown Project ID</label>
+        <input id="wc-project" maxlength="32" pattern="[0-9a-fA-F]{32}" required autocapitalize="off" spellcheck="false">
+        <button class="wallet-primary">Start pairing</button>
+      </form>
+      <div id="wc-code" hidden>
+        <canvas id="wc-qr" role="img" aria-label="Private WalletConnect pairing code"></canvas>
+        <p id="wc-expiry"></p>
+        <div class="flex" id="wc-apps">
+          <a id="wc-meta" class="wallet-primary" rel="noreferrer noopener">MetaMask</a>
+          <a id="wc-trust" class="wallet-primary" rel="noreferrer noopener">Trust Wallet</a>
+        </div>
+        <button type="button" id="wc-copy" class="wallet-secondary">Copy pairing URI</button>
+        <input id="wc-uri" readonly hidden aria-label="Private pairing URI">
+        <p class="local-caution">Keep the code private. Approve only Kodofi on Sepolia. Pairing does not send funds.</p>
+      </div>
+      <button type="button" id="wc-retry" class="wallet-primary" hidden>Try again</button>
+      <button type="button" id="wc-back" class="wallet-secondary">Back to wallets</button>
     </div>
     <form id="local-form" hidden>
       <p id="local-intro"></p>

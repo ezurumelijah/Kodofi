@@ -3,6 +3,7 @@ import { chains, explorerLink, lookup, networkClient, publicId, type Chain, type
 import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
 import { checkEthereum, type Connection } from "./wallets.ts";
 import { chooseWallet } from "./connect-ui.ts";
+import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
 import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
@@ -18,6 +19,7 @@ const input = find<HTMLInputElement>("#net-input");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
 const switchAccount = find<HTMLButtonElement>("#switch-account");
+const manage = find<HTMLButtonElement>("#wc-manage");
 const example = find<HTMLButtonElement>("#net-example");
 const link = find<HTMLAnchorElement>("#net-explorer");
 const copy = find<HTMLButtonElement>("#net-copy");
@@ -83,8 +85,11 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
 
 function connectionLabel() {
   const info = find("#local-session");
-  info.hidden = switchAccount.hidden = !connection?.local;
-  info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity" : "";
+  switchAccount.hidden = !connection?.local;
+  manage.hidden = !connection?.paired;
+  info.hidden = !connection?.local && !connection?.paired;
+  info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity"
+    : connection?.paired ? connection.paired.name + " via WalletConnect · Until " + new Date(connection.paired.expiry).toLocaleTimeString() : "";
   connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
 }
 
@@ -95,7 +100,8 @@ function reset(keepWallet = false) {
   tracking = null;
   if (!keepWallet) {
     recheck?.abort();
-    connection?.release();
+    if (!connection?.paired) connection?.release();
+    if (kind === "tx" || chain !== "sepolia") disconnectPaired();
     connection = null;
   }
   input.value = connection?.address ?? "";
@@ -131,7 +137,7 @@ function reset(keepWallet = false) {
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
       : chain === "devnet"
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
-      : "The connected wallet checks fees and submits approved transfers. Kodofi uses PublicNode for its local wallet and public transaction lookups."
+      : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
     : "Checking sends the " + identifier + " to " + net.service +
     (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
   resetReceive(receiving, chain, connection, id => openRecord(chain, id));
@@ -285,9 +291,32 @@ switchAccount.onclick = () => {
   reset();
   connectButton.click();
 };
+function pairingEnded(session: Connection) {
+  if (connection !== session) return;
+  find<HTMLDialogElement>("#wallet-dialog").close();
+  connection = null;
+  reset();
+  announce("WalletConnect session ended. Select Connect wallet to continue.");
+}
+manage.onclick = () => {
+  const previous = connection;
+  if (!previous?.paired) return;
+  chooseWallet(chain, () => {}, next => {
+    if (previous !== connection) { forgetWallet(next); return; }
+    if (previous === next) return;
+    connection = next;
+    reset(true);
+    announce("Wallet switched. Check the address before continuing.");
+  }, pairingEnded, previous);
+};
 connectButton.onclick = () => {
   if (connection) {
     const local = !!connection.local;
+    if (connection.paired) {
+      forgetWallet(connection);
+      pairingEnded(connection);
+      return;
+    }
     reset();
     announce(local ? "Wallet locked." : "Account cleared from Kodofi. Manage site permissions in your wallet.");
     return;
@@ -301,7 +330,7 @@ connectButton.onclick = () => {
     announce(current.local ? "Wallet locked after 5 minutes of inactivity." : "Wallet or network changed. Reconnect to check this account.");
   }, session => {
     if (revision !== version) {
-      session.release();
+      forgetWallet(session);
       return;
     }
     current = connection = session;
@@ -316,7 +345,7 @@ connectButton.onclick = () => {
     } else if (action === "send") {
       attachSigner(session);
     } else announce("Connected. Select Check balance to look up this public address.");
-  });
+  }, pairingEnded);
 };
 
 for (const button of networkButtons) button.onclick = () => {
@@ -355,6 +384,7 @@ find<HTMLFormElement>("#net-form").onsubmit = event => {
 };
 
 export function leaveTestnets() {
+  disconnectPaired();
   action = "lookup";
   chain = "sepolia";
   kind = "address";

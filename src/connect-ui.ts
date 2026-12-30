@@ -3,6 +3,7 @@ import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask
   type Choice, type Connection, type Providers } from "./wallets.ts";
 import { element, find, icon } from "./ui.ts";
 import { setupLocal } from "./local-ui.ts";
+import { pairingChooser } from "./pairing-ui.ts";
 
 const dialog = find<HTMLDialogElement>("#wallet-dialog");
 const choices = find("#wallet-choices");
@@ -32,7 +33,8 @@ export function showMessage(text = "") {
   if (text && dialog.open) message.scrollIntoView({ block: "nearest" });
 }
 
-export function chooseWallet(chain: Chain, changed: () => void, selected: (session: Connection) => void) {
+export function chooseWallet(chain: Chain, changed: () => void, selected: (session: Connection) => void,
+  invalidated: (session: Connection) => void, activeWallet?: Connection) {
   finish?.();
   const net = chains[chain];
   const wallet = chain === "sepolia" ? "an Ethereum wallet such as MetaMask" : net.wallet;
@@ -62,7 +64,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
 
   let displayed: Choice[] = [];
   function list(automatic = false) {
-    if (!dialog.open || choices.hidden || lifetime.signal.aborted || (automatic && (pending || !switchButton.hidden))) return;
+    if (activeWallet || !dialog.open || choices.hidden || lifetime.signal.aborted || (automatic && (pending || !switchButton.hidden))) return;
     const available = extensionChoices(chain, window as Providers, discover, !automatic);
     if (automatic && available.length === displayed.length && available.every((choice, i) =>
       choice.name === displayed[i]?.name && choice.providers.ethereum === displayed[i]?.providers.ethereum)) return;
@@ -158,7 +160,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   };
   dialog.showModal();
   list();
-  if (chain === "sepolia") {
+  if (!activeWallet && chain === "sepolia") {
     // The in-app webview can inject its provider after this dialog has opened.
     const rescan = () => {
       clearTimeout(discoveryTimer);
@@ -174,7 +176,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
       lifetime.signal.addEventListener("abort", () => { clearInterval(probe); clearTimeout(stop); }, { once: true });
     }
   }
-  const cleanup = setupLocal(chain, changed, selected, showMessage);
+  const cleanup = activeWallet ? undefined : setupLocal(chain, changed, selected, showMessage);
+  const cleanupPairing = pairingChooser(chain === "sepolia", activeWallet, selected, invalidated, showMessage);
   finish = () => {
     finish = undefined;
     lifetime.abort();
@@ -182,7 +185,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     clearTimeout(discoveryTimer);
     copy.onclick = refresh.onclick = null;
     dialog.oncancel = dialog.onclose = null;
-    cleanup();
+    cleanupPairing();
+    cleanup?.();
     cancel();
   };
   dialog.onclose = () => { if (!dialog.open) finish?.(); };

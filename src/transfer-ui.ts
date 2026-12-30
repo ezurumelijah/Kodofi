@@ -276,6 +276,7 @@ approve.onclick = async () => {
   approve.disabled = true;
   edit.hidden = true;
   guide.textContent = local ? "Checking the transfer and signing locally. Keep this page open."
+    : connected?.paired ? "Open your paired wallet to review the Sepolia request. Return here after approval. Leaving cannot cancel a prompt."
     : "Check the request in your wallet. Leaving this view cannot cancel a wallet prompt.";
   try {
     const result = local ? await local.approve(secret, signal, current.expires, async () => current.submit())
