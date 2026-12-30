@@ -71,7 +71,7 @@ function endSession(client: PairingClient, topic: string) {
 
 // Separate the relay from balance and fee checks. Only the final reviewed
 // Sepolia transaction can reach a wallet. Never forward an arbitrary method.
-function pairedWallet(client: PairingClient, initial: Session, changed: () => void, read: typeof fetch): Connection {
+function pairedWallet(client: PairingClient, initial: Session, changed: () => void, read: typeof fetch, closePairing: () => void): Connection {
   const topic = initial.topic;
   const address = permitted(initial.namespaces);
   const lifetime = new AbortController();
@@ -107,6 +107,7 @@ function pairedWallet(client: PairingClient, initial: Session, changed: () => vo
     client.off("session_event", event);
     client.off("session_update", updated);
     if (remote) endSession(client, topic);
+    closePairing();
     if (notify) changed();
   }
   function active() {
@@ -146,13 +147,13 @@ export async function pair(client: PairingClient, signal: AbortSignal, display: 
   const { uri, approval } = await client.connect(proposal);
   const result = approval();
   let details: ReturnType<typeof pairingDetails> | undefined;
-  let abandoned = false;
-  function cancel() {
-    if (abandoned) return;
-    abandoned = true;
+  let closed = false;
+  function closePairing() {
+    if (closed) return;
+    closed = true;
     if (details) void client.core.pairing.disconnect({ topic: details.topic }).catch(() => {});
   }
-  signal.addEventListener("abort", cancel, { once: true });
+  signal.addEventListener("abort", closePairing, { once: true });
   try {
     if (!uri) throw new PairingError("No pairing code received. Try again.");
     details = pairingDetails(uri);
@@ -161,13 +162,13 @@ export async function pair(client: PairingClient, signal: AbortSignal, display: 
     const session = await result;
     signal.throwIfAborted();
     if (Date.now() >= details.expiry) throw new PairingError("Pairing code expired. Try again.");
-    return pairedWallet(client, session, changed, read);
+    return pairedWallet(client, session, changed, read, closePairing);
   } catch (error) {
-    cancel();
+    closePairing();
     // Closing the dialog does not dismiss an approval already shown on a phone.
     void result.then(session => endSession(client, session.topic), () => {});
     throw error;
   } finally {
-    signal.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", closePairing);
   }
 }

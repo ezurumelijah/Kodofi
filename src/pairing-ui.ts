@@ -65,7 +65,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     title.textContent = heading;
     clear.hidden = !wallets.size;
     find("#wc-label").textContent = wallets.size ? "Pair another wallet"
-      : configured ? "Scan a QR code or open a wallet app" : "Developer setup required";
+      : configured ? "Scan a QR code or open a wallet app" : "Pair with a Reown Project ID";
     list.replaceChildren(...Array.from(wallets, wallet => {
       const row = element("div", "row");
       const pick = element("button", "wc-option wc-account");
@@ -97,7 +97,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
   }
   function failure(message: string) {
     cancel();
-    status.textContent = message;
+    status.textContent = message + (projectId ? "" : " Reload the page to change the Project ID.");
     retry.hidden = false;
     status.focus();
   }
@@ -114,7 +114,7 @@ export function pairingChooser(enabled: boolean, active: Connection | undefined,
     }
     if (!configured) {
       setup.hidden = false;
-      status.textContent = "WalletConnect needs a project for this site. You can go back to use MetaMask directly. Developers can supply a public Project ID for this tab. Never enter a private key or recovery phrase.";
+      status.textContent = "WalletConnect isn’t configured for this site yet. Go back to use MetaMask directly, or enter your public Reown Project ID for this tab. Never enter a private key or recovery phrase.";
       return;
     }
     const gate = controller = new AbortController();

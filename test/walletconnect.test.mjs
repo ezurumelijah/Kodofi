@@ -70,6 +70,17 @@ test("cancellation ignores and disconnects late approvals, including before a co
   }
 });
 
+test("disconnect releases both the signing session and its pairing exactly once", async () => {
+  const f = fixture();
+  const wallet = await f.start();
+  wallet.release();
+  wallet.release();
+  assert.deepEqual(f.state.sessions, [topic]);
+  assert.deepEqual(f.state.pairings, [pairing]);
+  assert.equal(f.client.eventNames().length, 0);
+  await assert.rejects(wallet.ethereum.request({ method: "eth_accounts" }), { name: "AbortError" });
+});
+
 test("wrong chain, zero account, missing permission and expired sessions cannot connect", async () => {
   for (const change of [s => s.namespaces.eip155.accounts = ["eip155:1:" + from],
     s => s.namespaces.eip155.accounts = [network + ":0x" + "0".repeat(40)],
@@ -94,6 +105,7 @@ test("account, network, permission, expiry and remote disconnect events invalida
     f.client.emit(event, { topic, params });
     f.client.emit(event, { topic, params });
     assert.equal(f.state.changed, 1);
+    assert.deepEqual(f.state.pairings, [pairing]);
     assert.deepEqual(f.client.eventNames(), []);
     await assert.rejects(wallet.ethereum.request({ method: "eth_accounts" }));
   }
