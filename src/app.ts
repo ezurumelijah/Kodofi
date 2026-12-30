@@ -1,5 +1,6 @@
 import { format, project, TARGET, units } from "./transfer.ts";
 import { scenarios } from "./scenarios.ts";
+import { OPENING_USDC } from "./portfolio.ts";
 
 function find<T extends Element = HTMLElement>(selector: string) {
   const element = document.querySelector<T>(selector);
@@ -8,7 +9,7 @@ function find<T extends Element = HTMLElement>(selector: string) {
 }
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
-const opening = units("1240.50");
+const opening = OPENING_USDC;
 let amount = units("125");
 let active = 0;
 let cursor = 0;
