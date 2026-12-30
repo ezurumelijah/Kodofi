@@ -1,18 +1,18 @@
-# Kodofi · Transfer simulator
+# Kodofi · Wallet dashboard and transfer simulator
 
-[**Try the live demo**](https://ezurumelijah.github.io/Kodofi/) · [Read the model](src/transfer.ts) · [Explore the tests](test/transfer.test.mjs) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
+[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Explore the tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
-A wallet receives the same deposit notification twice. Should the balance change twice?
+Kodofi lets you explore a five-asset wallet and see exactly when a pending deposit changes its value. The TypeScript demo runs in the browser using simulated prices, balances and network events. It has no wallet connection, signing keys or live transactions.
 
-Kodofi is a wallet project in development. This public TypeScript prototype shows how one deposit moves from pending to available when network messages arrive twice, a block disappears, or a provider goes offline. The demonstration runs in your browser with synthetic data. It has no wallet connection, signing keys or live transactions.
-
-[![Kodofi showing 125 USDC pending after a duplicate notification, with 1,240.50 USDC still available](preview.png)](https://ezurumelijah.github.io/Kodofi/)
+[![Kodofi wallet with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/)
 
 ## Try it in a minute
 
-Select **Chain reorg** and choose **Next event**. Watch the pending 125 USDC disappear when the network removes block A. Step forward again and the deposit returns in block B. Only after the third confirmation does the available balance move from **1,240.50 to 1,365.50 USDC**.
+1. Switch the chart from **30D** to **24H**. Drag across the chart or use the arrow keys to inspect a point. Select an asset to see its price, quantity, share and daily range.
+2. Open **Pending · 125.00 USDC**. Choose **Chain reorg**, then **Next event**. The pending amount disappears when block A is removed. The available portfolio stays at **$24,936.08**.
+3. Step forward until the transfer settles in block B. Return to **Overview**. The portfolio is now **$25,061.08**. Stepping back in the simulator reverses the change. The earlier chart points stay the same.
 
-Select the pencil beside the amount to replay with as little as 0.000001 USDC. Use **Offline copy** in the live demo to save the page as a single HTML file.
+Use the pencil in the simulator to change the deposit. On the dashboard, the eye button masks portfolio amounts while leaving prices and percentage shares visible. The simulator shows its own example amounts. Refreshing resets the session. **Offline copy** saves both views as a single HTML file.
 
 | Scenario | What to watch for |
 | --- | --- |
@@ -21,6 +21,10 @@ Select the pencil beside the amount to replay with as little as 0.000001 USDC. U
 | Network outage | The wallet marks its last balance as stale. Only a fresh snapshot clears the warning. |
 
 ## How it works
+
+The [portfolio model](src/portfolio.ts) values BTC, ETH, SOL, USDC and AVAX in integer base units. It rounds each position to the nearest cent before adding the values. The allocation ring distributes leftover tenths of a percent by largest remainder so the displayed weights sum to 100.0%.
+
+The [charts](src/chart.ts) sample a fixed fictional history ending December 29, 2026 at 12:00 UTC. The same timestamp returns the same price across time ranges. USDC stays fixed at $1. The portfolio chart measures **balance change**, including any settled deposit at the final point. The individual asset charts measure **unit price change**. The [portfolio tests](test/portfolio.test.mjs) check that the charts and holdings agree.
 
 The [scenario definitions](src/scenarios.ts) provide an ordered sequence of observations for one transfer. The [projection function](src/transfer.ts) replays the selected history and returns a balance, confirmation count, block identity and connection status. The [interface](src/app.ts) only selects the events and draws the result. Going back one step means replaying a shorter history.
 
@@ -44,7 +48,7 @@ Open `dist/index.html` in a browser. No web server, API key or database is requi
 
 ## Scope and next steps
 
-This repository contains the standalone simulator. The three-confirmation rule is an illustrative policy for a fictional network. The model assumes that an upstream service has already identified one transfer and ordered its observations. It does not establish chain consensus, reconcile multiple accounts or provide a production ledger.
+The three-confirmation rule is an illustrative policy for a fictional network. The model assumes that an upstream service has already identified one transfer and ordered its observations. It does not establish chain consensus, reconcile multiple accounts or provide a production ledger.
 
 The next milestone is to track two simultaneous deposits, give each a stable identity and test what happens when their updates interleave. A second milestone is to recover the same balances after a restart by replaying a persisted event log.
 
