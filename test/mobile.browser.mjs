@@ -315,6 +315,58 @@ test("lookalike recipient and disproportionate gas require fresh acknowledgement
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("token scan excludes an imitation USDC, rejects a wrong network and clears results when edited", async t => {
+  const p = await phone(t, android, 320);
+  const endpoints = {
+    "ethereum-sepolia.publicnode.com": "0xaa36a7",
+    "sepolia.base.org": "0x14a34",
+    "sepolia.optimism.io": "0xaa37dc",
+  };
+  const calls = [];
+  let wrongNetwork = false;
+  const word = n => "0x" + n.toString(16).padStart(64, "0");
+  for (const [host, id] of Object.entries(endpoints)) {
+    await p.route("https://" + host + "/**", r => {
+      const { method, params } = r.request().postDataJSON();
+      calls.push([host, method]);
+      let result;
+      if (method === "eth_chainId") result = wrongNetwork && id === "0x14a34" ? "0x1" : id;
+      else if (method === "eth_blockNumber") result = "0x201";
+      else if (method === "eth_getBalance") result = "0xde0b6b3a7640000";
+      else if (method === "eth_getLogs") result = [];
+      else if (method === "eth_call") {
+        const { data } = params[0];
+        result = data === "0x95d89b41" ? "0x" + "55534443".padEnd(64, "0") :
+          data === "0x313ce567" ? word(6) : word(1000000);
+      }
+      return r.fulfill({ json: { jsonrpc: "2.0", id: 1, result }, headers: { "access-control-allow-origin": "*" } });
+    });
+  }
+  await p.goto(site + "#portfolio");
+  await p.tap('#portfolio a[href="#tokens"]');
+  await p.fill("#token-owner", address);
+  await p.tap("#custom-tokens summary");
+  await p.fill("#custom-contract", "0x" + "7".repeat(40));
+  await p.tap("#custom-form button");
+  assert.equal(calls.length, 0);
+  await p.tap("#scan-start");
+  await p.waitForSelector("#token-results small");
+  assert.match(await p.innerText("#token-results"), /Unverified token/);
+  assert.deepEqual(await p.locator("#token-totals strong").allTextContents(), ["3", "3", "0.000000000003"]);
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  calls.length = 0;
+  wrongNetwork = true;
+  await p.tap("#scan-start");
+  await p.waitForSelector("#scan-start:enabled");
+  assert.match(await p.innerText("#scan-status"), /2 of 3/);
+  assert.deepEqual(calls.filter(([h]) => h === "sepolia.base.org"), [["sepolia.base.org", "eth_chainId"]]);
+  assert.deepEqual(await p.locator("#token-totals strong").allTextContents(), Array(3).fill("Incomplete"));
+  await p.fill("#token-owner", "");
+  assert.equal(await p.innerText("#token-results"), "");
+  await p.tap("#token-clear");
+  assert.equal(await p.locator("#custom-list code").count(), 0);
+});
+
 test("markets show manual holdings separately, redact partial totals and clear entries on entering Demo", async t => {
   const p = await phone(t, android, 320);
   const urls = [];

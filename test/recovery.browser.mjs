@@ -91,6 +91,7 @@ test("offline phrase confirmation, recovery, password change and import into a c
     await p.goto(new URL("../dist/recovery.html", import.meta.url).href);
     await p.click("#generate");
     assert.equal(await p.locator("#words li").count(), 12);
+    const unrelated = (await p.locator("#words li").allTextContents()).join(" ");
     await p.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     assert.equal(await p.locator("#words li").count(), 0);
     await p.selectOption("#size", "24");
@@ -105,6 +106,10 @@ test("offline phrase confirmation, recovery, password change and import into a c
     await p.fill("#phrase", "invalid");
     await p.click("#seal");
     assert.match(await p.innerText("#error"), /spelling/);
+    assert(await p.isHidden("#ready"));
+    await p.fill("#phrase", unrelated);
+    await p.click("#seal");
+    assert.match(await p.innerText("#error"), /do not match/);
     assert(await p.isHidden("#ready"));
     async function prepare() {
       await p.click("#seal");
