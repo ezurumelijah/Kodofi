@@ -274,6 +274,7 @@
           <div class="or">or</div>
           <button id="net-connect" aria-haspopup="dialog">Connect wallet</button>
           <p id="local-session" hidden>Kodofi test wallet · Locks after 5 minutes of inactivity</p>
+          <button id="switch-account" hidden>Switch account</button>
           <p id="net-extension"></p>
         </div>
         <p id="net-notice" role="status" hidden></p>
@@ -401,7 +402,9 @@
       <div id="local-options" hidden>
         <h3>Kodofi test wallet</h3>
         <p id="local-help"></p>
+        <select id="local-account" aria-label="Select local account" hidden></select>
         <button class="wallet-primary" id="local-open"></button>
+        <button class="wallet-secondary" id="local-add" hidden>Create another account</button>
         <button class="wallet-secondary" id="local-restore">Restore encrypted backup</button>
         <button class="wallet-secondary" id="local-backup">Download encrypted backup</button>
       </div>

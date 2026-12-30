@@ -94,10 +94,10 @@ export function unlockVault(backup: string, password: string) {
   return withVault(backup, password, addresses);
 }
 
-// IndexedDB add is atomic across tabs. A second creation or restore cannot
-// overwrite an existing wallet, even if both dialogs opened while it was empty.
+// Keep the v1.0 record and backup format intact. Allocate the next account
+// inside the write transaction so two open tabs cannot overwrite each other.
 function storage(backup?: string) {
-  return new Promise<string | undefined>((resolve, reject) => {
+  return new Promise<string[]>((resolve, reject) => {
     const request = indexedDB.open("kodofi-test-wallet", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("wallet");
     let blocked = false;
@@ -111,15 +111,31 @@ function storage(backup?: string) {
       try {
         const tx = db.transaction("wallet", backup ? "readwrite" : "readonly");
         const store = tx.objectStore("wallet");
-        const operation = backup ? store.add(backup, format) : store.get(format);
-        tx.oncomplete = () => resolve(backup ?? operation.result);
-        tx.onabort = () => reject(new VaultError(tx.error?.name === "ConstraintError"
-          ? "A wallet already exists. Close and reopen Connect wallet." : "Could not access local wallet storage."));
+        const read = store.getAll();
+        let list: string[] = [];
+        let problem = "Could not access local wallet storage.";
+        read.onsuccess = () => {
+          list = read.result;
+          if (!backup) return;
+          try {
+            const encrypted = JSON.parse(backup).data;
+            if (list.some(item => JSON.parse(item).data === encrypted)) {
+              problem = "This backup already exists. Select its account to unlock it.";
+              tx.abort();
+              return;
+            }
+            const key = list.length ? format + "-" + String(list.length).padStart(8, "0") : format;
+            store.add(backup, key);
+            list.push(backup);
+          } catch { tx.abort(); }
+        };
+        tx.oncomplete = () => resolve(list);
+        tx.onabort = () => reject(new VaultError(problem));
       } catch { reject(new VaultError("Wallet storage is unavailable in this browser.")); }
       finally { db.close(); }
     };
   });
 }
 
-export const readVault = () => storage();
-export const saveVault = (backup: string) => storage(backup);
+export const readVaults = () => storage();
+export const saveVault = async (backup: string) => (await storage(backup)).length;

@@ -35,7 +35,7 @@ export type SolanaSigner = {
 export type LocalApproval = {
   approve<T>(password: string, signal: AbortSignal, expires: number, submit: () => Promise<T>): Promise<T>;
 };
-export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; local?: LocalApproval };
+export type Connection = { address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; local?: LocalApproval; account?: number };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 const devnet = "solana:devnet";

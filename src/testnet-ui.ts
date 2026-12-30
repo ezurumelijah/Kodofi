@@ -15,6 +15,7 @@ const receive = find<HTMLButtonElement>("#net-receive");
 const input = find<HTMLInputElement>("#net-input");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
+const switchAccount = find<HTMLButtonElement>("#switch-account");
 const example = find<HTMLButtonElement>("#net-example");
 const link = find<HTMLAnchorElement>("#net-explorer");
 const copy = find<HTMLButtonElement>("#net-copy");
@@ -70,6 +71,13 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
   void run();
 }
 
+function connectionLabel() {
+  const info = find("#local-session");
+  info.hidden = switchAccount.hidden = !connection?.local;
+  info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity" : "";
+  connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
+}
+
 function reset(keepWallet = false) {
   const sending = action === "send";
   const receiving = action === "receive";
@@ -105,8 +113,7 @@ function reset(keepWallet = false) {
     : chain === "signet" ? "Signet and Bitcoin testnet share address formats. Only Signet is queried."
     : "Only " + net.label + " is queried, even if the address also exists on mainnet.";
   find("#net-wallet").hidden = !balance;
-  find("#local-session").hidden = !connection?.local;
-  connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
+  connectionLabel();
   connectButton.disabled = false;
   find("#net-extension").textContent = "Use a Kodofi test wallet or connect " + (chain === "sepolia" ? "an Ethereum wallet." : net.wallet + ".");
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
@@ -228,6 +235,10 @@ async function run(background = false) {
   }
 }
 
+switchAccount.onclick = () => {
+  reset();
+  connectButton.click();
+};
 connectButton.onclick = () => {
   if (connection) {
     const local = !!connection.local;
@@ -252,8 +263,7 @@ connectButton.onclick = () => {
     input.value = session.address;
     input.readOnly = true;
     example.hidden = true;
-    find("#local-session").hidden = !session.local;
-    connectButton.textContent = session.local ? "Lock wallet" : "Disconnect";
+    connectionLabel();
     if (action === "receive") {
       reset(true);
       if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });

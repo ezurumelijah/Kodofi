@@ -25,6 +25,8 @@
 #local-addresses { padding: 12px; background: #f3f7f2; border-radius: 12px; font-size: 13px; }
 #local-addresses code { display: block; margin: 4px 0 9px; font-size: 12px; overflow-wrap: anywhere; }
 #local-session { text-align: center; font-size: 13px; }
+#local-account { width: 100%; font: inherit; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+#switch-account { margin: 0 auto; color: var(--green); font-size: 14px; padding: 5px; }
 @media (max-width: 420px) {
   #wallet-dialog { padding: 18px; }
   #wallet-network { padding: 10px; gap: 6px; font-size: 14px; }
