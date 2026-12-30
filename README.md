@@ -1,12 +1,18 @@
-# Kodofi · Wallet and transfer simulator
+# Kodofi · Wallet simulator and testnet explorer
 
-[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [Transaction history](https://ezurumelijah.github.io/Kodofi/#history) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Explore the tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
+[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [**Try live testnets**](https://ezurumelijah.github.io/Kodofi/#testnets) · [Transaction history](https://ezurumelijah.github.io/Kodofi/#history) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
-Kodofi is a five-asset wallet simulator built in TypeScript. Check a public recipient address, preview a network fee, simulate a transfer and inspect its receipt. Replay a network outage to see how the wallet handles an uncertain balance. The demo runs locally in your browser with fictional prices and network events. It never connects to a wallet, signs a transaction or moves real funds.
+**Built with vanilla TypeScript, HTML and CSS.** The interface uses native DOM APIs and SVG. The project uses strict TypeScript, esbuild, the Node.js test runner and GitHub Actions.
+
+Kodofi combines an offline five-asset wallet simulator with a read-only testnet explorer. Preview a fee, simulate a transfer and inspect its receipt. Then check a real public testnet transaction and compare the network's confirmation status with the simulator. Kodofi never requests a signature or broadcasts a transaction.
 
 [![Kodofi wallet with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/)
 
 ## Try it in a minute
+
+Open [Testnets](https://ezurumelijah.github.io/Kodofi/#testnets), choose a network and click **Try example**. Switch from **Balance** to **Transaction** and try the second example. **Refresh** fetches a new reading. **Open explorer** takes you to the matching public record. No account or wallet is required.
+
+To try the independent simulator, return to **Overview**.
 
 1. Select **Send**, choose USDC on Ethereum, select **Use sample** and enter **12.50**. Review the recipient, amount and fee before confirming.
 2. The simulation deducts **12.50 USDC** and **0.00065 ETH**. Open **History**, filter by **Sent**, then select the row and **Save receipt**. Reload the page to see the same balances.
@@ -19,6 +25,24 @@ Kodofi is a five-asset wallet simulator built in TypeScript. Check a public reci
 </p>
 
 A QR shares a request. Confirming a send updates only the sender's demo wallet. Use **Simulate deposit** in the receiving tab to model a credit separately. A [temporary wallet](https://ezurumelijah.github.io/Kodofi/?guest=1) starts fresh on every reload.
+
+## Live testnets
+
+[![Sepolia balance displayed alongside its exact value in wei and a link to the public record](docs/testnets.png)](https://ezurumelijah.github.io/Kodofi/#testnets)
+
+| Network | Optional browser wallet | Balance and transaction data | Explorer |
+| --- | --- | --- | --- |
+| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
+| Solana Devnet | [Phantom](https://docs.phantom.com/solana/establishing-a-connection) public key | [Devnet RPC](https://solana.com/docs/references/clusters) for finalized lamports and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
+| Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
+
+**Connect wallet** asks the selected extension to share a public account. **Check balance** starts the lookup. You can also paste a public address or transaction identifier. The [reader](src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
+
+Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
+
+Testnet queries require internet access. The selected provider receives the public identifier and connection metadata. Kodofi keeps these inputs out of local storage, URLs and demo receipts. Changing networks or leaving the view cancels pending reads and clears the account. **Disconnect** releases Kodofi's local connection. Manage lasting site permissions in the extension. Never paste private keys or recovery phrases.
+
+The [network tests](test/testnets.test.mjs) and [wallet tests](test/wallets.test.mjs) use deterministic responses and simulated providers so CI runs without internet access to blockchains, extensions or secrets.
 
 ## Transaction history
 
@@ -82,7 +106,7 @@ npm ci --ignore-scripts
 npm run verify
 ```
 
-Open `dist/index.html` in a browser. No web server, API key or database is required. Run `npm test` to exercise the model in isolation. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish the demo to GitHub Pages.
+Open `dist/index.html` in a browser. The simulator works offline. For wallet extensions, use the [HTTPS deployment](https://ezurumelijah.github.io/Kodofi/#testnets) or serve the build locally with `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` and open [localhost](http://127.0.0.1:8080/#testnets). No API key or database is required. Run `npm test` to exercise the model in isolation. The [workflow](.github/workflows/verify.yml) type-checks, tests and builds pull requests. Successful builds on the original repository's main branch publish the demo to GitHub Pages.
 
 ## Scope and next steps
 
