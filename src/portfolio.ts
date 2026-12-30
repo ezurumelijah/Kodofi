@@ -22,7 +22,6 @@ export const assets = [
 ] as const;
 
 export type Asset = typeof assets[number];
-export type Symbol = Asset["symbol"];
 export type Point = { time: number; cents: bigint };
 export type Holding = {
   asset: Asset;
@@ -54,7 +53,8 @@ export function dollars(cents: bigint) {
 export function quantityText(units: bigint, decimals: number) {
   const digits = units.toString().padStart(decimals + 1, "0");
   const fraction = digits.slice(-decimals).replace(/0+$/, "");
-  return digits.slice(0, -decimals) + (fraction ? "." + fraction : "");
+  const whole = BigInt(digits.slice(0, -decimals)).toLocaleString("en-US");
+  return whole + (fraction ? "." + fraction : "");
 }
 
 export function percent(bps: bigint) {

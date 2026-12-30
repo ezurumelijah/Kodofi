@@ -159,7 +159,26 @@
       <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>
     </nav>
   </footer>
-  <dialog aria-labelledby="edit-title">
+  <dialog id="asset-dialog" aria-labelledby="asset-title">
+    <div class="row">
+      <h2 id="asset-title" class="identity"></h2>
+      <button aria-label="Close asset details" class="round" id="close-asset"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <div class="detail-price" id="quote"></div>
+    <div id="quote-change" class="flex"></div>
+    <div id="price-trend"></div>
+    <div id="asset-periods" class="ranges" role="group" aria-label="Asset time range"></div>
+    <dl class="facts">
+      <div><dt>Available</dt><dd id="units-held"></dd></div>
+      <div><dt>Holding value</dt><dd id="holding-value"></dd></div>
+      <div><dt>Portfolio share</dt><dd id="share"></dd></div>
+      <div><dt>24h low</dt><dd id="low"></dd></div>
+      <div><dt>24h high</dt><dd id="high"></dd></div>
+    </dl>
+    <a href="#transfers" id="open-receipt">View USDC transfer <svg class="icon"><use href="#arrow"/></svg></a>
+    <p class="price-note">Simulated prices · Dec 29, 2026 at 12:00 UTC</p>
+  </dialog>
+  <dialog id="deposit-dialog" aria-labelledby="edit-title">
     <form>
       <h2 id="edit-title">Change the deposit</h2>
       <label for="deposit">Amount in USDC</label>

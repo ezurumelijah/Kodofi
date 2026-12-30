@@ -24,6 +24,32 @@ header { background: #fff; }
   padding: 26px 30px; position: relative; color: white;
   background: radial-gradient(ellipse at 96% 25%, #1c5e42 0, transparent 65%), #10382e;
 }
+
+/* Asset details */
+#asset-dialog { width: min(460px, 93%); padding: 26px; overflow-y: auto; max-height: 93dvh; }
+#asset-dialog .round { width: 36px; height: 36px; padding: 0; }
+#asset-title { font-size: 20px; letter-spacing: -.025em; display: flex; }
+#asset-title span { font-size: 14px; letter-spacing: 0; }
+.detail-price { font-size: 36px; font-weight: 600; margin: 22px 0 6px; letter-spacing: -.04em; }
+#quote-change { color: var(--muted); font-size: 14px; }
+#price-trend { margin-top: 30px; }
+#price-trend .axis { color: var(--muted); }
+#asset-periods { justify-content: space-between; padding: 4px; background: #f2f6ef; border-radius: 13px; margin-top: 17px; }
+#asset-periods button { flex: 1; }
+#asset-periods button[aria-pressed=true] { background: var(--ink); color: white; }
+.facts { margin: 16px 0; font-size: 14px; }
+.facts div { border-bottom: 1px solid #e9ede8; display: flex; justify-content: space-between; padding: 12px 0; }
+.facts dt, .price-note { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 580; }
+.price-note { font-size: 12px; text-align: center; }
+#open-receipt { margin: 0 0 16px; background: var(--lime); padding: 12px; border-radius: 12px; }
+@media (max-width: 440px) {
+  #asset-dialog { padding: 18px; }
+  #asset-title { font-size: 17px; }
+  #asset-title .coin { width: 30px; height: 30px; }
+  #asset-dialog .chart-frame { height: 105px; }
+  .price-note { font-size: 11px; }
+}
 .total-label { color: #d7e8de; font-size: 15px; gap: 7px; }
 #privacy { width: 30px; height: 28px; border-radius: 6px; }
 #privacy:hover { background: #ffffff20; }
@@ -36,7 +62,7 @@ header { background: #fff; }
 .duration { color: #c3dbd0; font-weight: 400; }
 .ranges { display: flex; gap: 3px; }
 #periods { position: absolute; top: 26px; right: 26px; }
-.ranges button { border-radius: 8px; font-size: 13px; font-weight: 550; min-width: 39px; height: 33px; padding: 0 7px; }
+.ranges button { border-radius: 8px; font-size: 13px; font-weight: 550; min-width: 39px; height: 33px; padding: 0 7px; transition: none; }
 #periods button { color: #d6e9df; }
 #periods button:hover { background: #ffffff14; }
 #periods [aria-pressed=true], #periods [aria-pressed=true]:hover { color: var(--ink); background: var(--lime); }
@@ -67,8 +93,9 @@ header { background: #fff; }
 #ring { display: block; width: 100%; }
 .donut > div { position: absolute; inset: 0; display: grid; align-content: center; text-align: center; color: var(--muted); font-size: 13px; gap: 1px; }
 .donut strong { font-size: 28px; font-weight: 600; color: var(--ink); }
-#legend { list-style: none; width: 100%; display: grid; grid-template-columns: repeat(2,1fr); gap: 12px 24px; padding: 0; margin: 0; }
-#legend li { display: flex; align-items: center; font-size: 13px; gap: 7px; color: var(--muted); }
+#legend { list-style: none; width: 100%; display: grid; grid-template-columns: repeat(2,1fr); gap: 1px 24px; padding: 0; margin: 0; }
+#legend button { width: 100%; font-size: 13px; gap: 7px; color: var(--muted); min-height: 28px; border-radius: 5px; }
+#legend button:hover { background: #f5f9f4; }
 #legend strong { margin-left: auto; font-weight: 580; color: var(--ink); }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
 
@@ -86,7 +113,12 @@ header { background: #fff; }
 .assets tr > :first-child { padding-left: 28px; text-align: left; }
 .assets tr > :last-child { padding-right: 28px; }
 .assets thead th { font-weight: 450; color: var(--muted); font-size: 13px; }
-.assets tbody tr { border-top: 1px solid #e9ede8; }
+.assets tbody tr { border-top: 1px solid #e9ede8; cursor: pointer; }
+.assets tbody tr:is(:hover,:focus-within) { background: #f5faf5; }
+.assets tbody tr:last-child :is(td,th):first-child { border-bottom-left-radius: 20px; }
+.assets tbody tr:last-child :is(td,th):last-child { border-bottom-right-radius: 20px; }
+.assets .usd-value .icon { width: 15px; margin-left: 10px; vertical-align: middle; color: #849688; }
+.assets thead th:last-child { padding-right: 53px; }
 .identity { display: flex; align-items: center; font-weight: 580; font-size: 15px; gap: 9px; }
 .identity span { font-size: 13px; color: var(--muted); font-weight: 450; }
 .coin { width: 36px; height: 36px; margin-right: 3px; }
@@ -107,7 +139,8 @@ header { background: #fff; }
   .summary { gap: 16px; grid-template-columns: minmax(0, 1fr) 310px; }
   .overview-card, .allocation { padding: 20px; }
   #periods { right: 16px; top: 18px; }
-  #legend { gap: 11px 17px; }
+  #legend { gap: 0 17px; }
+  .assets thead th:last-child { padding-right: 45px; }
   .assets :is(td, th) { padding: 13px 7px; }
   .assets tr > :first-child { padding-left: 20px; }
   .assets tr > :last-child { padding-right: 20px; }
@@ -137,7 +170,10 @@ header { background: #fff; }
   .portfolio-amount { font-size: 41px; }
   .chart-frame { height: 114px; }
   #composition { flex-direction: row; justify-content: space-around; margin-top: 10px; }
-  #legend { grid-template-columns: 1fr; width: 47%; gap: 10px; }
+  #legend { grid-template-columns: 1fr; width: 47%; gap: 1px; }
+  .assets button.identity { text-align: left; }
+  .assets .usd-value .icon { width: 13px; margin-left: 3px; }
+  .assets thead th:last-child { padding-right: 36px; }
   .donut { width: min(40%, 140px); }
   .assets { margin-top: 14px; }
   .assets > .row { flex-wrap: wrap; }
@@ -169,6 +205,7 @@ header { background: #fff; }
   .assets :is(th, td) { font-size: 13px; padding: 13px 4px; }
   .assets tr > :first-child { padding-left: 14px; }
   .assets tr > :last-child { padding-right: 14px; }
+  .assets thead th:last-child { padding-right: 30px; }
   .coin { width: 30px; height: 30px; }
   .identity { font-size: 14px; gap: 2px 7px; }
   .identity span, .assets thead th { font-size: 12px; }
@@ -180,6 +217,7 @@ header { background: #fff; }
   .assets :is(th,td), .assets td.usd-value, .assets thead th { font-size: 12px; }
   .assets tr > :first-child { padding-left: 8px; }
   .assets tr > :last-child { padding-right: 8px; }
+  .assets thead th:last-child { padding-right: 24px; }
   .portfolio-amount { font-size: 33px; }
   .sort-box select { font-size: 13px; padding-left: 9px; }
   .sort-box .icon { display: none; }

@@ -5,6 +5,7 @@ import {
 } from "./portfolio.ts";
 import { format, type Balance } from "./transfer.ts";
 import { direction, element, find, icon, ranges } from "./ui.ts";
+import { openAsset } from "./detail.ts";
 
 const filter = find<HTMLInputElement>("#filter");
 const sort = find<HTMLSelectElement>("#sort");
@@ -43,9 +44,18 @@ function drawAllocation() {
     const swatch = element("span", "swatch");
     swatch.style.background = asset.color;
     const row = element("li");
-    row.append(swatch, asset.symbol, element("strong", "", (share / 10).toFixed(1) + "%"));
+    const button = element("button");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.append(swatch, asset.symbol, element("strong", "", (share / 10).toFixed(1) + "%"));
+    button.addEventListener("click", () => inspect(asset.symbol));
+    row.append(button);
     legend.append(row);
   }
+}
+
+function inspect(symbol: string) {
+  const holding = positions.find(item => item.asset.symbol === symbol)!;
+  openAsset(holding, masked, receipt.stale);
 }
 
 function drawPositions() {
@@ -66,17 +76,21 @@ function drawPositions() {
     const tr = element("tr");
     const name = element("th");
     name.scope = "row";
-    const identity = element("div", "identity");
+    const identity = element("button", "identity");
+    identity.setAttribute("aria-haspopup", "dialog");
     identity.append(icon(asset.symbol, "coin"), asset.name, element("span", "", asset.symbol));
+    tr.addEventListener("click", () => inspect(asset.symbol));
     name.append(identity);
     const graph = element("td");
     graph.append(sparkline(history("7D", ago => quote(asset, ago))));
+    const worth = element("td", "usd-value", amount(dollars(value)));
+    worth.append(icon("chevron"));
     tr.append(name,
       element("td", "unit-price", dollars(asset.price)),
       element("td", direction(dayChange), percent(dayChange)),
       graph,
       element("td", "amount", amount(quantityText(quantity, asset.decimals) + " " + asset.symbol)),
-      element("td", "usd-value", amount(dollars(value))));
+      worth);
     tbody.append(tr);
   }
   find("#no-match").hidden = rows.length !== 0;

@@ -21,6 +21,7 @@ test("amount display handles losses, tiny quantities, whole units and zero chang
   assert.equal(dollars(-100001n), "−$1,000.01");
   assert.equal(quantityText(1n, 18), "0.000000000000000001");
   assert.equal(quantityText(28000000000000000000n, 18), "28");
+  assert.equal(quantityText(1240500000n, 6), "1,240.5");
   assert.equal(percent(changeBps(20000n, 19999n)), "−0.01%");
   assert.equal(percent(changeBps(20000n, 20001n)), "+0.01%");
   assert.equal(percent(changeBps(1n, 1n)), "0.00%");

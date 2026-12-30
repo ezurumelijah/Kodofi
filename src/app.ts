@@ -1,7 +1,6 @@
 import { format, project, TARGET, units } from "./transfer.ts";
 import { scenarios } from "./scenarios.ts";
 import { OPENING_USDC } from "./portfolio.ts";
-
 import { find } from "./ui.ts";
 import { showBalance } from "./dashboard.ts";
 
@@ -80,7 +79,7 @@ find("#restart-events").addEventListener("click", () => {
   render();
 });
 
-const dialog = find<HTMLDialogElement>("dialog");
+const dialog = find<HTMLDialogElement>("#deposit-dialog");
 const input = find<HTMLInputElement>("#deposit");
 find("#edit-amount").addEventListener("click", () => {
   input.value = format(amount).replaceAll(",", "");
@@ -118,6 +117,7 @@ for (let i = 0; i < 36; i++) {
   wave.append(line);
 }
 function navigate() {
+  for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
   const transfers = location.hash === "#transfers";
   find("#dashboard").hidden = transfers;
   find("#simulator").hidden = !transfers;
