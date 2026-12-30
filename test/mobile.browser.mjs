@@ -6,6 +6,10 @@ import { chromium } from "playwright-core";
 const site = "https://ezurumelijah.github.io/Kodofi/";
 const landing = site + "?connect=metamask";
 const handoff = "https://link.metamask.io/dapp/" + landing.slice("https://".length);
+const solLanding = site + "?connect=solana";
+const suffix = encodeURIComponent(solLanding) + "?ref=" + encodeURIComponent(site);
+const appLinks = { phantom: "https://phantom.com/ul/browse/" + suffix, solflare: "https://solflare.com/ul/v1/browse/" + suffix };
+const solAddress = "83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri";
 const android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/143.0 Mobile/15E148 Safari/604.1";
 const address = "0x" + "5".repeat(40);
@@ -23,7 +27,7 @@ async function phone(t, userAgent = android, width = 390) {
   await page.route("**/*", route => {
     const url = route.request().url();
     if (url.split("?")[0] === site) return route.fulfill({ contentType: "text/html", body: html });
-    if (url === handoff) return route.fulfill({ status: 204 });
+    if (url === handoff || Object.values(appLinks).includes(url)) return route.fulfill({ status: 204 });
     errors.push("Unexpected request to " + new URL(url).origin);
     return route.abort();
   });
@@ -99,6 +103,100 @@ for (const [platform, agent, width] of [["Android", android, 320], ["iPhone", io
     }
   });
 }
+
+function registerSolana({ name, address, rejected = false }) {
+  const state = window[name + "State"] = { prompts: 0 };
+  const chains = ["solana:devnet"];
+  const account = { address, chains, features: ["solana:signTransaction"] };
+  const wallet = state.wallet = { name, chains, accounts: [], features: {
+    "standard:connect": { connect: async () => {
+      state.prompts++;
+      if (rejected) throw { code: 4001 };
+      wallet.accounts = [account];
+      return { accounts: wallet.accounts };
+    } },
+    "standard:events": { on: (_, handler) => { state.listener = handler; return () => { state.listener = null; }; } },
+    "solana:signTransaction": { supportedTransactionVersions: ["legacy"], signTransaction() { throw Error("Unexpected signature"); } },
+  } };
+  window.dispatchEvent(new CustomEvent("wallet-standard:register-wallet", {
+    detail: ({ register }) => { state.remove = register(wallet); },
+  }));
+}
+
+for (const [name, agent, width] of [["phantom", android, 320], ["solflare", ios, 390]]) {
+  test(name + " mobile opens only the fixed Devnet URL and has a copy fallback", async t => {
+    const p = await phone(t, agent, width);
+    await p.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => { throw Error("Clipboard blocked"); } },
+    }));
+    await p.goto(site + "?recipient=private&amount=7#testnets");
+    await p.tap("[data-chain=devnet]");
+    await p.tap("#net-connect");
+    await p.waitForSelector("#solana-mobile");
+    assert(await p.isHidden("#metamask-open"));
+    assert(await p.isVisible("#wc-open"));
+    for (const [wallet, url] of Object.entries(appLinks)) assert.equal(await p.getAttribute("#" + wallet + "-open", "href"), url);
+    await p.tap("#solana-copy");
+    await p.waitForSelector("#solana-url");
+    assert.equal(await p.inputValue("#solana-url"), solLanding);
+    assert(await p.locator("#wallet-dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+    const request = p.waitForRequest(appLinks[name]);
+    await p.tap("#" + name + "-open");
+    assert.equal((await (await request).allHeaders()).referer, undefined);
+    await p.tap("#wallet-close");
+    await p.tap("[data-chain=signet]");
+    await p.tap("#net-connect");
+    assert(await p.isHidden("#solana-mobile"));
+  });
+}
+
+test("Solana in-app landing detects late wallets, respects selection and rechecks Devnet on resume", async t => {
+  const p = await phone(t, ios + " Solflare");
+  await p.goto(solLanding);
+  await p.waitForSelector("#wallet-dialog");
+  assert.equal(p.url(), site);
+  assert.equal(await p.getAttribute("[data-chain=devnet]", "aria-pressed"), "true");
+  assert(await p.isHidden("#solana-mobile"));
+  await p.evaluate(registerSolana, { name: "Phantom", address: solAddress, rejected: true });
+  await p.evaluate(registerSolana, { name: "Solflare", address: solAddress });
+  await p.waitForSelector(".extension-option:nth-child(2)");
+  assert.deepEqual(await p.evaluate(() => [PhantomState.prompts, SolflareState.prompts]), [0, 0]);
+  await p.locator(".extension-option", { hasText: "Phantom" }).tap();
+  await p.waitForSelector("#wallet-message");
+  assert.match(await p.innerText("#wallet-message"), /declined/);
+  await p.locator(".extension-option", { hasText: "Solflare" }).tap();
+  await p.waitForSelector("#wallet-dialog", { state: "hidden" });
+  assert.deepEqual(await p.evaluate(() => [PhantomState.prompts, SolflareState.prompts]), [1, 1]);
+  assert.equal(await p.innerText("#local-session"), "Solflare · Devnet");
+  assert.equal(await p.inputValue("#net-input"), solAddress);
+  await p.tap("#net-send");
+  assert(await p.isVisible("#sepolia-estimate"));
+  await p.fill("#sepolia-amount", "0.123");
+  await p.evaluate(() => {
+    SolflareState.wallet.accounts = [];
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await p.inputValue("#sepolia-amount"), "");
+  assert(await p.isHidden("#sepolia-estimate"));
+  assert.equal(await p.textContent("#net-connect"), "Connect wallet");
+  assert.equal(await p.evaluate(() => SolflareState.listener), null);
+});
+
+test("a legacy Solflare connection shows read-only status and cannot request a signature", async t => {
+  const p = await phone(t);
+  await p.goto(site + "?connect=solana&extra=1");
+  assert(await p.isHidden("#wallet-dialog"));
+  await p.evaluate(address => {
+    window.solflare = { connect: async () => true, publicKey: { toString: () => address }, on() {}, removeListener() {} };
+  }, solAddress);
+  await p.tap("[data-chain=devnet]");
+  await p.tap("#net-connect");
+  assert.match(await p.innerText(".extension-option"), /Read only/);
+  await p.tap(".extension-option");
+  await p.tap("#net-send");
+  assert(await p.isHidden("#sepolia-estimate"));
+  assert.match(await p.innerText("#sepolia-guide"), /read only/);
+});
 
 test("in-app landing waits for injection and explicit consent, then rechecks on resume", async t => {
   const p = await phone(t, android + " MetaMaskMobile");

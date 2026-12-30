@@ -175,7 +175,9 @@ navigate();
 render();
 
 // A handoff opens the chooser only. Requesting access still needs a wallet tap.
-if (!guest && !location.hash && location.search === "?connect=metamask") {
+if (!guest && !location.hash && (location.search === "?connect=metamask" || location.search === "?connect=solana")) {
+  const devnet = location.search === "?connect=solana";
   try { history.replaceState(null, "", location.pathname); } catch { /* Some webviews restrict history changes. */ }
+  if (devnet) find<HTMLButtonElement>("[data-chain=devnet]").click();
   find<HTMLButtonElement>("#net-connect").click();
 }

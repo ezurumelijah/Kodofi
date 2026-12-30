@@ -10,9 +10,19 @@
 #wallet-refresh { font-size: 13px; color: var(--green); min-height: 44px; }
 #metamask-open { text-decoration: none; }
 #metamask-open:focus-visible { outline-offset: 2px; }
-#metamask-url { width: 100%; min-width: 0; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; }
-#wallet-dialog #metamask-fallback { margin-top: 0; }
-#wallet-mobile[inert] { opacity: .5; }
+#metamask-url, #solana-url { width: 100%; min-width: 0; padding: 10px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; }
+#wallet-dialog #metamask-fallback, #wallet-dialog #solana-fallback { margin-top: 0; }
+#wallet-mobile[inert], #solana-mobile[inert] { opacity: .5; }
+.solana-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.wallet-app { min-height: 48px; border: 1px solid var(--line); border-radius: 12px; gap: 6px; color: var(--ink); }
+#phantom-open { color: #483878; background: #f2efff; border-color: #ddd6f5; }
+#solflare-open { color: #7e3c14; background: #fff4e5; border-color: #f5dabb; }
+.wallet-app:hover { filter: brightness(.97); }
+.wallet-app:focus-visible { outline-offset: 1px; }
+#wallet-options .extension-option span { min-width: 0; text-align: left; }
+#wallet-options .extension-option small { display: block; margin-top: 3px; font-weight: 450; color: var(--muted); }
+#wallet-options .extension-option .icon { flex-shrink: 0; }
+#local-session { overflow-wrap: anywhere; }
 #wallet-refresh:hover, .wallet-secondary:hover { text-decoration: underline; }
 #wc-options { margin-bottom: 14px; }
 #wc-open span, .wc-account span { margin-right: auto; text-align: left; min-width: 0; }
