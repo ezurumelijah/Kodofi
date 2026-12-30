@@ -48,7 +48,7 @@ async function credit(entry: Entry, account: string, signal: AbortSignal, reques
   if ("signature" in receipt) {
     const transfer = receipt.transfer;
     if (receipt.slot !== height) throw new Error("The transaction slot changed.");
-    if (!transfer || transfer.to !== account || transfer.from === account || transfer.value === 0n) return null;
+    if (!transfer || transfer.token || transfer.to !== account || transfer.from === account || transfer.value === 0n) return null;
     return { id, amount: transfer.value, status: receipt.finalized ? "Finalized" : "Confirmed" };
   }
   const target = account.toLowerCase();

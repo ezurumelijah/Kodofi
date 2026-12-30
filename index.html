@@ -196,6 +196,10 @@
             </select>
           </div>
         </div>
+        <div class="row feed-search">
+          <input type="search" id="feed-search" placeholder="Search by transaction ID, asset or activity" aria-label="Search recent activity">
+          <button id="feed-export">Export CSV</button>
+        </div>
         <p id="feed-note" role="status"></p>
         <div class="feed-line feed-columns" aria-hidden="true">
           <span>Network</span><span>Activity</span><span>Status</span><span>Local time</span><span>Amount</span>
@@ -216,8 +220,12 @@
   <main class="wrap" id="testnets">
     <div class="row page-heading">
       <h1>Testnet wallet</h1>
-      <span class="read-only" id="net-mode">Test ETH only</span>
+      <div class="flex">
+        <span class="read-only" id="net-mode">Testnet only</span>
+        <button id="updates-open" aria-haspopup="dialog">Updates <span id="updates-count" hidden></span></button>
+      </div>
     </div>
+    <p role="status" id="update-notice" hidden></p>
     <div class="networks" role="group" aria-label="Test network">
       <button data-chain="sepolia" aria-pressed="true"><svg class="coin" aria-hidden="true"><use href="#ETH"/></svg><span>Ethereum<small>Sepolia</small></span></button>
       <button data-chain="devnet" aria-pressed="false"><svg class="coin" aria-hidden="true"><use href="#SOL"/></svg><span>Solana<small>Devnet</small></span></button>
@@ -229,7 +237,7 @@
           <button data-kind="address" aria-pressed="true">Balance</button>
           <button data-kind="tx" aria-pressed="false">Transaction</button>
           <button id="net-receive" aria-pressed="false">Receive</button>
-          <button id="net-send" aria-pressed="false">Send ETH</button>
+          <button id="net-send" aria-pressed="false">Send</button>
         </div>
         <form id="net-form" autocomplete="off">
           <div class="row">
@@ -245,7 +253,14 @@
             <span>From your wallet</span>
             <strong id="sepolia-from"></strong>
           </div>
-          <label for="sepolia-to">Recipient address</label>
+          <div id="send-asset-wrap" class="row">
+            <label for="send-asset">Send asset</label>
+            <select id="send-asset"><option id="native-asset" value="native">ETH</option><option value="usdc">USDC</option></select>
+          </div>
+          <div class="row recipient-tools">
+            <label for="sepolia-to">Recipient address</label>
+            <button type="button" id="contacts-open" aria-haspopup="dialog">Address book</button>
+          </div>
           <input id="sepolia-to" placeholder="0x…" spellcheck="false" autocapitalize="off" autocomplete="off" required>
           <label for="sepolia-amount">Amount in Sepolia ETH</label>
           <input id="sepolia-amount" placeholder="0.001" maxlength="40" inputmode="decimal" autocomplete="off" required>
@@ -287,6 +302,10 @@
           <p id="net-reference"></p>
         </div>
         <dl class="test-facts" id="net-facts" hidden></dl>
+        <div id="token-panel" class="row" hidden>
+          <span id="token-value" role="status">Test USDC</span>
+          <button id="token-check">Check USDC</button>
+        </div>
         <div id="net-track" hidden>
           <button id="track-account" aria-describedby="track-description">Track in portfolio</button>
           <p id="track-description"></p>
@@ -388,6 +407,31 @@
       <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>
     </nav>
   </footer>
+  <dialog id="updates-dialog" aria-labelledby="updates-title">
+    <div class="row">
+      <h2 id="updates-title">Transfer updates</h2>
+      <button aria-label="Close transfer updates" class="round" id="updates-close"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <p id="updates-help"></p>
+    <div id="updates-list"></div>
+    <button id="updates-clear" hidden>Clear updates</button>
+  </dialog>
+  <dialog id="contacts-dialog" aria-labelledby="contacts-title">
+    <div class="row">
+      <h2 id="contacts-title">Address book</h2>
+      <button aria-label="Close address book" class="round" id="contacts-close"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <p id="contacts-help"></p>
+    <div id="contacts-list"></div>
+    <form id="contacts-form" autocomplete="off">
+      <label for="contact-name">Recipient name</label>
+      <input id="contact-name" maxlength="32" placeholder="e.g. Testing account" required>
+      <label for="contact-address">Public wallet address</label>
+      <input id="contact-address" maxlength="90" spellcheck="false" autocapitalize="off" required>
+      <p id="contacts-message" role="status"></p>
+      <button class="wallet-primary" type="submit">Save recipient</button>
+    </form>
+  </dialog>
   <dialog id="wallet-dialog" aria-labelledby="wallet-title">
     <div class="row">
       <h2 id="wallet-title">Connect wallet</h2>

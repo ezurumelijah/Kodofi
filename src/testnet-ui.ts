@@ -1,5 +1,6 @@
 import { quantityText } from "./portfolio.ts";
-import { chains, explorerLink, lookup, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
+import { chains, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
+import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
 import type { Connection } from "./wallets.ts";
 import { chooseWallet } from "./connect-ui.ts";
 import { find } from "./ui.ts";
@@ -7,6 +8,7 @@ import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
 import { offerTracking, setupAccounts } from "./accounts-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
+import { notifyTransfer, refreshUpdate, setupUpdates } from "./updates.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
@@ -24,6 +26,8 @@ const detail = find("#net-detail");
 const reference = find("#net-reference");
 const timestamp = find("#net-time");
 const notice = find("#net-notice");
+const tokenCheck = find<HTMLButtonElement>("#token-check");
+const tokenValue = find("#token-value");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
 let action: "send" | "receive" | "lookup" = "lookup";
@@ -42,6 +46,11 @@ function announce(message = "") {
 function clearReading() {
   clearTimeout(poll);
   offerTracking();
+  find("#token-panel").hidden = true;
+  tokenValue.textContent = "Test USDC";
+  tokenCheck.disabled = false;
+  tokenCheck.textContent = "Check USDC";
+  tokenCheck.onclick = null;
   showReceipt();
   revision++;
   controller?.abort();
@@ -67,6 +76,7 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
   kind = "tx";
   reset();
   tracking = { transfer, attempts: 0, uncertain };
+  notifyTransfer(chain, hash, uncertain ? "Submission unconfirmed" : "Submitted");
   input.value = hash;
   void run();
 }
@@ -91,15 +101,14 @@ function reset(keepWallet = false) {
   input.readOnly = !!connection;
   example.hidden = !!connection;
   const net = chains[chain];
-  send.hidden = chain === "signet";
-  send.textContent = "Send " + net.asset;
+  send.textContent = "Send";
   send.setAttribute("aria-pressed", String(sending));
   receive.setAttribute("aria-pressed", String(receiving));
-  find("#net-mode").textContent = chain === "signet" && !receiving ? "Read only" : "Test " + net.asset + " only";
+  find("#net-mode").textContent = chain === "signet" ? "Test BTC only" : "Testnet only";
   find("#net-form").hidden = find("#net-lookup").hidden = action !== "lookup";
   find("#net-wallet .or").hidden = action !== "lookup";
   find("#net-extension").hidden = !!connection || receiving;
-  resetSend(sending, connection, track, chain === "devnet");
+  resetSend(sending, connection, track, chain);
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
@@ -118,12 +127,37 @@ function reset(keepWallet = false) {
   find("#net-extension").textContent = "Use a Kodofi test wallet or connect " + (chain === "sepolia" ? "an Ethereum wallet." : net.wallet + ".");
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = sending
-    ? chain === "devnet"
+    ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
+      : chain === "devnet"
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
       : "The connected wallet checks fees and submits approved transfers. Kodofi uses PublicNode for its local wallet and public transaction lookups."
     : "Checking sends the " + identifier + " to " + net.service +
     (balance ? ". Only accounts you track stay in the portfolio." : ". Kodofi clears the lookup when you leave this view.");
   resetReceive(receiving, chain, connection, id => openRecord(chain, id));
+}
+
+function offerTokenBalance(id: string) {
+  if (chain === "signet") return;
+  const network = chain;
+  const version = revision;
+  const pending = controller = new AbortController();
+  find("#token-panel").hidden = false;
+  tokenCheck.onclick = async () => {
+    tokenCheck.disabled = true;
+    tokenValue.textContent = "Checking USDC…";
+    try {
+      const { rpc } = await networkClient(network, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
+      const units = network === "devnet" ? (await solUsdc(rpc, id)).balance : await ethUsdc(rpc, id);
+      if (revision === version) tokenValue.textContent = usdcText(units);
+    } catch {
+      if (revision === version) tokenValue.textContent = "USDC unavailable";
+    } finally {
+      if (revision === version) {
+        tokenCheck.disabled = false;
+        tokenCheck.textContent = "Refresh USDC";
+      }
+    }
+  };
 }
 
 function show(reading: Reading, id: string) {
@@ -139,6 +173,7 @@ function show(reading: Reading, id: string) {
     const base = { sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
     offerTracking({ chain, address: id, balance: reading });
+    offerTokenBalance(id);
   } else {
     value.textContent = reading.status;
     const { confirmations } = reading;
@@ -201,8 +236,11 @@ async function run(background = false) {
     const result = await lookup(chain, kind, id, pending.signal);
     if (revision !== version) return;
     show(result, id);
+    if (result.kind === "tx" && result.status !== "Not found") refreshUpdate(chain, id, result.status);
     if (tracking && result.kind === "tx") {
-      if (result.status !== "Not found") tracking.uncertain = false;
+      if (result.status !== "Not found") {
+        tracking.uncertain = false;
+      }
       if (result.status === "Not found") {
         value.textContent = "Awaiting network";
         detail.textContent = "The provider has no record yet. Check your wallet before retrying.";
@@ -221,7 +259,7 @@ async function run(background = false) {
   } finally {
     clearTimeout(timeout);
     if (revision === version) {
-      controller = null;
+      if (controller === pending) controller = null;
       submit.disabled = false;
       const seconds = chain === "devnet" ? 5 : 15;
       if (tracking && again && tracking.attempts++ < 24) {
@@ -287,7 +325,7 @@ for (const button of modes) button.onclick = () => {
   reset(keep);
 };
 function chooseAction(next: "send" | "receive") {
-  if ((next === "send" && chain === "signet") || action === next) return;
+  if (action === next) return;
   action = next;
   kind = "address";
   reset(true);
@@ -327,4 +365,5 @@ function openRecord(network: Chain, transaction?: string) {
   }
 }
 setupAccounts(openRecord);
+setupUpdates(openRecord);
 reset();

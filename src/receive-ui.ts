@@ -5,6 +5,7 @@ import { incomingSince, receiveAddress, watchStart, type Incoming } from "./rece
 import { chains, explorerLink, type Chain } from "./testnets.ts";
 import { element, find, icon } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
+import { notifyTransfer } from "./updates.ts";
 
 const canvas = find<HTMLCanvasElement>("#receive-qr");
 const address = find("#receive-address");
@@ -46,6 +47,7 @@ function monitor(chain: Chain, account: string, signal: AbortSignal, open: (id: 
 
   function render(result: { credits: Incoming[]; incomplete: boolean }) {
     credits.replaceChildren(...result.credits.map(entry => {
+      notifyTransfer(chain, entry.id, entry.status, true);
       const row = element("button");
       row.append(element("strong", "", "+" + quantityText(entry.amount, net.decimals) + " " + net.asset),
         element("span", "", entry.status), icon("chevron"));
@@ -147,6 +149,9 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
       " to share a public receive address. No signature is requested.";
   find("#receive-warning").textContent = "Use " + label + " only. Verify the network in the sending wallet. " +
     (chain === "sepolia" ? "Never send mainnet funds." : "This QR cannot enforce " + net.label + ".");
+  if (chain !== "signet" && connection) {
+    find("#receive-warning").textContent += " For test USDC, copy the wallet address. The QR and incoming checks are for " + net.asset + " only.";
+  }
   const sources = chain === "sepolia" ? "Blockscout and PublicNode" : providers[chain];
   find("#net-privacy").textContent = "Kodofi generates the QR on this device. Watching checks public activity with " + sources + ".";
   if (!connection) return;

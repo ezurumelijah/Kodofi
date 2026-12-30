@@ -227,6 +227,7 @@ async function devnetReceipt(data: unknown, signature: string, slot: number, fai
   if (Array.isArray(instructions) && instructions.length <= 2 && instructions.at(-1)?.programId === TOKEN_PROGRAM_ADDRESS) {
     const { type, info } = instructions.at(-1).parsed ?? {};
     if (type !== "transferChecked" || info?.mint !== usdc.devnet || info.tokenAmount?.decimals !== 6 ||
+      typeof info.tokenAmount.amount !== "string" ||
       !/^\d{1,20}$/.test(info.tokenAmount.amount) || typeof info.authority !== "string") return summary;
     const keys = object(tx.message).accountKeys;
     if (!Array.isArray(keys) || !Array.isArray(meta.postTokenBalances)) return summary;

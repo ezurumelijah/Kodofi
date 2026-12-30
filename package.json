@@ -1,8 +1,8 @@
 {
   "name": "kodofi",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "Apache-2.0",
-  "description": "Multichain testnet wallet built with vanilla TypeScript, HTML and CSS. Create a local wallet with encrypted backup or connect a browser extension. Send test ETH and SOL, receive and track ETH, SOL and BTC.",
+  "description": "Multichain testnet wallet built with vanilla TypeScript, HTML and CSS. Manage encrypted accounts, send test BTC, ETH, SOL and USDC, and track transfers on Signet, Sepolia and Devnet.",
   "private": true,
   "type": "module",
   "engines": {

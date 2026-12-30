@@ -1,7 +1,8 @@
 import { activityLimit, newestFirst, providers, recentActivity, type Entry } from "./activity.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
-import { element, find, icon } from "./ui.ts";
+import { downloadText, element, find, icon } from "./ui.ts";
+import { exportActivity, searchActivity } from "./feed.ts";
 
 type Balance = Extract<Reading, { kind: "address" }>;
 type Selection = { chain: Chain; address: string; balance?: Balance };
@@ -22,6 +23,8 @@ const more = find<HTMLButtonElement>("#feed-more");
 const track = find<HTMLButtonElement>("#track-account");
 const description = find("#track-description");
 const pageSize = 6;
+const search = find<HTMLInputElement>("#feed-search");
+const download = find<HTMLButtonElement>("#feed-export");
 let visible = pageSize;
 let openWallet: (chain: Chain, transaction?: string) => void;
 
@@ -30,7 +33,7 @@ function short(id: string) {
 }
 
 function resetFilters() {
-  networkFilter.value = statusFilter.value = "";
+  networkFilter.value = statusFilter.value = search.value = "";
   visible = pageSize;
 }
 
@@ -153,8 +156,10 @@ function renderEntry(entry: Entry) {
 
 function renderFeed() {
   const selected = [...accounts.values()].filter(a => !networkFilter.value || networkFilter.value === a.chain);
-  const all = selected.flatMap(a => a.entries ?? []).filter(e => !statusFilter.value || statusFilter.value === e.status)
+  const all = searchActivity(selected.flatMap(a => a.entries ?? []), search.value).filter(e => !statusFilter.value || statusFilter.value === e.status)
     .sort(newestFirst);
+  download.disabled = !all.length;
+  download.onclick = () => downloadText("Kodofi-testnet-history.csv", exportActivity(all), "text/csv");
   const issues = selected.filter(a => a.activityError).map(a => chains[a.chain].label);
   const loading = selected.some(a => !a.entries && !a.activityError);
   const shown = all.slice(0, visible);
@@ -167,7 +172,7 @@ function renderFeed() {
   if (loading) notes.push("Loading activity…");
   if (issues.length) notes.push("Activity unavailable for " + issues.join(", ") + ".");
   if (shown.length) notes.push("Up to " + activityLimit + " recent transactions per account. Select a row to check its network record.");
-  else if (!loading && !issues.length) notes.push(statusFilter.value ? "No recent transactions match this filter." : "No recent activity returned.");
+  else if (!loading && !issues.length) notes.push(statusFilter.value || search.value ? "No recent transactions match this filter." : "No recent activity returned.");
   find("#feed-note").textContent = notes.join(" ");
 }
 
@@ -197,7 +202,7 @@ export function setupAccounts(open: typeof openWallet) {
     for (const { chain, address } of accounts.values()) watch({ chain, address });
   };
   find("#accounts-clear").onclick = clearAccounts;
-  networkFilter.onchange = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
+  search.oninput = networkFilter.onchange = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
   more.onclick = () => { visible += pageSize; renderFeed(); };
   window.addEventListener("pagehide", clearAccounts);
 }

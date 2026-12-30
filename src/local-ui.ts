@@ -163,7 +163,7 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
       picker.value = String(account);
       picker.onchange = () => { account = Number(picker.value); };
       open.textContent = saved ? "Unlock test wallet" : "Create test wallet";
-      open.onclick = () => saved ? start("unlock", wallets[account - 1]) : start("create");
+      open.onclick = () => saved ? start("unlock", wallets[account - 1]!) : start("create");
       add.onclick = () => start("create");
       restore.onclick = () => start("restore");
       download.onclick = saved ? () => saveFile(wallets[account - 1]!) : null;

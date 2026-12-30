@@ -8,6 +8,7 @@ import { setupPayments } from "./payment-ui.ts";
 import { updateHistory } from "./history-ui.ts";
 import { leaveTestnets } from "./testnet-ui.ts";
 import { clearAccounts } from "./accounts-ui.ts";
+import { clearUpdates } from "./updates.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const guest = new URLSearchParams(location.search).get("guest") === "1";
@@ -154,7 +155,10 @@ function navigate() {
   }
   if (current !== "#testnets") leaveTestnets();
   const live = current === "#testnets" || current === "#portfolio";
-  if (!live) clearAccounts();
+  if (!live) {
+    clearAccounts();
+    clearUpdates();
+  }
   find(".demo-badge").textContent = live ? "Test networks" : "Demo wallet";
   find(".brand").setAttribute("href", guest ? "#overview" : "#testnets");
   for (const link of document.querySelectorAll(".views a")) {

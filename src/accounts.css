@@ -32,6 +32,13 @@
 .account-card a .icon { transform: rotate(-45deg); width: 16px; }
 .account-card .account-issue { color: #8d4911; margin-top: 8px; }
 .feed-heading { padding: 22px 26px 0; }
+.feed-search { padding: 15px 26px 0; flex-wrap: wrap; }
+#feed-search { min-width: 0; flex: 1 1 180px; padding: 10px 12px; font-size: 14px; border-color: var(--line); }
+#feed-export { color: var(--green); padding: 6px; }
+@media (max-width: 600px) {
+  .feed-search { padding: 14px 16px 0; }
+  #feed-search { font-size: 16px; }
+}
 .feed-heading select { font: inherit; font-size: 14px; color: var(--ink); padding: 10px 12px; background: white; border-radius: 10px; border: 1px solid var(--line); }
 #feed-note { margin: 11px 26px 18px; }
 .feed-line { display: grid; grid-template-columns: 1fr 1.15fr .9fr 1.4fr minmax(0,1.55fr) 18px; gap: 12px; padding: 15px 26px; width: 100%; text-align: left; font-weight: 500; border-top: 1px solid #e7ece7; }

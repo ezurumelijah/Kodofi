@@ -1,0 +1,69 @@
+import { chains, type Chain } from "./testnets.ts";
+import { element, find } from "./ui.ts";
+
+type Update = { chain: Chain; id: string; status: string; time: Date; incoming: boolean };
+const updates: Update[] = [];
+const dialog = find<HTMLDialogElement>("#updates-dialog");
+const badge = find("#updates-count");
+const banner = find("#update-notice");
+const clear = find("#updates-clear");
+const list = find("#updates-list");
+let timer: number | undefined;
+const unread = new Set<string>();
+let open: (network: Chain, id: string) => void;
+
+function render() {
+  if (dialog.open) unread.clear();
+  badge.hidden = unread.size === 0;
+  badge.textContent = String(unread.size);
+  clear.hidden = !updates.length;
+  find("#updates-help").textContent = updates.length
+    ? "Select an update to check its transaction. Records stay in this tab until you reload or open the demo."
+    : "New sends and transfers detected while watching Receive will appear here.";
+  list.replaceChildren(...updates.map(({ chain, id, status, time, incoming }) => {
+    const button = element("button", "update-entry");
+    button.append(element("strong", "", chains[chain].label + (incoming ? " received" : " transfer") + " · " + status),
+      element("small", "", time.toLocaleTimeString() + " · " + id.slice(0, 10) + "…" + id.slice(-8)));
+    button.onclick = () => { dialog.close(); open(chain, id); };
+    return button;
+  }));
+}
+
+export function refreshUpdate(chain: Chain, id: string, status: string) {
+  const item = updates.find(row => row.chain === chain && row.id === id);
+  if (item) notifyTransfer(chain, id, status, item.incoming);
+}
+
+export function notifyTransfer(chain: Chain, id: string, status: string, incoming = false) {
+  const index = updates.findIndex(row => row.chain === chain && row.id === id);
+  if (updates[index]?.status === status) return;
+  if (index >= 0) updates.splice(index, 1);
+  updates.unshift({ chain, id, status, incoming, time: new Date() });
+  if (updates.length > 20) unread.delete(updates.pop()!.id);
+  unread.add(id);
+  banner.textContent = chains[chain].label + (incoming ? " · Incoming " + chains[chain].asset : " · Transfer") + " · " + status;
+  banner.hidden = false;
+  clearTimeout(timer);
+  timer = window.setTimeout(() => { banner.hidden = true; }, 6_000);
+  render();
+}
+
+export function clearUpdates() {
+  clearTimeout(timer);
+  banner.hidden = true;
+  banner.textContent = "";
+  updates.length = 0;
+  unread.clear();
+  render();
+}
+
+export function setupUpdates(show: typeof open) {
+  open = show;
+  find("#updates-open").onclick = () => {
+    dialog.showModal();
+    render();
+  };
+  find("#updates-close").onclick = () => dialog.close();
+  clear.onclick = clearUpdates;
+  window.addEventListener("pagehide", clearUpdates);
+}
