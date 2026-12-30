@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Follow one simulated USDC deposit through duplicate events, a chain reorganization or a network outage.">
-  <title>Kodofi · Transfer simulator</title>
+  <meta name="description" content="Explore a simulated five-asset portfolio and replay USDC deposits through duplicate receipts, chain reorganizations and outages.">
+  <title>Kodofi · Wallet overview</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
 </head>
@@ -20,12 +20,95 @@
     <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.5 8.4"/></symbol>
     <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16 12-12q1.5-1.5 3 0l1 1q1.5 1.5 0 3L8 20l-5 1ZM14 6l4 4"/></symbol>
     <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-5-5M21 16H4l5 5"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 14 7"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="sort-icon" viewBox="0 0 24 24"><path d="M7 20V4L3 8M17 4v16l4-4"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="BTC" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="20" fill="#f7941d"/>
+      <path transform="rotate(14 20 20)" fill="white" fill-rule="evenodd" d="M13 11h4V8h2v3h2V8h2v3c6 0 8 6 3.5 8.2C33 21 30 29 23 29v3h-2v-3h-2v3h-2v-3h-5l.5-2.5H15v-13h-2zm6 2.6v4.8c7 0 7-4.8 0-4.8zm0 7.1v5.6c8.7 0 8.7-5.6 0-5.6Z"/>
+    </symbol>
+    <symbol id="ETH" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="20" fill="#687ee2"/>
+      <path fill="white" d="M20 6 11.5 20 20 25l8.5-5Z M20 27 11.5 22 20 34 28.5 22Z"/>
+      <path fill="#becaff" d="M20 6v19l8.5-5ZM20 27v7l8.5-12Z"/><path fill="#445ab3" opacity=".28" d="M11.5 20 20 16l8.5 4-8.5 5Z"/>
+    </symbol>
+    <linearGradient id="sol-colors" x1="0" x2=".7" y1=".9" y2="0"><stop stop-color="#ae4ef2"/><stop offset="1" stop-color="#38efb6"/></linearGradient>
+    <symbol id="SOL" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="20" fill="#161719"/><path fill="url(#sol-colors)" d="M13 11h18l-4 4H9Zm-4 7h18l4 4H13Zm4 7h18l-4 4H9Z"/>
+    </symbol>
+    <symbol id="USDC" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#2775ca"/>
+      <path fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" d="M15 8.5a12.5 12.5 0 0 0 0 23M25 8.5a12.5 12.5 0 0 1 0 23M24 16c-1-5-9-3-8 1 1 4 8 1 8 6 0 4-8 5-9 0M20 11v2M20 27v2"/>
+    </symbol>
+    <symbol id="AVAX" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#e94142"/><path fill="white" d="M19 9q1-2 2 0l4 7q.5 1 0 2l-6 10q-.5 1-2 1h-8q-1.5 0-.5-2Zm7 12q1-1.5 2 0l3.5 6q1 2-1 2h-7q-2 0-1-2Z"/></symbol>
   </svg>
   <header><div class="wrap mast">
-    <div class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</div>
-    <a href="https://github.com/ezurumelijah/Kodofi" class="source"><svg class="icon"><use href="#github"/></svg>View source <svg class="icon up"><use href="#arrow"/></svg></a>
+    <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
+    <nav class="views" aria-label="Wallet">
+      <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Overview</a>
+      <a href="#transfers"><svg class="icon"><use href="#swap"/></svg>Transfer simulator</a>
+    </nav>
+    <div class="flex links"><span class="demo-badge">Demo wallet</span>
+      <a href="https://github.com/ezurumelijah/Kodofi" aria-label="View source on GitHub" class="source"><svg class="icon"><use href="#github"/></svg><span>View source</span><svg class="icon up"><use href="#arrow"/></svg></a>
+    </div>
   </div></header>
-  <main class="wrap">
+  <main class="wrap" id="dashboard">
+    <div class="row page-heading">
+      <h1>Wallet overview</h1>
+      <a class="deposit-link" href="#transfers">
+        <svg class="icon"><use href="#arrow"/></svg><span id="deposit-state"></span>
+        <svg class="icon"><use href="#chevron"/></svg>
+      </a>
+    </div>
+    <div class="summary">
+      <section aria-label="Portfolio balance" class="overview-card">
+        <div class="flex total-label"><span id="total-label">Total balance</span>
+          <button id="privacy" aria-label="Hide portfolio balances"><svg class="icon"><use href="#eye"/></svg></button>
+        </div>
+        <div class="portfolio-amount"><span id="total"></span> <span>USD</span></div>
+        <div id="delta" class="flex"></div>
+        <div class="ranges" id="periods" role="group" aria-label="Portfolio time range"></div>
+        <div id="trend"></div>
+      </section>
+      <section class="allocation surface" aria-labelledby="allocation-title">
+        <h2 id="allocation-title">Allocation</h2>
+        <div id="composition">
+          <div class="donut" aria-hidden="true">
+            <svg viewBox="0 0 120 120" id="ring"></svg>
+            <div><strong id="asset-count"></strong>Assets</div>
+          </div>
+          <ul id="legend"></ul>
+        </div>
+      </section>
+    </div>
+    <section class="surface assets" aria-labelledby="assets-title">
+      <div class="row">
+        <h2 id="assets-title">Your assets</h2>
+        <div class="asset-tools flex">
+          <div class="search-box"><svg class="icon"><use href="#search"/></svg>
+            <input type="search" aria-label="Search assets" id="filter" placeholder="Search" autocomplete="off">
+          </div>
+          <div class="sort-box"><svg class="icon"><use href="#sort-icon"/></svg>
+            <select aria-label="Sort assets" id="sort">
+              <option value="value">Value</option><option value="name">Name</option>
+              <option value="gainers">Top gainers</option><option value="losers">Top losers</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>Asset</th><th>Price</th><th>24h change</th><th>Last 7 days</th><th>Balance</th><th>Value</th></tr></thead>
+        <tbody id="positions"></tbody>
+      </table>
+      <div id="no-match" hidden>No matching assets. <button>Clear search</button></div>
+      <span class="sr-only" id="matches" role="status"></span>
+    </section>
+  </main>
+  <main class="wrap" id="simulator" hidden>
     <h1>Transfer simulator</h1>
     <p class="intro">Follow one deposit through a network problem. Step through the events to see when funds become available.</p>
     <div class="scenarios" role="group" aria-label="Choose a scenario">

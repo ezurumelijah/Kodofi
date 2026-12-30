@@ -2,11 +2,8 @@ import { format, project, TARGET, units } from "./transfer.ts";
 import { scenarios } from "./scenarios.ts";
 import { OPENING_USDC } from "./portfolio.ts";
 
-function find<T extends Element = HTMLElement>(selector: string) {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error("Missing " + selector);
-  return element;
-}
+import { find } from "./ui.ts";
+import { showBalance } from "./dashboard.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const opening = OPENING_USDC;
@@ -18,6 +15,7 @@ function render() {
   const { steps } = scenarios[active]!;
   const history = steps.slice(0, cursor + 1).map(step => step.event);
   const view = project({ opening, amount }, history);
+  showBalance(view);
   const last = cursor === steps.length - 1;
   buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === active)));
   find("#available").textContent = format(view.available);
@@ -119,4 +117,20 @@ for (let i = 0; i < 36; i++) {
   line.setAttribute("d", `M 108 ${y+100} C 246 ${y+60},270 ${y-30-i*2.5},366 ${y-5} S 503 ${y-42+i*3},584 ${y-146+i*2}`);
   wave.append(line);
 }
+function navigate() {
+  const transfers = location.hash === "#transfers";
+  find("#dashboard").hidden = transfers;
+  find("#simulator").hidden = !transfers;
+  document.title = transfers ? "Kodofi · Transfer simulator" : "Kodofi · Wallet overview";
+  for (const link of document.querySelectorAll(".views a")) {
+    if (link.getAttribute("href") === (transfers ? "#transfers" : "#overview")) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", navigate);
+navigate();
 render();
