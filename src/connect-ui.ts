@@ -1,4 +1,4 @@
-import { chains, isEvm, type Chain } from "./testnets.ts";
+import { chains, networkName, isEvm, type Chain } from "./testnets.ts";
 import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchEvmNetwork, watchSolana, WrongNetwork,
   type Choice, type Connection, type Providers } from "./wallets.ts";
 import { element, find, icon } from "./ui.ts";
@@ -16,9 +16,7 @@ const launch = find<HTMLAnchorElement>("#metamask-open");
 const solanaPanel = find("#solana-mobile");
 // Never forward location.href, fragments, names, recipients or transfer drafts.
 const site = "https://ezurumelijah.github.io/Kodofi/";
-const metamask = site + "?connect=metamask";
 const solana = site + "?connect=solana";
-launch.href = "https://link.metamask.io/dapp/" + metamask.slice("https://".length);
 const browse = encodeURIComponent(solana) + "?ref=" + encodeURIComponent(site);
 find<HTMLAnchorElement>("#phantom-open").href = "https://phantom.com/ul/browse/" + browse;
 find<HTMLAnchorElement>("#solflare-open").href = "https://solflare.com/ul/v1/browse/" + browse;
@@ -45,6 +43,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   const copy = find<HTMLButtonElement>(family + "-copy");
   const copyHint = find(family + "-fallback");
   const urlField = find<HTMLInputElement>(family + "-url");
+  const metamask = site + (chain === "bnb" ? "?connect=bnb" : "?connect=metamask");
+  launch.href = "https://link.metamask.io/dapp/" + metamask.slice("https://".length);
   urlField.value = devnet ? solana : metamask;
   const wallet = chain === "sepolia" ? "an Ethereum wallet such as MetaMask" : net.wallet;
   const lifetime = new AbortController();
@@ -83,7 +83,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     })) return;
     displayed = available;
     cancel();
-    const handoff = chain === "sepolia" && mobile && !inApp && !available.some(isMetaMask);
+    const handoff = isEvm(chain) && mobile && !inApp && !available.some(isMetaMask);
     const openSolana = devnet && mobile && !solanaApp && !available.length;
     mobilePanel.hidden = !handoff;
     solanaPanel.hidden = !openSolana;
@@ -91,11 +91,11 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
       : handoff && !available.length ? "MetaMask mobile" : "Browser wallets";
     find("#wallet-help").textContent = openSolana
       ? "Choose an app below or paste the Kodofi link into its browser. Select Devnet and connect inside the app."
-      : handoff ? "Open Kodofi in MetaMask, then tap MetaMask to connect on Sepolia. Stay in the app to use your wallet."
+      : handoff ? "Open Kodofi in MetaMask, then tap MetaMask to connect on " + net.label + ". Stay in the app to use your wallet."
       : available.length
         ? "Select a wallet, then check its account request. Already authorized sites may reconnect without another prompt."
         : devnet && solanaApp ? "Unlock your wallet, enable Devnet and tap Check again. You can also reload this page."
-        : inApp && chain === "sepolia" ? "Waiting for MetaMask. Unlock your account, then tap Check again or reload this page."
+        : inApp && isEvm(chain) ? "Waiting for MetaMask. Unlock your account, then tap Check again or reload this page."
         : mobile ? "Open Kodofi in " + wallet + "’s browser, unlock your account and check again."
         : "No compatible extension detected. Enable " + wallet + " for this site, unlock it and check again.";
     for (const choice of available) {
@@ -162,7 +162,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   }
 
   find("#wallet-title").textContent = "Connect wallet";
-  find("#wallet-network").replaceChildren(icon(net.asset, "coin"), element("strong", "", net.name + " " + net.label),
+  find("#wallet-network").replaceChildren(icon(net.asset, "coin"), element("strong", "", networkName(chain)),
     element("span", "", "Test " + net.asset));
   choices.hidden = false;
   refresh.onclick = () => list();

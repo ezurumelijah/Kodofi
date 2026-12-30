@@ -1,5 +1,5 @@
 import { activityLimit, newestFirst, providers, recentActivity, type Entry } from "./activity.ts";
-import { quantityText } from "./portfolio.ts";
+import { balanceText, quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
 import { downloadText, element, find, icon } from "./ui.ts";
 import { exportActivity, searchActivity } from "./feed.ts";
@@ -141,10 +141,13 @@ function renderCard(chain: Chain) {
     render();
   };
   top.append(remove);
-  const value = element("strong", "account-amount", balance ? quantityText(balance.units, net.decimals) + " " + net.asset
+  const value = element("strong", "account-amount", balance ? balanceText(balance.units, net.decimals) + " " + net.asset
     : balanceError ? "Unavailable" : "Checking…");
-  if (value.textContent!.length > 16) value.classList.add("precise");
-  if (balance) value.title = balance.basis;
+  if (balance) {
+    const exact = quantityText(balance.units, net.decimals) + " " + net.asset;
+    value.title = exact + " · " + balance.basis;
+    value.setAttribute("aria-label", exact);
+  }
   const bottom = element("div", "row");
   const link = element("a", "", short(address));
   link.href = explorerLink(chain, "address", address);

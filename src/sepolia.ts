@@ -50,6 +50,30 @@ async function verifySigner(provider: Ethereum, from: string, signal: AbortSigna
   }
 }
 
+export async function estimateFees(provider: Ethereum, base: { from: string; to: string; value: string; data?: string },
+  chain: EvmChain, buffer: boolean, signal: AbortSignal) {
+  const [gasResult, history, priorityResult] = await Promise.all([
+    provider.request({ method: "eth_estimateGas", params: [{ ...base }] }),
+    provider.request({ method: "eth_feeHistory", params: ["0x1", "latest", []] }),
+    provider.request({ method: "eth_maxPriorityFeePerGas" }),
+  ]);
+  signal.throwIfAborted();
+  const fees = (history as { baseFeePerGas?: unknown } | null)?.baseFeePerGas;
+  requireTransfer(Array.isArray(fees) && fees.length === 2, "Missing network base fee. Estimate again.");
+  const estimate = hex(gasResult);
+  const gas = buffer ? (estimate * 12n + 9n) / 10n : estimate;
+  const nextBase = hex(fees[1]);
+  const priority = hex(priorityResult);
+  requireTransfer(estimate >= 21000n && (nextBase > 0n || (chain === "bnb" && priority > 0n)), "Invalid gas estimate. Estimate again.");
+  // Allow room for a base fee increase. These exact limits are sent to the
+  // wallet for final review, which can still reject or edit the request.
+  const maxPrice = 2n * nextBase + priority;
+  const estimatedFee = estimate * (nextBase + priority);
+  const maxFee = gas * maxPrice;
+  requireTransfer(maxFee <= feeLimits[chain], "Maximum fee exceeds Kodofi’s 0.01 test " + chains[chain].asset + " limit.");
+  return { gas, priority, maxPrice, estimatedFee, maxFee };
+}
+
 export type Transfer = Readonly<{ from: string; to: string; value: bigint; token?: boolean }>;
 export type Quote = Awaited<ReturnType<typeof estimate>>;
 
@@ -81,25 +105,7 @@ export async function estimate(provider: Ethereum, account: string, destination:
   const tokenBalance = token ? await tokens() : undefined;
   requireTransfer(tokenBalance === undefined || tokenBalance >= value, "Insufficient Sepolia USDC.");
   signal.throwIfAborted();
-  const [gasResult, history, priorityResult] = await Promise.all([
-    provider.request({ method: "eth_estimateGas", params: [{ ...base }] }),
-    provider.request({ method: "eth_feeHistory", params: ["0x1", "latest", []] }),
-    provider.request({ method: "eth_maxPriorityFeePerGas" }),
-  ]);
-  signal.throwIfAborted();
-  const fees = (history as { baseFeePerGas?: unknown } | null)?.baseFeePerGas;
-  requireTransfer(Array.isArray(fees) && fees.length === 2, "Missing network base fee. Estimate again.");
-  const estimate = hex(gasResult);
-  const gas = token ? (estimate * 12n + 9n) / 10n : estimate;
-  const nextBase = hex(fees[1]);
-  const priority = hex(priorityResult);
-  requireTransfer(estimate >= 21000n && (nextBase > 0n || (chain === "bnb" && priority > 0n)), "Invalid gas estimate. Estimate again.");
-  // Allow room for a base fee increase. These exact limits are sent to the
-  // wallet for final review, which can still reject or edit the request.
-  const maxPrice = 2n * nextBase + priority;
-  const estimatedFee = estimate * (nextBase + priority);
-  const maxFee = gas * maxPrice;
-  requireTransfer(maxFee <= feeLimits[chain], "Maximum fee exceeds Kodofi’s 0.01 test " + net.asset + " limit.");
+  const { gas, priority, maxPrice, estimatedFee, maxFee } = await estimateFees(provider, base, chain, token, signal);
   const total = native + maxFee;
   requireTransfer(available >= total, "Insufficient " + currency + " for the amount and maximum fee.");
   async function simulate() {

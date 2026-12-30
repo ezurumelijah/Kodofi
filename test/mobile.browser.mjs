@@ -96,12 +96,21 @@ for (const [platform, agent, width] of [["Android", android, 320], ["iPhone", io
     await p.tap("#metamask-open");
     assert.equal((await (await request).allHeaders()).referer, undefined);
     await p.tap("#wallet-close");
+    await p.tap("[data-chain=bnb]");
+    await p.tap("#net-connect");
+    assert.equal(await p.getAttribute("#metamask-open", "href"), handoff.replace("connect=metamask", "connect=bnb"));
+    assert.equal(await p.inputValue("#metamask-url"), site + "?connect=bnb");
+    await p.tap("#wallet-close");
     for (const chain of ["devnet", "signet"]) {
       await p.tap("[data-chain=" + chain + "]");
       await p.tap("#net-connect");
       assert(await p.isHidden("#wallet-mobile"));
       await p.tap("#wallet-close");
     }
+    await p.goto(site + "?connect=bnb");
+    await p.waitForSelector("#wallet-dialog[open]");
+    assert.equal(await p.getAttribute("[data-chain=bnb]", "aria-pressed"), "true");
+    assert.equal(p.url(), site);
   });
 }
 
@@ -367,6 +376,75 @@ test("wallet navigation explains each task, keeps the signer on its network and 
     ["eth_requestAccounts"]);
 });
 
+test("Swap previews quotes before connecting, clears edited reviews and waits for a verified receipt", async t => {
+  const p = await phone(t, android, 320);
+  const id = "0x" + "d".repeat(64);
+  const blockHash = "0x" + "b".repeat(64);
+  const words = (...values) => "0x" + values.map(n => n.toString(16).padStart(64, "0")).join("");
+  await p.addInitScript(inject, { address });
+  let tx;
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method } = r.request().postDataJSON();
+    const shared = { from: address, to: tx?.to, blockHash, blockNumber: "0x25" };
+    const result = { eth_chainId: "0xaa36a7", eth_blockNumber: "0x23", eth_call: words(1200000, 100, 10, 200000),
+      eth_getTransactionReceipt: { ...shared, transactionHash: id, status: "0x1" },
+      eth_getTransactionByHash: { ...shared, hash: id, input: tx?.data, value: tx?.value, chainId: "0xaa36a7" } }[method];
+    assert.ok(result);
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
+  });
+  await p.goto(site);
+  await p.tap('.views a[href="#swap"]');
+  assert.equal(await p.innerText("#wallet-heading"), "Swap tokens");
+  assert.equal(await p.innerText(".views [aria-current=page]"), "Swap");
+  assert(await p.isHidden(".networks"));
+  await p.tap("#swap-example");
+  await p.waitForSelector("#swap-proceed");
+  assert.equal(await p.innerText("#swap-out-amount"), "1.2");
+  assert.deepEqual(await p.evaluate(() => wallet.calls), []);
+  await p.tap("#swap-reverse");
+  assert.equal(await p.inputValue("#swap-amount"), "");
+  assert.equal(await p.innerText("#swap-in"), "USDC");
+  await p.tap("#swap-reverse");
+  await p.tap("#swap-example");
+  await p.tap("#swap-proceed");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#swap-owner");
+  await p.evaluate(simulation => {
+    const original = ethereum.request;
+    ethereum.request = async request => {
+      if (request.method === "eth_call") return simulation;
+      if (request.method === "eth_sendTransaction") window.tx = request.params[0];
+      return original(request);
+    };
+  }, words(32, 2, 64, 128, 32, 1200000, 0));
+  await p.tap("#swap-proceed");
+  await p.waitForSelector("#swap-accept");
+  assert(await p.isDisabled("#swap-proceed"));
+  assert.match(await p.innerText("#swap-facts"), /Minimum received.*1.194 USDC.*Maximum fee/s);
+  await p.check("#swap-accept");
+  await p.fill("#swap-amount", "0.01");
+  assert(await p.isHidden("#swap-proceed"));
+  assert(!await p.isChecked("#swap-accept"));
+  await p.tap("#swap-quote");
+  await p.tap("#swap-proceed");
+  await p.check("#swap-accept");
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.tap("#swap-proceed");
+  await p.waitForFunction(() => wallet.sent !== undefined);
+  tx = await p.evaluate(() => window.tx);
+  assert.equal(tx.chainId, "0xaa36a7");
+  assert.ok(tx.data.startsWith("0x5ae401dc"));
+  await p.evaluate(hash => wallet.sent(hash), id);
+  await p.waitForFunction(() => document.querySelector("#swap-title").textContent === "Swap confirmed");
+  assert.ok((await p.getAttribute("#swap-explorer", "href")).endsWith(id));
+  assert.equal(await p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length), 1);
+  await p.tap('.views a[href="#wallet"]');
+  assert.equal(await p.inputValue("#net-input"), address);
+  await p.tap('.views a[href="#swap"]');
+  assert.equal(await p.inputValue("#swap-amount"), "");
+  assert(await p.isHidden("#swap-proceed"));
+});
+
 test("BNB wallet uses chain 97 for balance, receive and native transfer review", async t => {
   const p = await phone(t, android, 320);
   await p.addInitScript(inject, { address, chain: "0x61" });
@@ -378,7 +456,7 @@ test("BNB wallet uses chain 97 for balance, receive and native transfer review",
   await p.tap("#net-receive");
   await p.waitForSelector("#receive-qr");
   assert.equal(await p.innerText("#receive-address"), address);
-  assert.match(await p.innerText("#receive-warning"), /BSC Testnet/);
+  assert.match(await p.innerText("#receive-warning"), /BNB Smart Chain Testnet/);
   await p.tap("#wallet-return");
   await p.tap("#net-send");
   assert(await p.isHidden("#send-asset-wrap"));
@@ -423,7 +501,7 @@ test("live balances and history follow the same address, refresh while open and 
     }] } });
   });
   await p.goto(site);
-  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Prices"]);
+  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Swap", "Prices"]);
   assert.equal(await p.locator("#simulator, #dashboard, #history-list").count(), 0);
   assert.equal(await p.evaluate(() => localStorage.getItem("kodofi.demo.v1")), null);
   await p.tap("#net-connect");

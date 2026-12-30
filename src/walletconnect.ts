@@ -1,3 +1,4 @@
+import { reviewedSwap } from "./swap.ts";
 import { base58, base64 } from "@scure/base";
 import { getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
 import { chains, devnetGenesis, hex, networkClient, object, publicId, evmIds, type EvmChain, sepoliaId } from "./testnets.ts";
@@ -68,6 +69,7 @@ function permitted(chain: PairingChain, namespaces: Session["namespaces"]) {
 
 function checkTransaction(params: unknown[], address: string, chain: EvmChain) {
   const tx = object(params[0]);
+  if (chain === "sepolia" && params.length === 1 && reviewedSwap(tx, address)) return;
   const token = chain === "sepolia" ? decodeUsdc(tx.to, tx.data) : undefined;
   if (params.length !== 1 || tx.chainId !== evmIds[chain] || tx.from !== address || tx.type !== "0x2" ||
     typeof tx.to !== "string" || Object.keys(tx).length !== (token ? 9 : 8) ||

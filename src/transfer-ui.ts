@@ -5,7 +5,7 @@ import { downloadText, element, find } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
 import { estimateSol, type SolQuote } from "./devnet.ts";
 import { usdc, usdcText } from "./usdc.ts";
-import { chains, type Chain } from "./testnets.ts";
+import { chains, networkName, type Chain } from "./testnets.ts";
 import { estimateBtc, type BtcQuote } from "./signet.ts";
 import { openContacts } from "./contacts-ui.ts";
 import { readContacts } from "./contacts.ts";
@@ -172,7 +172,7 @@ export function resetSend(visible: boolean, session: Connection | null, track: t
   submitted = track;
   form.hidden = review.hidden = !visible;
   recipient.placeholder = solana ? "Solana public address" : chain === "signet" ? "tb1…, m…, n… or 2…" : "0x…";
-  find("#sepolia-review .test-chip").textContent = net.name + " " + net.label;
+  find("#sepolia-review .test-chip").textContent = networkName(chain);
   estimateButton.textContent = chain === "sepolia" || chain === "bnb" ? "Estimate gas & review" : "Estimate fee & review";
   find("#sepolia-account").hidden = !connected;
   find("#sepolia-from").textContent = connected?.address ?? "";

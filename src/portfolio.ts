@@ -60,6 +60,15 @@ export function quantityText(units: bigint, decimals: number) {
   return whole + (fraction ? "." + fraction : "");
 }
 
+// Compact account balances only. Transfer amounts and receipts use exact units.
+export function balanceText(units: bigint, decimals: number) {
+  const places = Math.min(6, decimals);
+  const scale = 10n ** BigInt(decimals - places);
+  const rounded = (units + scale / 2n) / scale;
+  if (units > 0n && rounded === 0n) return "< 0.000001";
+  return (units % scale === 0n ? "" : "≈ ") + quantityText(rounded, places);
+}
+
 export function percent(bps: bigint) {
   const absolute = bps < 0n ? -bps : bps;
   return (bps < 0n ? "−" : bps > 0n ? "+" : "") + (absolute / 100n)

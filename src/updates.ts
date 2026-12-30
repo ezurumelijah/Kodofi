@@ -38,7 +38,7 @@ export function savedReview(chain: Chain, id: string) {
 
 // An external wallet can return a hash after the user leaves Send. Keep it on
 // the original network without restoring a cleared session or changing views.
-export function pendingUpdate(chain: Chain, review: Transfer) {
+export function pendingUpdate(chain: Chain, review?: Transfer) {
   const started = generation;
   return (id: string, uncertain: boolean) => {
     if (started === generation) notifyTransfer(chain, id, uncertain ? "Submission unconfirmed" : "Submitted", false, review);

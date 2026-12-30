@@ -8,7 +8,7 @@ if (location.protocol === "file:") find("#download").remove();
 
 type Route = WalletView | "#prices" | "#tokens";
 const pages: Record<Route, string> = {
-  "#wallet": "#testnets", "#send": "#testnets", "#receive": "#testnets",
+  "#wallet": "#testnets", "#swap": "#testnets", "#send": "#testnets", "#receive": "#testnets",
   "#transaction": "#testnets", "#prices": "#markets", "#tokens": "#tokens",
 };
 const aliases: Record<string, Route> = {
@@ -32,7 +32,7 @@ function navigate(request?: RecordRequest) {
   }
   showMarkets(route === "#prices");
   showAccounts(route);
-  const active = route === "#prices" ? route : "#wallet";
+  const active = route === "#prices" || route === "#swap" ? route : "#wallet";
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -80,9 +80,10 @@ window.addEventListener("pageshow", event => { if (event.persisted) navigate(); 
 navigate();
 
 // A handoff opens the chooser only. Requesting access still needs a wallet tap.
-if (!location.hash && (location.search === "?connect=metamask" || location.search === "?connect=solana")) {
-  const devnet = location.search === "?connect=solana";
+if (!location.hash && ["?connect=metamask", "?connect=bnb", "?connect=solana"].includes(location.search)) {
+  const target = location.search;
   try { history.replaceState(null, "", location.pathname); } catch { /* Some webviews restrict history changes. */ }
-  if (devnet) find<HTMLButtonElement>("[data-chain=devnet]").click();
+  if (target === "?connect=bnb") find<HTMLButtonElement>("[data-chain=bnb]").click();
+  if (target === "?connect=solana") find<HTMLButtonElement>("[data-chain=devnet]").click();
   find<HTMLButtonElement>("#net-connect").click();
 }

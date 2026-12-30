@@ -81,11 +81,11 @@ test("Signet sessions expose only Bitcoin signing and idle sessions stay locked"
 
 const recipient = "0x" + "a".repeat(40);
 
-function setup() {
-  const state = { chainId: sepoliaId, submissions: [], loseResponse: false, beforeNonce: () => {} };
+function setup(chain = "sepolia") {
+  const state = { chainId: chain === "bnb" ? "0x61" : sepoliaId, submissions: [], loseResponse: false, beforeNonce: () => {} };
   const signal = new AbortController().signal;
   async function request(url, options) {
-    assert.equal(url, chains.sepolia.endpoint);
+    assert.equal(url, chains[chain].endpoint);
     assert.equal(options.redirect, "error");
     assert.equal(options.body.includes(password), false);
     const { method, params } = JSON.parse(options.body);
@@ -119,8 +119,8 @@ function setup() {
     }
     return Response.json({ jsonrpc: "2.0", id: 1, result });
   }
-  const wallet = localConnection("sepolia", accounts, backup, () => {}, request);
-  const quote = () => estimate(wallet.ethereum, wallet.address, recipient, "0.001", signal);
+  const wallet = localConnection(chain, accounts, backup, () => {}, request);
+  const quote = () => estimate(wallet.ethereum, wallet.address, recipient, "0.001", signal, false, chain);
   const approve = (q, secret = password) => wallet.local.approve(secret, signal, q.expires, q.submit);
   return { state, wallet, quote, approve, signal };
 }
@@ -141,6 +141,24 @@ test("local Sepolia signs a fixed USDC transfer with zero native value and reche
   await assert.rejects(approve(stale), /USDC balance changed/);
   await assert.rejects(quote(), /Insufficient/);
   assert.equal(state.submissions.length, 1);
+});
+
+test("existing encrypted backups use the same EVM address for BNB and sign only for chain 97", async () => {
+  const { state, quote, approve, wallet } = setup("bnb");
+  assert.equal(wallet.address, accounts.sepolia);
+  const q = await quote();
+  const hash = await approve(q);
+  const [tx] = state.submissions;
+  assert.equal(tx.hash, hash);
+  assert.equal(tx.sender, accounts.sepolia);
+  assert.equal(tx.raw.chainId, 97n);
+  assert.equal(tx.raw.to.toLowerCase(), recipient);
+  assert.equal(tx.raw.value, q.transfer.value);
+  const another = await quote();
+  state.chainId = "0x38";
+  await assert.rejects(approve(another));
+  assert.equal(state.submissions.length, 1);
+  wallet.release();
 });
 
 test("local Sepolia approval signs the exact reviewed transfer once", async () => {

@@ -56,6 +56,7 @@
     <a href="#wallet" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
     <nav class="views" aria-label="Main navigation">
       <a href="#wallet"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 9h-6v6h6M17 12h.1"/></svg>Wallet</a>
+      <a href="#swap"><svg class="icon" aria-hidden="true"><use href="#swap-icon"/></svg>Swap</a>
       <a href="#prices"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 15l5-6 4 3 6-8"/></svg>Prices</a>
     </nav>
     <div class="flex links"><span class="demo-badge">Test networks</span>
@@ -160,6 +161,21 @@
           </div>
         </div>
         <div class="or" id="address-divider">or</div>
+        <form id="swap-form" autocomplete="off" hidden>
+          <p id="swap-owner" hidden></p>
+          <div class="swap-box">
+            <div class="row"><label for="swap-amount">You pay</label><button type="button" id="swap-example">Try example</button></div>
+            <div class="row"><input id="swap-amount" maxlength="40" inputmode="decimal" required placeholder="0.00" aria-describedby="swap-in">
+              <span class="swap-coin" id="swap-in"></span>
+            </div>
+          </div>
+          <button type="button" id="swap-reverse" aria-label="Reverse swap direction"><svg class="icon" aria-hidden="true"><use href="#swap-icon"/></svg></button>
+          <div class="swap-box">
+            <span>Estimated receive</span>
+            <div class="row"><output id="swap-out-amount" for="swap-amount">—</output><span class="swap-coin" id="swap-out"></span></div>
+          </div>
+          <button type="submit" class="primary" id="swap-quote">Get quote</button>
+        </form>
         <form id="net-form" autocomplete="off">
           <div class="row">
             <label for="net-input" id="net-label">Public address</label>
@@ -207,6 +223,24 @@
           </div>
         </div>
         <p id="net-notice" role="status" hidden></p>
+      </section>
+      <section class="net-result" id="swap-panel" aria-labelledby="swap-heading" hidden>
+        <div class="row"><h2 id="swap-heading" tabindex="-1">Swap quote</h2><span class="test-chip">Ethereum Sepolia</span></div>
+        <div id="swap-summary">
+          <strong id="swap-title"></strong>
+          <p id="swap-status" role="status"></p>
+        </div>
+        <dl class="test-facts" id="swap-facts" hidden></dl>
+        <div id="swap-verify" hidden>
+          <label><input id="swap-accept" type="checkbox"><span id="swap-agreement"></span></label>
+          <div id="swap-local" hidden>
+            <label for="swap-password">Kodofi test wallet password</label>
+            <input id="swap-password" type="password" maxlength="256" autocomplete="off">
+          </div>
+        </div>
+        <button class="primary" id="swap-proceed" hidden>Review swap</button>
+        <a id="swap-explorer" target="_blank" rel="noopener noreferrer" hidden>View on Blockscout <svg class="icon up"><use href="#arrow"/></svg></a>
+        <div id="swap-provider">Uniswap v3 · 0.5% slippage limit</div>
       </section>
       <section class="net-result" id="net-lookup" aria-labelledby="net-output">
         <div class="row"><h2 id="net-output"></h2><span id="net-source"></span></div>

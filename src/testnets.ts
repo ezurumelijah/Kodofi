@@ -30,6 +30,10 @@ export const chains = {
   },
 } as const;
 export type Chain = keyof typeof chains;
+export function networkName(chain: Chain) {
+  const net = chains[chain];
+  return chain === "bnb" ? "BNB Smart Chain Testnet" : net.name + " " + net.label;
+}
 export type Kind = "address" | "tx";
 export const sepoliaId = "0xaa36a7";
 export const evmIds = { sepolia: sepoliaId, bnb: "0x61" } as const;
@@ -169,8 +173,8 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     check(tx.hash === receipt.transactionHash && tx.blockHash === receipt.blockHash &&
       typeof tx.blockHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(tx.blockHash) &&
       tx.blockNumber === receipt.blockNumber && (tx.chainId == null || tx.chainId === evmIds[chain]));
-    check(typeof tx.from === "string" && validAccount("sepolia", tx.from) && tx.from === receipt.from);
-    check((tx.to === null || typeof tx.to === "string" && validAccount("sepolia", tx.to)) && tx.to === receipt.to);
+    check(typeof tx.from === "string" && validAccount(chain, tx.from) && tx.from === receipt.from);
+    check((tx.to === null || typeof tx.to === "string" && validAccount(chain, tx.to)) && tx.to === receipt.to);
     const gas = hex(receipt.gasUsed);
     const token = chain === "sepolia" && hex(tx.value) === 0n ? decodeUsdc(tx.to, tx.input) : undefined;
     const record: SepoliaReceipt = {

@@ -1,5 +1,5 @@
-import { quantityText } from "./portfolio.ts";
-import { chains, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
+import { balanceText } from "./portfolio.ts";
+import { chains, networkName, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
 import { checkEthereum, type Connection } from "./wallets.ts";
 import { chooseWallet } from "./connect-ui.ts";
@@ -8,11 +8,12 @@ import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
 import { offerTracking, offerConnected, setupAccounts } from "./accounts-ui.ts";
+import { resetSwap, attachSwap } from "./swap-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
-export type WalletView = "#wallet" | "#send" | "#receive" | "#transaction";
+export type WalletView = "#wallet" | "#swap" | "#send" | "#receive" | "#transaction";
 export type RecordRequest = { network: Chain; transaction?: string; tracking?: NonNullable<typeof tracking> };
 let openRecord: (request: RecordRequest) => void;
 const input = find<HTMLInputElement>("#net-input");
@@ -32,7 +33,7 @@ const tokenCheck = find<HTMLButtonElement>("#token-check");
 const tokenValue = find("#token-value");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
-let action: "send" | "receive" | "lookup" = "lookup";
+let action: "swap" | "send" | "receive" | "lookup" = "lookup";
 let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | null = null;
 let poll: number | undefined;
 let controller: AbortController | null = null;
@@ -81,9 +82,12 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
 
 function describeView() {
   const net = chains[chain];
-  const destination = chain === "bnb" ? "BNB Smart Chain Testnet" : net.name + " " + net.label;
+  const destination = networkName(chain);
   let title: string, intro: string;
-  if (action === "send") {
+  if (action === "swap") {
+    title = "Swap tokens";
+    intro = "Exchange test ETH and USDC on Ethereum Sepolia. Get a live quote, then review the trade before signing.";
+  } else if (action === "send") {
     title = "Send crypto";
     intro = "Send test " + net.asset + (chain === "signet" || chain === "bnb" ? "" : " or USDC") + " on " + destination +
       ". Review the recipient and fees before you sign.";
@@ -100,7 +104,8 @@ function describeView() {
   find("#wallet-heading").textContent = title;
   find("#wallet-intro").textContent = intro;
   find("#wallet-actions").hidden = find("#balances").hidden = action !== "lookup" || kind !== "address";
-  find("#wallet-return").hidden = action === "lookup" && kind === "address";
+  find("#wallet-return").hidden = action === "swap" || (action === "lookup" && kind === "address");
+  find(".network-label").hidden = find(".networks").hidden = action === "swap";
 }
 
 function connectionLabel() {
@@ -138,6 +143,7 @@ function reset(keepWallet = false) {
   find("#net-form").hidden = find("#net-lookup").hidden = action !== "lookup";
   find("#net-extension").hidden = !!connection || receiving;
   resetSend(sending, connection, track, chain);
+  resetSwap(action === "swap", connection);
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
@@ -157,7 +163,9 @@ function reset(keepWallet = false) {
     : "Choose " + (chain === "sepolia" || chain === "bnb" ? "MetaMask, WalletConnect" : chain === "devnet" ? "Phantom, Solflare, WalletConnect" : net.wallet)
       + " or create a Kodofi test wallet.";
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
-  find("#net-privacy").textContent = sending
+  find("#net-privacy").textContent = action === "swap"
+    ? "Quotes use public Sepolia pools. Reviewing a trade shares your address and transaction with your wallet or PublicNode. Use test funds only."
+    : sending
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
       : chain === "devnet"
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
@@ -196,11 +204,7 @@ function show(reading: Reading, id: string) {
   const net = chains[chain];
   value.className = "";
   if (reading.kind === "address") {
-    const places = Math.min(6, net.decimals);
-    const scale = 10n ** BigInt(net.decimals - places);
-    const rounded = (reading.units + scale / 2n) / scale;
-    const prefix = reading.units % scale === 0n ? "" : "≈ ";
-    value.textContent = (reading.units > 0n && rounded === 0n ? "< 0.000001" : prefix + quantityText(rounded, places)) + " " + net.asset;
+    value.textContent = balanceText(reading.units, net.decimals) + " " + net.asset;
     if (value.textContent.length > 16) value.className = "long-balance";
     const base = { bnb: "wei", sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
@@ -367,6 +371,8 @@ connectButton.onclick = () => {
     if (action === "receive") {
       reset(true);
       if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });
+    } else if (action === "swap") {
+      attachSwap(session);
     } else if (action === "send") {
       attachSigner(session);
     } else {
@@ -433,11 +439,12 @@ export function setupWalletViews(open: typeof openRecord) {
 }
 
 export function showWalletView(view: WalletView, request?: RecordRequest) {
-  const next = view === "#send" ? "send" : view === "#receive" ? "receive" : "lookup";
+  const next = view === "#swap" ? "swap" : view === "#send" ? "send" : view === "#receive" ? "receive" : "lookup";
   const nextKind = view === "#transaction" ? "tx" : "address";
-  const changingNetwork = request && request.network !== chain;
+  const network = view === "#swap" ? "sepolia" : request?.network ?? chain;
+  const changingNetwork = network !== chain;
   const keep = kind === "address" && nextKind === "address" && !changingNetwork;
-  if (request) chain = request.network;
+  chain = network;
   action = next;
   kind = nextKind;
   reset(keep);

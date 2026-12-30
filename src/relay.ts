@@ -25,7 +25,7 @@ async function start(id: string): Promise<PairingClient> {
     projectId: id, logger: "silent", telemetryEnabled: false, storage: memoryStorage(),
     customStoragePrefix: "kodofi",
     metadata: {
-      name: "Kodofi", description: "Multichain crypto wallet · Ethereum Sepolia and Solana Devnet only",
+      name: "Kodofi", description: "Multichain crypto wallet · Ethereum Sepolia, BNB Smart Chain Testnet and Solana Devnet",
       url: location.origin + location.pathname,
       icons: [new URL("kodofi.svg", location.href).href],
     },

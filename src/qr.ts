@@ -2,7 +2,7 @@ import decoder from "jsqr";
 import { encode } from "uqr";
 import { readRequest, type Route } from "./payments.ts";
 import { receiveUri } from "./receive.ts";
-import { chains, type Chain } from "./testnets.ts";
+import { chains, networkName, type Chain } from "./testnets.ts";
 
 export function qrPixels(payload: string) {
   readRequest(payload);
@@ -62,7 +62,7 @@ export function drawReceive(canvas: HTMLCanvasElement, chain: Chain, address: st
   ctx.fillStyle = "#10362b";
   ctx.textAlign = "center";
   ctx.font = "bold 31px sans-serif";
-  ctx.fillText(net.name + " " + net.label + " only", size / 2, size + 37);
+  ctx.fillText(networkName(chain) + " only", size / 2, size + 37, size - 28);
   ctx.font = "23px sans-serif";
   ctx.fillText("Test " + net.asset + " · Verify the network before sending", size / 2, size + 70, size - 28);
 }

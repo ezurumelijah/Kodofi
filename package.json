@@ -2,7 +2,7 @@
   "name": "kodofi",
   "version": "1.7.0",
   "license": "Apache-2.0",
-  "description": "Multichain crypto wallet built with vanilla TypeScript, HTML and CSS. Pair wallets with WalletConnect, check encrypted backups and send test BTC, ETH, SOL and USDC. Test networks only.",
+  "description": "Multichain crypto wallet built with vanilla TypeScript, HTML and CSS. Pair wallets with WalletConnect, check encrypted backups and send test BTC, BNB, ETH, SOL and USDC. Swap ETH and USDC on Sepolia. Test networks only.",
   "private": true,
   "type": "module",
   "engines": {

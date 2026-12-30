@@ -8,7 +8,7 @@ if (projectId && !/^[a-f0-9]{32}$/i.test(projectId)) {
   throw new Error("WALLETCONNECT_PROJECT_ID must be a public 32-character hexadecimal Project ID.");
 }
 
-const [html, css, dashboard, payments, history, testnets, accounts, receive, wallet, js, license, ...notices] = await Promise.all([
+const [html, css, dashboard, payments, history, testnets, accounts, receive, wallet, swap, js, license, ...notices] = await Promise.all([
   readFile("index.html", "utf8"),
   readFile("src/style.css", "utf8"),
   readFile("src/dashboard.css", "utf8"),
@@ -18,6 +18,7 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
   readFile("src/accounts.css", "utf8"),
   readFile("src/receive.css", "utf8"),
   readFile("src/wallet.css", "utf8"),
+  readFile("src/swap.css", "utf8"),
   build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true,
     define: { WALLETCONNECT_PROJECT_ID: JSON.stringify(projectId) } }),
   readFile("LICENSE", "utf8"),
@@ -28,7 +29,7 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
 
 // Keep live wallet views in a single file. The optional offline example has a separate entry point.
 const page = html
-  .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts, receive, wallet].join("\n"))
+  .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts, receive, wallet, swap].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))
   .replace("<!doctype html>", () => "<!doctype html>\n<!-- Copyright 2026 Kodofi contributors\n"
     + "Kodofi, jsQR, @solana-program/system, @solana-program/token and Wallet Standard are distributed under Apache 2.0.\n"

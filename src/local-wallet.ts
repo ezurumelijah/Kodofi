@@ -1,3 +1,4 @@
+import { reviewedSwap } from "./swap.ts";
 import { createKeyPairSignerFromPrivateKeyBytes, getTransactionDecoder, getTransactionEncoder, signTransaction } from "@solana/kit";
 import { Transaction } from "micro-eth-signer";
 import { hex, networkClient, object, publicId, evmIds, isEvm, type Chain } from "./testnets.ts";
@@ -129,15 +130,16 @@ export function localConnection(chain: Chain, accounts: Addresses, backup: strin
         let hash: string;
         try {
           const tx = object(params?.[0]);
+          const swap = chain === "sepolia" && params?.length === 1 && reviewedSwap(tx, address);
           const token = chain === "sepolia" ? decodeUsdc(tx.to, tx.data) : undefined;
           if (tx.from !== address || tx.chainId !== chainId || tx.type !== "0x2" ||
-            typeof tx.to !== "string" || Object.keys(tx).length !== (token ? 9 : 8) ||
-            (token ? hex(tx.value) !== 0n || token.value < 1n : hex(tx.value) === 0n || "data" in tx)) throw new Error();
+            typeof tx.to !== "string" || Object.keys(tx).length !== (token || swap ? 9 : 8) ||
+            (!swap && (token ? hex(tx.value) !== 0n || token.value < 1n : hex(tx.value) === 0n || "data" in tx))) throw new Error();
           const to = publicId(chain, "address", tx.to);
           const { rpc } = await client();
           const nonce = hex(await rpc("eth_getTransactionCount", [address, "pending"]));
           const unsigned = Transaction.prepare({ chainId: BigInt(chainId), nonce, to, value: hex(tx.value),
-            ...(token ? { data: String(tx.data) } : {}),
+            ...(token || swap ? { data: String(tx.data) } : {}),
             gasLimit: hex(tx.gas), maxPriorityFeePerGas: hex(tx.maxPriorityFeePerGas), maxFeePerGas: hex(tx.maxFeePerGas) });
           const signed = await sign(async keys => unsigned.signBy(keys.subarray(0, 32)));
           if (signed.sender !== address) throw new Error();

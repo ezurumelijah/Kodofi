@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assets, balanceHistory, changeBps, dollars, END, history, HOUR, OPENING_USDC,
-  percent, periods, portfolio, quantityText, quote, valueInCents, weights,
+  balanceText, percent, periods, portfolio, quantityText, quote, valueInCents, weights,
 } from "../src/portfolio.ts";
 import { project, units } from "../src/transfer.ts";
 import { scenarios } from "../src/scenarios.ts";
@@ -19,6 +19,9 @@ test("USD pricing rounds once per position and preserves large base units", () =
 
 test("amount display handles losses, tiny quantities, whole units and zero change", () => {
   assert.equal(dollars(-100001n), "−$1,000.01");
+  assert.equal(balanceText(1n, 18), "< 0.000001");
+  assert.equal(balanceText(999999999999999999n, 18), "≈ 1");
+  assert.equal(balanceText(2013000000n, 9), "2.013");
   assert.equal(quantityText(1n, 18), "0.000000000000000001");
   assert.equal(quantityText(28000000000000000000n, 18), "28");
   assert.equal(quantityText(1240500000n, 6), "1,240.5");

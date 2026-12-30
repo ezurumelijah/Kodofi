@@ -2,7 +2,7 @@ import { providers } from "./activity.ts";
 import { quantityText } from "./portfolio.ts";
 import { drawReceive } from "./qr.ts";
 import { incomingSince, receiveAddress, watchStart, type Incoming } from "./receive.ts";
-import { chains, explorerLink, type Chain } from "./testnets.ts";
+import { chains, networkName, explorerLink, type Chain } from "./testnets.ts";
 import { element, find, icon } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
 import { notifyTransfer } from "./updates.ts";
@@ -112,7 +112,7 @@ function monitor(chain: Chain, account: string, signal: AbortSignal, open: (id: 
       const start = await watchStart(chain, AbortSignal.any([current, AbortSignal.timeout(15_000)]));
       if (current.aborted) return;
       anchor = start;
-      status.textContent = "Watching after " + unit + " " + start.toLocaleString("en-US") + ". Checking every 15 seconds.";
+      status.textContent = "Watching after " + unit + " " + start.toLocaleString("en-US") + ". Checking every " + pollDelay / 1000 + " seconds.";
       watch.textContent = "Check now";
       watch.disabled = false;
       timer = window.setTimeout(() => void check(current), pollDelay);
@@ -140,7 +140,7 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
   find("#receive-empty").hidden = false;
   if (!visible) return;
   const net = chains[chain];
-  const label = net.name + " " + net.label;
+  const label = networkName(chain);
   find("#receive-title").textContent = "Receive test " + net.asset;
   find("#receive-network").textContent = label;
   find("#receive-intro").textContent = connection
