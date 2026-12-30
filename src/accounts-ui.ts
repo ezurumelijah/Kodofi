@@ -1,6 +1,6 @@
 import { activityLimit, newestFirst, providers, recentActivity, type Entry } from "./activity.ts";
 import { balanceText, quantityText } from "./portfolio.ts";
-import { chains, explorerLink, lookup, type Chain, type Reading } from "./testnets.ts";
+import { chains, explorerLink, isEvm, lookup, type Chain, type Reading } from "./testnets.ts";
 import { downloadText, element, find, icon } from "./ui.ts";
 import { exportActivity, searchActivity } from "./feed.ts";
 
@@ -31,7 +31,19 @@ const pageSize = 6;
 const search = find<HTMLInputElement>("#feed-search");
 const download = find<HTMLButtonElement>("#feed-export");
 let visible = pageSize;
-let openWallet: (chain: Chain, transaction?: string) => void;
+let openWallet: (chain: Chain, transaction: string) => void;
+let balanceChanged: (network: Chain) => void;
+
+function matches(account: Selection, address: string) {
+  return isEvm(account.chain) ? account.address.toLowerCase() === address.toLowerCase() : account.address === address;
+}
+
+export function followedBalance(network: Chain, address: string) {
+  const account = accounts.get(network);
+  if (account?.balance && account.checked && matches(account, address)) {
+    return { balance: account.balance, checked: account.checked };
+  }
+}
 
 function short(id: string) {
   return id.slice(0, 7) + "…" + id.slice(-5);
@@ -48,8 +60,7 @@ function offer(track: HTMLButtonElement, description: HTMLElement, selection?: S
   if (!selection) return;
   const { chain, address } = selection;
   const previous = accounts.get(chain);
-  const same = previous && (chain === "sepolia" || chain === "bnb" ? previous.address.toLowerCase() === address.toLowerCase()
-    : previous.address === address);
+  const same = previous && matches(previous, address);
   track.textContent = same ? "View followed account" : previous ? "Replace followed address" : "Follow this address";
   description.textContent = (previous && !same ? "Replaces " + short(previous.address) + ". " : "")
     + "Show balances and activity for " + short(address) + " using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + " in this tab.";
@@ -68,13 +79,21 @@ function updateOffers() {
   find("#net-track").hidden = !checkedAddress || !!connected;
   find("#connected-watch").hidden = !connected;
   offer(find<HTMLButtonElement>("#track-account"), find("#track-description"), checkedAddress);
-  offer(find<HTMLButtonElement>("#watch-connected"), find("#watch-description"), connected);
+  const wallet = connected && checkedAddress?.chain === connected.chain && matches(checkedAddress, connected.address)
+    ? checkedAddress : connected;
+  offer(find<HTMLButtonElement>("#watch-connected"), find("#watch-description"), wallet);
 }
 
-export function offerTracking(account?: Required<Selection>) {
+export function offerTracking(account?: Required<Selection>, time = new Date()) {
   checkedAddress = account;
-  checked = account ? new Date() : undefined;
-  updateOffers();
+  checked = account ? time : undefined;
+  const followed = account && accounts.get(account.chain);
+  if (account && followed && matches(followed, account.address) && followed.balance !== account.balance) {
+    followed.balance = account.balance;
+    followed.checked = time;
+    delete followed.balanceError;
+    render();
+  } else updateOffers();
 }
 
 export function offerConnected(account?: Selection) {
@@ -102,9 +121,12 @@ function watch(selection: Selection, checked?: Date) {
   if (!balance) {
     void lookup(chain, "address", address, signal).then(result => {
       if (result.kind !== "address") throw new Error("Unexpected balance");
+      // A manual lookup can finish while this request is still in flight.
+      if (accounts.get(chain) !== account || account.balance) return;
       account.balance = result;
       account.checked = new Date();
-    }).catch(reason => { account.balanceError = issue(reason); }).finally(renderIfCurrent);
+      balanceChanged(chain);
+    }).catch(reason => { if (!account.balance) account.balanceError = issue(reason); }).finally(renderIfCurrent);
   }
   void recentActivity(chain, address, signal).then(entries => {
     account.entries = entries;
@@ -112,25 +134,15 @@ function watch(selection: Selection, checked?: Date) {
   render();
 }
 
-function renderCard(chain: Chain) {
+function renderCard(account: Account) {
+  const { chain } = account;
   const net = chains[chain];
-  const account = accounts.get(chain);
   const card = element("article", "account-card surface");
   const top = element("div", "flex");
   const label = element("div");
   label.append(element("h2", "", net.name), element("span", "", net.label));
   top.append(icon(net.asset, "coin"), label);
   card.append(top);
-  if (!account) {
-    const add = element("button", "account-add", "Check " + net.asset + " address");
-    add.append(icon("arrow"));
-    add.onclick = () => {
-      openWallet(chain);
-      find("#net-input").focus();
-    };
-    card.append(add);
-    return card;
-  }
   const { balance, address, checked, balanceError, activityError } = account;
   const remove = element("button", "account-remove", "Remove");
   remove.setAttribute("aria-label", "Remove " + net.label + " account");
@@ -156,10 +168,11 @@ function renderCard(chain: Chain) {
   link.title = address;
   link.setAttribute("aria-label", "Open " + net.label + " account " + address + " in explorer");
   link.append(icon("arrow"));
-  bottom.append(link, element("span", "", address === net.address ? "Example" : "Watch only"));
+  bottom.append(link, element("span", "", matches(account, net.address) ? "Example" : "Watch only"));
   card.append(value, element("p", "", checked && balance ? "Checked " + checked.toLocaleTimeString()
     : balanceError ?? "Reading balance…"), bottom);
   const activity = element("button", "coin-activity", net.asset + " activity");
+  activity.dataset.network = chain;
   activity.append(icon("arrow"));
   activity.setAttribute("aria-controls", "account-feed");
   activity.onclick = () => {
@@ -199,6 +212,9 @@ function renderEntry(entry: Entry) {
 function renderFeed() {
   const selected = [...accounts.values()].filter(a => !networkFilter.value || networkFilter.value === a.chain);
   const coin = networkFilter.value as Chain | "";
+  for (const button of cards.querySelectorAll<HTMLButtonElement>(".coin-activity")) {
+    button.setAttribute("aria-pressed", String(button.dataset.network === coin));
+  }
   find("#feed-title").textContent = coin ? chains[coin].asset + " activity" : "Activity";
   const all = searchActivity(selected.flatMap(a => a.entries ?? []), search.value).filter(e => !statusFilter.value || statusFilter.value === e.status)
     .sort(newestFirst);
@@ -215,7 +231,7 @@ function renderFeed() {
   const notes = [];
   if (loading) notes.push("Loading activity…");
   if (issues.length) notes.push("Activity unavailable for " + issues.join(", ") + ".");
-  if (shown.length) notes.push("Up to " + activityLimit + " recent transactions per account. Select a row to check its network record.");
+  if (shown.length) notes.push("Up to " + activityLimit + " recent transactions per account.");
   else if (!loading && !issues.length) notes.push(statusFilter.value || search.value ? "No recent transactions match this filter." : "No recent activity returned.");
   if (selected.some(a => a.chain === "bnb")) notes.push("BNB covers the last 32 blocks. Open the address on BscScan for older activity.");
   find("#feed-note").textContent = notes.join(" ");
@@ -230,7 +246,7 @@ function render() {
   find("#accounts-welcome").hidden = !empty;
   refresh.disabled = followed.some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
   for (const option of networkFilter.options) option.disabled = !!option.value && !accounts.has(option.value as Chain);
-  cards.replaceChildren(...(empty ? [] : networks.map(renderCard)));
+  cards.replaceChildren(...followed.map(renderCard));
   renderFeed();
   scheduleRefresh();
 }
@@ -260,10 +276,13 @@ function clearAccounts() {
   render();
 }
 
-export function setupAccounts(open: typeof openWallet) {
+export function setupAccounts(open: typeof openWallet, onBalance: typeof balanceChanged) {
   openWallet = open;
+  balanceChanged = onBalance;
   find("#accounts-examples").onclick = () => {
     for (const chain of networks) watch({ chain, address: chains[chain].address });
+    find("#accounts-title").focus({ preventScroll: true });
+    find("#accounts-title").scrollIntoView({ block: "start" });
   };
   refresh.onclick = () => {
     for (const { chain, address } of accounts.values()) watch({ chain, address });

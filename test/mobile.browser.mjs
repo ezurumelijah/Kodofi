@@ -472,6 +472,98 @@ test("BNB wallet uses chain 97 for balance, receive and native transfer review",
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("pasting a public address requires a tap and never submits a lookup", async t => {
+  const p = await phone(t, ios);
+  await p.addInitScript(address => {
+    const clip = window.clip = { reads: 0, mode: "ok" };
+    Object.defineProperty(navigator, "clipboard", { value: {
+      async readText() {
+        clip.reads++;
+        if (clip.mode === "invalid") return "unrelated text";
+        if (clip.mode === "blocked") throw Error();
+        if (clip.mode === "pending") return new Promise(resolve => { clip.done = resolve; });
+        return " " + address + " ";
+      },
+    } });
+  }, address);
+  await p.goto(site);
+  assert.equal(await p.evaluate(() => clip.reads), 0);
+  await p.tap("#net-paste");
+  assert.equal(await p.inputValue("#net-input"), address);
+  assert.equal(await p.evaluate(() => clip.reads), 1);
+  for (const mode of ["invalid", "blocked"]) {
+    await p.evaluate(mode => { clip.mode = mode; }, mode);
+    await p.tap("#net-paste");
+    assert.match(await p.innerText("#net-notice"), mode === "invalid" ? /doesn’t match/ : /unavailable/);
+    assert.equal(await p.inputValue("#net-input"), address);
+  }
+  await p.evaluate(() => { clip.mode = "pending"; });
+  await p.tap("#net-paste");
+  await p.tap("[data-chain=bnb]");
+  await p.evaluate(address => clip.done(address), address);
+  assert.equal(await p.inputValue("#net-input"), "");
+  await p.tap("#lookup-link");
+  await p.waitForURL("**/#transaction");
+  await p.waitForSelector("#wallet-return");
+  assert(await p.isHidden("#net-paste"));
+  assert(await p.isHidden("#net-connect"));
+});
+
+test("wallet actions stay reachable as the dashboard switches between one and two columns", async t => {
+  const p = await phone(t, android, 320);
+  await p.goto(site);
+  for (const width of [320, 390, 790, 791, 840, 841, 1024, 1440]) {
+    await p.setViewportSize({ width, height: 790 });
+    assert(await p.evaluate(() => {
+      const header = document.querySelector(".mast");
+      return document.documentElement.scrollWidth <= innerWidth && header.scrollWidth <= header.clientWidth;
+    }), "Overflow at " + width);
+    assert(await p.isVisible("#net-connect"));
+    const balance = await p.locator("#net-lookup").boundingBox();
+    const field = await p.locator("#net-input").boundingBox();
+    if (width <= 790) assert(balance.y + balance.height <= field.y);
+    else assert(balance.x + balance.width <= field.x);
+  }
+  await p.tap("#net-receive");
+  await p.tap("#connect-here");
+  await p.waitForSelector("#wallet-dialog[open]");
+  await p.tap("#wallet-close");
+});
+
+test("followed balances update the active address and leave a new lookup alone", async t => {
+  const p = await phone(t, android, 320);
+  let reads = 0;
+  const headers = { "access-control-allow-origin": "*" };
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method } = r.request().postDataJSON();
+    const result = method === "eth_chainId" ? "0xaa36a7" : "0x" + (BigInt(++reads) * 10n ** 18n).toString(16);
+    return r.fulfill({ headers, json: { jsonrpc: "2.0", id: 1, result } });
+  });
+  await p.route("https://eth-sepolia.blockscout.com/**", r => r.abort());
+  await p.goto(site);
+  await p.tap("#net-example");
+  await p.waitForSelector("#track-account");
+  assert.equal(await p.innerText("#net-source"), "Example address");
+  await p.tap("#track-account");
+  await p.waitForSelector("#accounts-refresh:enabled");
+  assert.equal(reads, 1);
+  await p.tap("#net-submit");
+  await p.waitForSelector("#net-submit:enabled");
+  assert.equal(await p.innerText(".account-amount"), "2 ETH");
+  await p.tap("#accounts-refresh");
+  await p.waitForSelector("#accounts-refresh:enabled");
+  assert.equal(await p.innerText("#net-value"), "3 ETH");
+  await p.fill("#net-input", address);
+  await p.tap("#net-submit");
+  await p.waitForSelector("#track-account");
+  assert.equal(await p.innerText("#net-source"), "Watch only");
+  await p.tap("#accounts-refresh");
+  await p.waitForSelector("#accounts-refresh:enabled");
+  assert.equal(await p.innerText(".account-amount"), "5 ETH");
+  assert.equal(await p.innerText("#net-value"), "4 ETH");
+  assert.equal(await p.innerText("#net-reference"), address);
+});
+
 test("live balances and history follow the same address, refresh while open and clear together", async t => {
   const p = await phone(t, android, 320);
   await p.clock.install();
@@ -507,6 +599,7 @@ test("live balances and history follow the same address, refresh while open and 
   await p.tap("#net-connect");
   await p.tap(".extension-option");
   await p.waitForSelector("#watch-connected");
+  assert.equal(await p.innerText("#net-source"), "Connected");
   assert.equal(await p.innerText("#watch-connected"), "Follow this address");
   assert.equal(history + reads, 0);
   await p.tap("#watch-connected");
@@ -514,7 +607,9 @@ test("live balances and history follow the same address, refresh while open and 
   assert.equal(await p.innerText("#watch-connected"), "View followed account");
   assert.equal(await p.textContent("#net-connect"), "Disconnect");
   await p.waitForSelector("#accounts-refresh:enabled");
+  assert.equal(await p.locator(".account-card").count(), 1);
   assert.equal(await p.innerText(".account-amount"), "1 ETH");
+  assert.equal(await p.innerText("#net-value"), "1 ETH");
   await p.tap(".coin-activity");
   assert.equal(await p.innerText("#feed-title"), "ETH activity");
   assert.equal(await p.inputValue("#feed-chain"), "sepolia");
@@ -527,16 +622,19 @@ test("live balances and history follow the same address, refresh while open and 
   await p.waitForFunction(() => document.querySelector(".account-amount")?.textContent === "2 ETH");
   await p.waitForSelector("#accounts-refresh:enabled");
   assert.deepEqual([history, reads], [2, 2]);
+  assert.equal(await p.innerText("#net-value"), "2 ETH");
   assert.equal(await p.inputValue("#feed-search"), "Received");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await p.tap("#feed-entries button");
   await p.waitForURL("**/#transaction");
   await p.waitForSelector("#net-input");
   assert.equal(await p.inputValue("#net-input"), hash);
+  assert.equal(await p.innerText("#wallet-return"), "Back to activity");
   await p.clock.fastForward(61_000);
   assert.deepEqual([history, reads], [2, 2]);
   await p.tap("#wallet-return");
   await p.waitForSelector("#accounts-content");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "feed-title");
   assert.equal(await p.inputValue("#feed-search"), "Received");
   await p.tap("#accounts-clear");
   assert.equal(await p.textContent("#net-connect"), "Connect wallet");
@@ -617,18 +715,23 @@ test("markets keep manual holdings separate and withhold partial totals until al
   assert.equal(await p.innerText("main:visible h1"), "Crypto prices");
   assert.equal(await p.innerText(".views [aria-current=page]"), "Prices");
   await p.waitForSelector("#market-chart input");
+  assert.equal(await p.innerText("#market-range"), "24H change");
+  assert.equal(await p.locator("#market-assets .spark").count(), 4);
+  assert.match(await p.innerText("#market-assets .trend"), /5\.26%/);
   await p.fill("#market-quantity", "2.12345");
   await p.fill("#market-cost", "75");
   await p.tap("#market-form button");
   assert.match(await p.innerText("#market-total"), /\$212.35.*\$159.26.*\$53.09/);
   await p.getByRole("button", { name: "30D", exact: true }).tap();
   await p.waitForSelector("#market-chart input[max='120']");
+  assert.equal(await p.innerText("#market-range"), "30D change");
   assert(!urls.some(x => x.includes("2.12345")));
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   offline = true;
   await p.tap("#market-refresh");
   await p.waitForSelector("#market-refresh:enabled");
   assert.match(await p.innerText("#market-total"), /Waiting/);
+  assert.equal(await p.locator("#market-assets button:first-child .trend").count(), 0);
   await p.tap('.views a[href="#wallet"]');
   await p.waitForSelector("#accounts-welcome");
   assert.equal(await p.locator(".market-position").count(), 1);

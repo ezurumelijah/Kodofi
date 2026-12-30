@@ -8,12 +8,9 @@ if (projectId && !/^[a-f0-9]{32}$/i.test(projectId)) {
   throw new Error("WALLETCONNECT_PROJECT_ID must be a public 32-character hexadecimal Project ID.");
 }
 
-const [html, css, dashboard, payments, history, testnets, accounts, receive, wallet, swap, js, license, ...notices] = await Promise.all([
+const [html, css, testnets, accounts, receive, wallet, swap, js, license, ...notices] = await Promise.all([
   readFile("index.html", "utf8"),
-  readFile("src/style.css", "utf8"),
-  readFile("src/dashboard.css", "utf8"),
-  readFile("src/payments.css", "utf8"),
-  readFile("src/history.css", "utf8"),
+  readFile("src/shell.css", "utf8"),
   readFile("src/testnets.css", "utf8"),
   readFile("src/accounts.css", "utf8"),
   readFile("src/receive.css", "utf8"),
@@ -27,9 +24,25 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
     name + "\n" + await readFile("node_modules/" + name + "/LICENSE", "utf8")),
 ]);
 
+// Generate the decorative contour lines once at build time. No scripts,
+// requests or animation are needed when the wallet opens.
+function balanceArt() {
+  const curves = Array.from({ length: 52 }, (_, i) => {
+    const t = i / 51;
+    const d = [
+      "M0", 230 + 130 * t,
+      "C185", 425 - 280 * t, 244, 314 - 390 * t, 400, 200 - 88 * t,
+      "S554", 130 + 160 * t, 690, -65 + 200 * t,
+    ];
+    return '<path d="' + d.map(x => typeof x === "number" ? Math.round(x) : x).join(" ") + '"/>';
+  });
+  return '<svg viewBox="0 0 640 320" preserveAspectRatio="none">' + curves.join("") + "</svg>";
+}
+
 // Keep live wallet views in a single file. The optional offline example has a separate entry point.
 const page = html
-  .replace("/* styles */", () => [css, dashboard, payments, history, testnets, accounts, receive, wallet, swap].join("\n"))
+  .replace("<!-- balance-art -->", balanceArt)
+  .replace("/* styles */", () => [css, testnets, accounts, receive, wallet, swap].join("\n"))
   .replace("/* bundle */", () => js.outputFiles[0].text.replaceAll("</script", "<\\/script"))
   .replace("<!doctype html>", () => "<!doctype html>\n<!-- Copyright 2026 Kodofi contributors\n"
     + "Kodofi, jsQR, @solana-program/system, @solana-program/token and Wallet Standard are distributed under Apache 2.0.\n"

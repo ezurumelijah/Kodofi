@@ -2,7 +2,7 @@
 #wallet-dialog::backdrop { background: #0c251eb0; backdrop-filter: blur(4px); }
 #wallet-dialog h2 { font-size: 25px; }
 #wallet-dialog .round { width: 36px; height: 36px; flex-shrink: 0; }
-#wallet-network { margin: 17px 0 20px; padding: 13px 15px; border-radius: 14px; color: white; background: #133b30; font-size: 15px; }
+#wallet-network { margin: 17px 0 20px; padding: 13px 15px; border-radius: 14px; color: white; background: var(--panel); font-size: 15px; }
 #wallet-network .coin { width: 30px; height: 30px; flex-shrink: 0; }
 #wallet-network span { color: var(--lime); font-size: 12px; white-space: nowrap; margin-left: auto; }
 #wallet-dialog h3 { font-size: 16px; margin: 0; letter-spacing: -.025em; }
@@ -75,20 +75,15 @@
 .contact-pick:hover, .update-entry:hover { color: var(--green); }
 .contact-pick code, .update-entry small { font-size: 12px; color: var(--muted); font-weight: 450; }
 .remove-contact, #updates-clear { font-size: 13px; padding: 6px 0; color: #9b4825; }
-#token-panel { color: #d6ebdf; padding: 12px 14px; background: #ffffff0d; border-radius: 12px; font-size: 14px; flex-wrap: wrap; overflow-wrap: anywhere; }
+#token-panel { margin-top: 14px; color: #d6ebdf; padding: 12px 14px; background: #082a2499; border-radius: 12px; font-size: 14px; flex-wrap: wrap; overflow-wrap: anywhere; }
 #token-check { font-size: 13px; color: var(--lime); }
 #updates-open { position: relative; border-radius: 50%; width: 40px; height: 40px; border: 1px solid var(--line); background: white; }
 #updates-open:hover { border-color: var(--green); }
-.source .up { transform-origin: center; margin-right: 4px; }
-.views a { min-height: 44px; }
-@media (max-width: 1100px) {
-  .links .source span, .links .source .up { display: none; }
-}
 #updates-count { position: absolute; right: -5px; top: -3px; font-size: 11px; min-width: 18px; padding: 3px; background: var(--lime); border-radius: 20px; }
 .update-entry { width: 100%; }
 #update-notice { margin: 14px 0 0; color: #16513b; background: #e1f2db; font-size: 14px; padding: 12px 16px; border-radius: 12px; }
 @media (max-width: 580px) {
-  #updates-open { padding: 8px 10px; gap: 5px; font-size: 13px; }
+  #updates-open { padding: 0; }
   #contacts-dialog, #updates-dialog { padding: 16px; }
 }
 @media (max-width: 420px) {

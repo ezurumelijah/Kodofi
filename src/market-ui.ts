@@ -1,4 +1,4 @@
-import { drawChart } from "./chart.ts";
+import { drawChart, sparkline } from "./chart.ts";
 import { assetFor } from "./payments.ts";
 import { changeBps, dollars, percent, quantityText } from "./portfolio.ts";
 import { intervals, performance, position, prices, products, type Interval, type Position, type Prices, type Product } from "./markets.ts";
@@ -29,6 +29,7 @@ function render() {
   if (!positions.size && selected === "Holdings") selected = "BTC";
   const menu = find("#market-assets");
   menu.replaceChildren();
+  find("#market-range").textContent = period + " change";
   for (const key of [...products, "Holdings"] as const) {
     if (key === "Holdings" && !positions.size) continue;
     const series = key === "Holdings" ? total?.data : quotes.get(key);
@@ -37,6 +38,13 @@ function render() {
     const info = element("span", "", key);
     info.append(element("small", "", series ? dollars(series.at(-1)!.cents) : "—"));
     button.append(key === "Holdings" ? icon("grid") : icon(key, "coin"), info);
+    if (series?.length) {
+      const first = series[0]!.cents;
+      const last = series.at(-1)!.cents;
+      const movement = element("span", "trend " + (last < first ? "loss" : "gain"),
+        first ? percent(changeBps(first, last)) : "—");
+      button.append(sparkline(series), movement);
+    }
     button.onclick = () => {
       selected = key;
       render();

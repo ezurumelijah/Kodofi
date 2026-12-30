@@ -4,19 +4,22 @@ import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
 import { checkEthereum, type Connection } from "./wallets.ts";
 import { chooseWallet } from "./connect-ui.ts";
 import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
-import { find } from "./ui.ts";
+import { find, icon } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
-import { offerTracking, offerConnected, setupAccounts } from "./accounts-ui.ts";
+import { followedBalance, offerTracking, offerConnected, setupAccounts } from "./accounts-ui.ts";
 import { resetSwap, attachSwap } from "./swap-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 export type WalletView = "#wallet" | "#swap" | "#send" | "#receive" | "#transaction";
-export type RecordRequest = { network: Chain; transaction?: string; tracking?: NonNullable<typeof tracking> };
+export type RecordRequest = { network: Chain; transaction?: string; fromActivity?: boolean; tracking?: NonNullable<typeof tracking> };
 let openRecord: (request: RecordRequest) => void;
 const input = find<HTMLInputElement>("#net-input");
+const paste = find<HTMLButtonElement>("#net-paste");
+const providerLabel = find("#net-source");
+const netPanel = find("#net-lookup");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
 const switchAccount = find<HTMLButtonElement>("#switch-account");
@@ -47,9 +50,15 @@ function announce(message = "") {
   notice.hidden = !message;
 }
 
+function balanceHelp() {
+  return connection ? "Select Check balance to load this account." : "Connect a wallet or look up a public address.";
+}
+
 function clearReading() {
   clearTimeout(poll);
   offerTracking();
+  providerLabel.textContent = "";
+  netPanel.dataset.state = "idle";
   find("#token-panel").hidden = true;
   tokenValue.textContent = "Test USDC";
   tokenCheck.disabled = false;
@@ -68,9 +77,8 @@ function clearReading() {
   timestamp.textContent = "No request made";
   value.textContent = kind === "address" ? "— " + chains[chain].asset : "Awaiting transaction ID";
   value.className = "placeholder";
-  detail.textContent = kind === "address"
-    ? "Check an address to see its balance on " + chains[chain].label + "."
-    : "Confirmation details will appear here.";
+  find("#balance-label").textContent = "Wallet balance";
+  detail.textContent = kind === "address" ? balanceHelp() : "Confirmation details will appear here.";
   if (kind === "tx" && chain === "devnet") value.textContent = "Awaiting signature";
   submit.disabled = false;
   submit.textContent = checkLabel();
@@ -86,7 +94,7 @@ function describeView() {
   let title: string, intro: string;
   if (action === "swap") {
     title = "Swap tokens";
-    intro = "Exchange test ETH and USDC on Ethereum Sepolia. Get a live quote, then review the trade before signing.";
+    intro = "Exchange test ETH and USDC on Ethereum Sepolia. Review every trade before signing.";
   } else if (action === "send") {
     title = "Send crypto";
     intro = "Send test " + net.asset + (chain === "signet" || chain === "bnb" ? "" : " or USDC") + " on " + destination +
@@ -99,18 +107,33 @@ function describeView() {
     intro = "Check a transfer on " + destination + " using its " + (chain === "devnet" ? "signature." : "transaction ID.");
   } else {
     title = "Wallet overview";
-    intro = "Check your balance, send or receive test crypto, or follow a public address.";
+    intro = "Select a test network to manage your assets.";
   }
+  const overview = action === "lookup" && kind === "address";
+  find("#testnets").dataset.view = overview ? "wallet" : kind === "tx" ? "transaction" : action;
+  find("#lookup-title").hidden = action !== "lookup";
+  find("#net-help").hidden = action !== "lookup";
   find("#wallet-heading").textContent = title;
   find("#wallet-intro").textContent = intro;
-  find("#wallet-actions").hidden = find("#balances").hidden = action !== "lookup" || kind !== "address";
-  find("#wallet-return").hidden = action === "swap" || (action === "lookup" && kind === "address");
+  find("#wallet-actions").hidden = find("#balances").hidden = !overview;
+  find("#lookup-link").hidden = !overview;
+  find("#wallet-return").hidden = action === "swap" || overview;
   find(".network-label").hidden = find(".networks").hidden = action === "swap";
 }
 
 function connectionLabel() {
   offerConnected(connection && action === "lookup" ? { chain, address: connection.address } : undefined);
-  find("#address-divider").hidden = !!connection || action !== "lookup" || kind !== "address";
+  const overview = kind === "address" && action === "lookup";
+  paste.hidden = !!connection || kind === "tx";
+  connectButton.hidden = kind === "tx" || find("#testnets").hidden;
+  connectButton.classList.toggle("connected", !!connection);
+  find("#connect-prompt").hidden = !!connection || action === "lookup" || action === "swap";
+  find("#lookup-title h2").textContent = kind === "tx" ? "Transaction details" : connection ? "Connected wallet" : "Address lookup";
+  if (overview && netPanel.dataset.state === "idle") {
+    detail.textContent = balanceHelp();
+    providerLabel.textContent = connection ? "Connected" : "";
+    if (connection) syncBalance(chain);
+  }
   find("#net-wallet").classList.toggle("connected", !!connection);
   if (connection) connectButton.removeAttribute("aria-haspopup");
   else connectButton.setAttribute("aria-haspopup", "dialog");
@@ -121,7 +144,7 @@ function connectionLabel() {
   info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity"
     : connection?.paired ? connection.paired.name + " via WalletConnect · Until " + new Date(connection.paired.expiry).toLocaleTimeString()
     : connection?.walletName ? connection.walletName + (connection.solana ? " · Devnet" : " · Read only") : "";
-  connectButton.textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
+  find("#net-connect span").textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
 }
 
 function reset(keepWallet = false) {
@@ -148,13 +171,11 @@ function reset(keepWallet = false) {
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
   find("#net-label").textContent = balance && connection ? "Connected address" : field;
-  find("#net-output").textContent = net.label + (balance ? " balance" : " transaction");
-  find("#net-source").textContent = net.service;
-  input.placeholder = balance ? { bnb: "0x…", sepolia: "0x…", devnet: "Base58 public key", signet: "tb1…, m…, n… or 2…" }[chain]
+  find("#net-output").replaceChildren(icon(net.asset, "coin"), balance ? networkName(chain) : net.label + " transaction");
+  input.placeholder = balance ? { bnb: "0x… BNB address", sepolia: "0x… Ethereum address", devnet: "Solana public key", signet: "tb1…, m…, n… or 2…" }[chain]
     : { bnb: "0x followed by 64 hex digits", sepolia: "0x followed by 64 hex digits", devnet: "Base58 signature", signet: "64 hex digits" }[chain];
   find("#net-help").textContent = !balance ? "Refresh to check for new confirmations."
-    : chain === "signet" ? "Signet and Bitcoin testnet share address formats. Only Signet is queried."
-    : "Only " + net.label + " is queried, even if the address also exists on mainnet.";
+    : "Checking shares the address with " + net.service + ".";
   find("#net-wallet").hidden = !balance;
   connectionLabel();
   connectButton.disabled = false;
@@ -162,7 +183,7 @@ function reset(keepWallet = false) {
     ? "Use a local Kodofi test wallet to send BTC on Signet."
     : "Choose " + (chain === "sepolia" || chain === "bnb" ? "MetaMask, WalletConnect" : chain === "devnet" ? "Phantom, Solflare, WalletConnect" : net.wallet)
       + " or create a Kodofi test wallet.";
-  const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
+  const identifier = chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = action === "swap"
     ? "Quotes use public Sepolia pools. Reviewing a trade shares your address and transaction with your wallet or PublicNode. Use test funds only."
     : sending
@@ -171,8 +192,8 @@ function reset(keepWallet = false) {
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
       : chain === "bnb" ? "Use BNB Smart Chain Testnet (chain 97) only. BNB Chain checks network fees for local and WalletConnect transfers."
       : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
-    : "Checking sends the " + identifier + " to " + net.service +
-    (balance ? ". No signature is required." : ". Kodofi clears the lookup when you leave this view.");
+    : "Checking sends the " + identifier + " to " + net.service + ". Kodofi clears the lookup when you leave this view.";
+  find(".privacy").hidden = balance && action === "lookup";
   resetReceive(receiving, chain, connection, transaction => openRecord({ network: chain, transaction }));
 }
 
@@ -200,17 +221,33 @@ function offerTokenBalance(id: string) {
   };
 }
 
-function show(reading: Reading, id: string) {
+// Only reflect an opted-in refresh in the matching connected or checked view.
+// Never fill an empty address field, replace an edited lookup or move focus.
+function syncBalance(network: Chain) {
+  if (network !== chain || kind !== "address" || action !== "lookup" || submit.disabled) return;
+  const id = connection?.address || reference.textContent;
+  if (!id || id !== input.value.trim()) return;
+  const latest = followedBalance(network, id);
+  if (latest) show(latest.balance, id, latest.checked);
+}
+
+function show(reading: Reading, id: string, followedAt?: Date) {
   const net = chains[chain];
   value.className = "";
   if (reading.kind === "address") {
+    netPanel.dataset.state = "loaded";
+    const sample = (chain === "sepolia" || chain === "bnb") ? id.toLowerCase() === net.address.toLowerCase() : id === net.address;
+    find("#balance-label").textContent = connection ? "Wallet balance" : "Address balance";
+    providerLabel.textContent = connection ? "Connected" : sample ? "Example address" : "Watch only";
     value.textContent = balanceText(reading.units, net.decimals) + " " + net.asset;
     if (value.textContent.length > 16) value.className = "long-balance";
     const base = { bnb: "wei", sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
-    offerTracking({ chain, address: id, balance: reading });
-    offerTokenBalance(id);
+    offerTracking({ chain, address: id, balance: reading }, followedAt);
+    if (!followedAt || find("#token-panel").hidden) offerTokenBalance(id);
   } else {
+    netPanel.dataset.state = "loaded";
+    providerLabel.textContent = net.service;
     value.textContent = reading.status;
     const { confirmations } = reading;
     detail.textContent = reading.detail + (confirmations === undefined ? "" :
@@ -227,12 +264,12 @@ function show(reading: Reading, id: string) {
   }
   reference.textContent = id;
   copy.hidden = kind !== "tx";
-  timestamp.textContent = "Checked " + new Date().toLocaleTimeString();
+  timestamp.textContent = "Checked " + (followedAt ?? new Date()).toLocaleTimeString();
   link.href = explorerLink(chain, kind, id);
   link.hidden = false;
   submit.textContent = "Refresh";
-  if (!tracking && matchMedia("(max-width: 790px)").matches) {
-    find("#net-lookup").scrollIntoView({ block: "nearest" });
+  if (!followedAt && !tracking && matchMedia("(max-width: 790px)").matches) {
+    netPanel.scrollIntoView({ block: "nearest" });
   }
 }
 
@@ -264,6 +301,7 @@ async function run(background = false) {
   submit.disabled = true;
   submit.textContent = "Checking…";
   if (!background) {
+    netPanel.dataset.state = "loading";
     value.textContent = "Checking " + chains[chain].label + "…";
     detail.textContent = "Reading public network data.";
     timestamp.textContent = "";
@@ -293,6 +331,7 @@ async function run(background = false) {
   } catch (reason) {
     if (revision !== version) return;
     showReceipt();
+    netPanel.dataset.state = "error";
     value.textContent = "Lookup unavailable";
     detail.textContent = pending.signal.aborted ? "The network took too long. Try again."
       : reason instanceof TypeError || reason instanceof SyntaxError ? "Check your connection or try again later."
@@ -377,7 +416,7 @@ connectButton.onclick = () => {
       attachSigner(session);
     } else {
       find("#net-label").textContent = "Connected address";
-      announce("Connected. Check your balance or follow this address to see its activity.");
+      announce();
     }
   }, pairingEnded);
 };
@@ -386,6 +425,33 @@ for (const button of networkButtons) button.onclick = () => {
   if (button.dataset.chain === chain) return;
   chain = button.dataset.chain as Chain;
   reset();
+};
+find("#connect-here").onclick = () => connectButton.click();
+
+// Read only on a tap. Accept public addresses and leave lookup to a separate
+// action. Transaction IDs can look like keys, so they use manual input.
+paste.onclick = async () => {
+  if (kind !== "address" || connection) return;
+  const version = revision;
+  const original = input.value;
+  let text: string;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    if (version === revision) {
+      input.focus();
+      announce("Clipboard unavailable. Paste directly into the field.");
+    }
+    return;
+  }
+  if (version !== revision || input.readOnly || input.value !== original) return;
+  try {
+    input.value = publicId(chain, kind, text.trim());
+    input.dispatchEvent(new Event("input"));
+  } catch {
+    announce("Clipboard content doesn’t match this network and field.");
+  }
+  input.focus();
 };
 input.oninput = () => {
   tracking = null;
@@ -433,9 +499,8 @@ document.addEventListener("visibilitychange", verifyOnReturn);
 window.addEventListener("pagehide", leaveTestnets);
 export function setupWalletViews(open: typeof openRecord) {
   openRecord = open;
-  const select = (network: Chain, transaction?: string) => open(transaction ? { network, transaction } : { network });
-  setupAccounts(select);
-  setupUpdates(select);
+  setupAccounts((network, transaction) => open({ network, transaction, fromActivity: true }), syncBalance);
+  setupUpdates((network, transaction) => open({ network, transaction }));
 }
 
 export function showWalletView(view: WalletView, request?: RecordRequest) {

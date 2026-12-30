@@ -70,6 +70,7 @@ function begin(message = "Enter an amount to compare live pool quotes. You can c
   rows([]);
   output.textContent = "—";
   const target = input === "ETH" ? "USDC" : "ETH";
+  find("#pair-art").replaceChildren(icon(input, "coin"), icon(target, "coin"));
   find("#swap-in").replaceChildren(icon(input, "coin"), input);
   find("#swap-out").replaceChildren(icon(target, "coin"), target);
   find("#swap-heading").textContent = "Swap quote";

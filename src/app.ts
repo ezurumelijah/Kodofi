@@ -15,6 +15,7 @@ const aliases: Record<string, Route> = {
   "#history": "#wallet", "#testnets": "#wallet", "#balances": "#wallet", "#portfolio": "#wallet", "#overview": "#wallet", "#markets": "#prices",
 };
 let previous: Route | undefined;
+let viewingActivityRecord = false;
 
 function navigate(request?: RecordRequest) {
   for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
@@ -23,6 +24,9 @@ function navigate(request?: RecordRequest) {
   if (hash && route !== hash) {
     try { history.replaceState(null, "", route); } catch { /* Restricted webview */ }
   }
+  const resumeActivity = viewingActivityRecord && route === "#wallet";
+  viewingActivityRecord = route === "#transaction" && !!request?.fromActivity;
+  find("#wallet-return span").textContent = viewingActivityRecord ? "Back to activity" : "Back to wallet";
   const page = find(pages[route]);
   for (const main of document.querySelectorAll("main")) main.hidden = main !== page;
   if (route === "#prices" || route === "#tokens") {
@@ -42,7 +46,10 @@ function navigate(request?: RecordRequest) {
   document.title = "Kodofi · " + title.textContent;
   if (previous) title.focus({ preventScroll: true });
   previous = route;
-  if (hash === "#history") find("#balances").scrollIntoView();
+  if (resumeActivity && !find("#accounts-content").hidden) {
+    find("#feed-title").focus({ preventScroll: true });
+    find("#account-feed").scrollIntoView({ block: "start" });
+  } else if (hash === "#history") find("#balances").scrollIntoView();
   else window.scrollTo(0, 0);
 }
 
