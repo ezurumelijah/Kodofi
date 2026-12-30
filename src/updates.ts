@@ -18,10 +18,11 @@ function render() {
   if (dialog.open) unread.clear();
   badge.hidden = unread.size === 0;
   badge.textContent = String(unread.size);
+  find("#updates-open").setAttribute("aria-label", "Transfer notifications" + (unread.size ? ", " + unread.size + " unread" : ""));
   clear.hidden = !updates.length;
   find("#updates-help").textContent = updates.length
-    ? "Select an update to check its transaction. Records stay in this tab until you clear them or reload."
-    : "New sends and transfers detected while watching Receive will appear here.";
+    ? "Select a notification to check its transaction. This list clears when you reload."
+    : "Transfers you send or detect on Receive appear here. For activity on followed addresses, open History.";
   list.replaceChildren(...updates.map(({ chain, id, status, time, incoming }) => {
     const button = element("button", "update-entry");
     button.append(element("strong", "", chains[chain].label + (incoming ? " received" : " transfer") + " · " + status),

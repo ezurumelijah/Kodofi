@@ -1,7 +1,7 @@
 /* Market data is independent of test accounts. */
-.portfolio-tabs { display: flex; gap: 4px; padding: 4px; background: #e5ece2; border-radius: 14px; width: fit-content; margin: 0 0 20px; }
-.portfolio-tabs a, #market-refresh { padding: 12px 16px; border-radius: 11px; }
-.portfolio-tabs [aria-current], #market-refresh { background: white; box-shadow: 0 2px 5px #18352810; color: var(--green); }
+
+#market-refresh { padding: 12px 16px; border-radius: 11px; }
+#market-refresh { background: white; box-shadow: 0 2px 5px #18352810; color: var(--green); }
 .market-layout { display: grid; grid-template-columns: minmax(0,2.3fr) minmax(230px,1fr); gap: 16px; }
 .market-panel, .position-card { padding: clamp(18px,3vw,32px); min-width: 0; border-radius: 22px; }
 .market-panel { background: #123f31; color: #fff; }
@@ -42,7 +42,7 @@
   #market-assets :is(.icon,.coin) { width: 25px; height: 25px; }
   .market-position { font-size: 14px; grid-template-columns: 1fr auto; }
   .market-position button { grid-column: 1/-1; justify-self: start; padding: 3px 0; }
-  .portfolio-tabs a { padding: 11px 12px; font-size: 13px; }
+
 }
 #token-clear { color: var(--green); min-height: 44px; }
 #scan-form, #custom-form { display: flex; align-items: end; gap: 12px; margin: 20px 0; }
@@ -65,18 +65,17 @@
 @media(max-width:790px) {
   #scan-form, #custom-form { display: grid; grid-template-columns: minmax(0,1fr); }
   #token-totals:not(:empty), #token-results:not(:empty) { grid-template-columns: 1fr; }
-  .portfolio-tabs { width: 100%; justify-content: space-between; }
-  .portfolio-tabs a { padding: 12px 6px; font-size: 12px; }
+
 }
 /* Live account balances and activity */
 #net-lookup:has(#net-track:not([hidden])) { gap: 16px; }
 #net-lookup:has(#net-track:not([hidden])) #net-reading { min-height: 120px; }
-#track-account, #accounts-welcome a { background: var(--lime); color: var(--ink); padding: 13px 18px; border-radius: 12px; }
+#track-account { background: var(--lime); color: var(--ink); padding: 13px 18px; border-radius: 12px; }
 #track-account { width: 100%; }
-#track-account:hover, #accounts-welcome a:hover { background: #abec68; text-decoration: none; }
+#track-account:hover { background: #abec68; text-decoration: none; }
 #track-description { color: #d6ebdf; font-size: 13px; margin-top: 10px; line-height: 1.5; }
-#portfolio-return { justify-content: flex-start; color: var(--green); width: fit-content; margin-bottom: 10px; }
-:is(#balances,#history) .page-heading { display: flex; align-items: center; flex-direction: row; }
+
+#history .page-heading { display: flex; align-items: center; flex-direction: row; }
 #accounts-refresh, #history-refresh, .account-add { background: white; padding: 11px 15px; border: 1px solid var(--line); border-radius: 12px; }
 #accounts-refresh:hover, #history-refresh:hover, .account-add:hover { background: #eaf6e6; }
 #watch-connected { color: var(--green); padding: 12px; width: 100%; margin-top: 10px; border-radius: 12px; background: #ebf6e4; }
@@ -97,17 +96,19 @@
   #history-accounts .coin { width: 20px; height: 20px; }
   #history-accounts .icon { margin-left: auto; }
   #history-accounts a { width: 100%; }
-  .portfolio-tabs a { flex: 1; }
+
 }
-#accounts-welcome { display: flex; align-items: center; justify-content: space-between; gap: 25px; padding: clamp(24px,4vw,52px); }
-#accounts-welcome h2 { font-size: clamp(24px,3vw,34px); }
-#accounts-welcome p { max-width: 480px; color: #d6ebdf; line-height: 1.6; margin: 14px 0 26px; }
-#accounts-welcome .flex { gap: 24px; }
-#accounts-examples { color: var(--lime); min-height: 42px; }
+#balances { margin: 32px 0 22px; }
+.followed-heading { margin-bottom: 16px; flex-wrap: wrap; }
+#accounts-title { font-size: clamp(21px, 3vw, 26px); scroll-margin-top: 22px; }
+#accounts-welcome { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding: 20px 24px; }
+#accounts-welcome p { max-width: 60ch; font-size: 15px; line-height: 1.5; color: var(--muted); }
+#accounts-examples { color: var(--green); min-height: 42px; flex-shrink: 0; }
 #accounts-examples:hover, .account-remove:hover, #feed-more:hover, #accounts-clear:hover { text-decoration: underline; }
-.account-art { display: flex; padding-right: 4%; }
-.account-art .coin { width: clamp(65px,8vw,100px); height: auto; aspect-ratio: 1; filter: drop-shadow(-5px 5px 6px #0c211b33); }
-.account-art .coin + .coin { margin-left: -18px; }
+.history-lookup { margin-bottom: 22px; flex-wrap: wrap; }
+.history-lookup a { color: var(--green); min-height: 44px; }
+.history-lookup a:first-child { border: 1px solid var(--line); background: white; padding: 10px 16px; border-radius: 12px; }
+.history-lookup a:first-child:hover { border-color: var(--green); text-decoration: none; }
 #account-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-bottom: 22px; }
 .account-card { padding: 22px 24px 16px; display: flex; flex-direction: column; }
 .account-card :is(p, span), #feed-note, .feed-bottom, .accounts-meta { font-size: 13px; color: var(--muted); line-height: 1.45; }
@@ -160,8 +161,8 @@ button.feed-line:hover { background: #f3faef; }
   .feed-action small, .feed-time { font-size: 12px; }
 }
 @media (max-width: 790px) {
-  #accounts-welcome { flex-direction: column-reverse; align-items: flex-start; }
-  .account-art .coin { width: 56px; }
+  #accounts-welcome { flex-direction: column; align-items: flex-start; padding: 16px; gap: 4px; }
+
   #account-cards { grid-template-columns: minmax(0,1fr); margin-bottom: 16px; }
   .account-card { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
   .account-card:has(.account-amount) .flex, .account-card .row, .account-card .account-issue { grid-column: 1 / -1; }
@@ -187,14 +188,18 @@ button.feed-line:hover { background: #f3faef; }
   .accounts-meta { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 460px) {
-  #accounts-welcome .flex { flex-direction: column; gap: 6px; align-items: stretch; }
-  :is(#balances,#history) .page-heading h1 { font-size: 24px; }
+
+  #history .page-heading h1 { font-size: 23px; }
+  .history-lookup { gap: 4px; margin-bottom: 16px; }
+  #history-refresh { padding-inline: 10px; }
+  #history-refresh .icon { display: none; }
+  #accounts-refresh { padding: 10px 8px; font-size: 12px; }
   .feed-action small { display: block; margin-left: 0; }
   .views { gap: 4px; }
   .views a { font-size: 14px; }
 }
 @media (max-width: 355px) {
   #accounts-refresh .icon { display: none; }
-  .views a { font-size: 13px; }
+  .views a { font-size: 12px; }
   .feed-heading select { padding-inline: 5px; }
 }

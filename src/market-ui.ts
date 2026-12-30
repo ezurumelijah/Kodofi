@@ -148,4 +148,3 @@ export function showMarkets(show: boolean, clear = false) {
 }
 document.addEventListener("visibilitychange", () => { if (visible) showMarkets(true); });
 window.addEventListener("pagehide", () => showMarkets(false, true));
-window.addEventListener("pageshow", e => { if (e.persisted && location.hash === "#markets") showMarkets(true); });

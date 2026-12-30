@@ -1,4 +1,3 @@
-.lookup-mode button[data-kind=tx] { flex: 1.25; }
 #receive-controls { margin: 25px 0 18px; }
 #receive-controls h2 { margin-bottom: 10px; font-size: 24px; }
 #receive-controls p { font-size: 14px; color: var(--muted); line-height: 1.55; }
@@ -29,8 +28,6 @@
 #receive-copy:hover, #receive-watch:hover { background: #abec68; }
 #receive-copy-note:not(:empty) { margin-top: 10px; }
 @media (min-width: 791px) and (max-width: 950px), (max-width: 460px) {
-  .lookup-mode button { font-size: 12px; }
-  .lookup-mode button[data-kind=tx] { flex: 1.45; }
   #receive-panel .row { gap: 7px; }
   #receive-details .flex > * { font-size: 13px; }
   #receive-details .icon { width: 16px; }
@@ -39,8 +36,6 @@
   #receive-qr { width: min(218px, 100%); }
 }
 @media (max-width: 390px) {
-  .lookup-mode:has(#net-send:not([hidden])) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lookup-mode button { font-size: 13px; min-height: 38px; }
   #receive-details .flex > * { font-size: 12px; }
   #receive-panel h2 { font-size: 16px; }
 }

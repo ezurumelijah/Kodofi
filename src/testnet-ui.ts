@@ -12,9 +12,9 @@ import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
-const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
-const send = find<HTMLButtonElement>("#net-send");
-const receive = find<HTMLButtonElement>("#net-receive");
+export type WalletView = "#wallet" | "#send" | "#receive" | "#transaction";
+export type RecordRequest = { network: Chain; transaction?: string; tracking?: NonNullable<typeof tracking> };
+let openRecord: (request: RecordRequest) => void;
 const input = find<HTMLInputElement>("#net-input");
 const submit = find<HTMLButtonElement>("#net-submit");
 const connectButton = find<HTMLButtonElement>("#net-connect");
@@ -65,26 +65,50 @@ function clearReading() {
   link.removeAttribute("href");
   reference.textContent = "";
   timestamp.textContent = "No request made";
-  value.textContent = "Ready to check";
+  value.textContent = kind === "address" ? "— " + chains[chain].asset : "Awaiting transaction ID";
   value.className = "placeholder";
   detail.textContent = kind === "address"
-    ? "Use a public address, connect a wallet or try a live example."
-    : "Enter a transaction or try a live example to see its confirmation status.";
+    ? "Check an address to see its balance on " + chains[chain].label + "."
+    : "Confirmation details will appear here.";
+  if (kind === "tx" && chain === "devnet") value.textContent = "Awaiting signature";
   submit.disabled = false;
   submit.textContent = checkLabel();
 }
 
 function track(hash: string, transfer: Transfer, uncertain: boolean) {
-  action = "lookup";
-  kind = "tx";
-  reset();
-  tracking = { transfer, attempts: 0, uncertain };
-  input.value = hash;
-  void run();
+  openRecord({ network: chain, transaction: hash, tracking: { transfer, attempts: 0, uncertain } });
+}
+
+function describeView() {
+  const net = chains[chain];
+  const destination = net.name + " " + net.label;
+  let title: string, intro: string;
+  if (action === "send") {
+    title = "Send crypto";
+    intro = "Send test " + net.asset + (chain === "signet" ? "" : " or USDC") + " on " + destination +
+      ". Review the recipient and fees before you sign.";
+  } else if (action === "receive") {
+    title = "Receive crypto";
+    intro = "Share your " + destination + " address or QR code to receive test " + net.asset + ".";
+  } else if (kind === "tx") {
+    title = "Transaction lookup";
+    intro = "Check a transfer on " + destination + " using its " + (chain === "devnet" ? "signature." : "transaction ID.");
+  } else {
+    title = "Wallet overview";
+    intro = "Manage test crypto on Ethereum, Solana and Bitcoin. Check balances or follow an address to see its activity.";
+  }
+  find("#wallet-heading").textContent = title;
+  find("#wallet-intro").textContent = intro;
+  find("#token-link").hidden = find("#balances").hidden = action !== "lookup" || kind !== "address";
+  find("#portfolio-return").hidden = kind !== "tx";
 }
 
 function connectionLabel() {
-  offerConnected(connection ? { chain, address: connection.address } : undefined);
+  offerConnected(connection && action === "lookup" ? { chain, address: connection.address } : undefined);
+  find("#address-divider").hidden = !!connection || action !== "lookup" || kind !== "address";
+  find("#net-wallet").classList.toggle("connected", !!connection);
+  if (connection) connectButton.removeAttribute("aria-haspopup");
+  else connectButton.setAttribute("aria-haspopup", "dialog");
   const info = find("#local-session");
   switchAccount.hidden = !connection?.local;
   manage.hidden = !connection?.paired;
@@ -110,19 +134,14 @@ function reset(keepWallet = false) {
   input.readOnly = !!connection;
   example.hidden = !!connection;
   const net = chains[chain];
-  send.textContent = "Send";
-  send.setAttribute("aria-pressed", String(sending));
-  receive.setAttribute("aria-pressed", String(receiving));
-  find("#net-mode").textContent = chain === "signet" ? "Test BTC only" : "Testnet only";
+  describeView();
   find("#net-form").hidden = find("#net-lookup").hidden = action !== "lookup";
-  find("#net-wallet .or").hidden = action !== "lookup";
   find("#net-extension").hidden = !!connection || receiving;
   resetSend(sending, connection, track, chain);
   const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
-  for (const button of modes) button.setAttribute("aria-pressed", String(action === "lookup" && button.dataset.kind === kind));
-  find("#net-label").textContent = field;
+  find("#net-label").textContent = balance && connection ? "Connected address" : field;
   find("#net-output").textContent = net.label + (balance ? " balance" : " transaction");
   find("#net-source").textContent = net.service;
   input.placeholder = balance ? { sepolia: "0x…", devnet: "Base58 public key", signet: "tb1…, m…, n… or 2…" }[chain]
@@ -133,7 +152,10 @@ function reset(keepWallet = false) {
   find("#net-wallet").hidden = !balance;
   connectionLabel();
   connectButton.disabled = false;
-  find("#net-extension").textContent = "Use a Kodofi test wallet or connect " + (chain === "sepolia" ? "an Ethereum wallet." : net.wallet + ".");
+  find("#net-extension").textContent = chain === "signet" && sending
+    ? "Use a local Kodofi test wallet to send BTC on Signet."
+    : "Choose " + (chain === "sepolia" ? "MetaMask, WalletConnect" : chain === "devnet" ? "Phantom, Solflare, WalletConnect" : net.wallet)
+      + " or create a Kodofi test wallet.";
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = sending
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
@@ -141,8 +163,8 @@ function reset(keepWallet = false) {
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
       : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
     : "Checking sends the " + identifier + " to " + net.service +
-    (balance ? ". Choose View balances & history to follow the account in this tab." : ". Kodofi clears the lookup when you leave this view.");
-  resetReceive(receiving, chain, connection, id => openRecord(chain, id));
+    (balance ? ". No signature is required." : ". Kodofi clears the lookup when you leave this view.");
+  resetReceive(receiving, chain, connection, transaction => openRecord({ network: chain, transaction }));
 }
 
 function offerTokenBalance(id: string) {
@@ -346,31 +368,18 @@ connectButton.onclick = () => {
       if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });
     } else if (action === "send") {
       attachSigner(session);
-    } else announce("Connected. Select Check balance to look up this public address.");
+    } else {
+      find("#net-label").textContent = "Connected address";
+      announce("Connected. Check your balance or follow this address to see its history.");
+    }
   }, pairingEnded);
 };
 
 for (const button of networkButtons) button.onclick = () => {
   if (button.dataset.chain === chain) return;
   chain = button.dataset.chain as Chain;
-  if (action !== "receive") action = "lookup";
   reset();
 };
-for (const button of modes) button.onclick = () => {
-  if (action === "lookup" && button.dataset.kind === kind) return;
-  const keep = action !== "lookup" && button.dataset.kind === "address";
-  action = "lookup";
-  kind = button.dataset.kind as Kind;
-  reset(keep);
-};
-function chooseAction(next: "send" | "receive") {
-  if (action === next) return;
-  action = next;
-  kind = "address";
-  reset(true);
-}
-send.onclick = () => chooseAction("send");
-receive.onclick = () => chooseAction("receive");
 input.oninput = () => {
   tracking = null;
   clearReading();
@@ -415,17 +424,31 @@ function verifyOnReturn() {
 }
 document.addEventListener("visibilitychange", verifyOnReturn);
 window.addEventListener("pagehide", leaveTestnets);
-function openRecord(network: Chain, transaction?: string) {
-  chain = network;
-  kind = transaction ? "tx" : "address";
-  action = "lookup";
-  reset();
-  if (find("#testnets").hidden) location.hash = "#testnets";
-  if (transaction) {
-    input.value = transaction;
-    void run();
+export function setupWalletViews(open: typeof openRecord) {
+  openRecord = open;
+  const select = (network: Chain, transaction?: string) => open(transaction ? { network, transaction } : { network });
+  setupAccounts(select);
+  setupUpdates(select);
+}
+
+export function showWalletView(view: WalletView, request?: RecordRequest, previous?: string) {
+  const next = view === "#send" ? "send" : view === "#receive" ? "receive" : "lookup";
+  const nextKind = view === "#transaction" ? "tx" : "address";
+  const changingNetwork = request && request.network !== chain;
+  const keep = kind === "address" && nextKind === "address" && !changingNetwork;
+  if (request) chain = request.network;
+  action = next;
+  kind = nextKind;
+  reset(keep);
+  if (view === "#transaction") {
+    const back = find<HTMLAnchorElement>("#portfolio-return");
+    const fromWallet = previous === "#wallet";
+    back.href = fromWallet ? "#wallet" : "#history";
+    find("#portfolio-return span").textContent = fromWallet ? "Back to wallet" : "Back to history";
+    if (request?.transaction) {
+      tracking = request.tracking ?? null;
+      input.value = request.transaction;
+      void run();
+    }
   }
 }
-setupAccounts(openRecord);
-setupUpdates(openRecord);
-reset();

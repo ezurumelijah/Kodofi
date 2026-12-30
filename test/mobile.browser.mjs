@@ -315,6 +315,57 @@ test("lookalike recipient and disproportionate gas require fresh acknowledgement
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("wallet navigation explains each task, keeps the signer on its network and clears drafts on Back", async t => {
+  const p = await phone(t, android, 320);
+  await p.addInitScript(inject, { address });
+  const screen = async (heading, tab) => {
+    await p.getByRole("heading", { name: heading, exact: true, level: 1 }).waitFor();
+    assert.equal(await p.locator(".views [aria-current=page]").innerText(), tab);
+    assert.equal(await p.title(), "Kodofi · " + heading);
+    assert.ok((await p.innerText("main:visible .page-intro")).trim());
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  await p.goto(site + "#receive");
+  await screen("Receive crypto", "Receive");
+  assert.deepEqual(await p.evaluate(() => wallet.calls), []);
+  await p.tap("[data-chain=devnet]");
+  await p.tap("#net-send");
+  await screen("Send crypto", "Send");
+  assert.match(await p.innerText("#wallet-intro"), /Solana Devnet/);
+  await p.tap('.views a[href="#wallet"]');
+  await screen("Wallet overview", "Wallet");
+  assert.equal(await p.getAttribute("[data-chain=devnet]", "aria-pressed"), "true");
+  await p.tap("[data-chain=sepolia]");
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#watch-connected");
+  await p.tap("#net-send");
+  await p.fill("#sepolia-to", "0x" + "6".repeat(40));
+  await p.fill("#sepolia-amount", "0.1");
+  await p.tap("#net-receive");
+  await p.waitForSelector("#receive-qr");
+  await p.goBack();
+  await screen("Send crypto", "Send");
+  assert.equal(await p.inputValue("#sepolia-to"), "");
+  assert.equal(await p.inputValue("#sepolia-amount"), "");
+  assert.equal(await p.inputValue("#net-input"), address);
+  await p.goForward();
+  await screen("Receive crypto", "Receive");
+  await p.tap('.views a[href="#history"]');
+  await screen("Transaction history", "History");
+  await p.tap('.history-lookup a[href="#transaction"]');
+  await screen("Transaction lookup", "History");
+  await p.tap("#portfolio-return");
+  await screen("Transaction history", "History");
+  await p.tap("#history-welcome a");
+  assert.equal(await p.innerText("#net-connect"), "Connect wallet");
+  assert.equal(await p.inputValue("#net-input"), "");
+  await p.tap("#token-link");
+  await screen("Token balances", "Wallet");
+  assert.deepEqual(await p.evaluate(() => wallet.calls.filter(m => /requestAccounts|sendTransaction|sign/i.test(m))),
+    ["eth_requestAccounts"]);
+});
+
 test("live balances and history follow the same address, refresh while open and clear together", async t => {
   const p = await phone(t, android, 320);
   await p.clock.install();
@@ -344,15 +395,18 @@ test("live balances and history follow the same address, refresh while open and 
     }] } });
   });
   await p.goto(site);
-  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Balances", "History", "Markets"]);
+  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Send", "Receive", "History", "Prices"]);
   assert.equal(await p.locator("#simulator, #dashboard, #history-list").count(), 0);
   assert.equal(await p.evaluate(() => localStorage.getItem("kodofi.demo.v1")), null);
   await p.tap("#net-connect");
   await p.tap(".extension-option");
   await p.waitForSelector("#watch-connected");
+  assert.equal(await p.innerText("#watch-connected"), "Follow this address");
   assert.equal(history + reads, 0);
   await p.tap("#watch-connected");
   await p.waitForSelector("#recent-entries button");
+  assert.equal(await p.innerText("#watch-connected"), "View followed account");
+  assert.equal(await p.textContent("#net-connect"), "Disconnect");
   await p.waitForSelector("#accounts-refresh:enabled");
   assert.equal(await p.innerText(".account-amount"), "1 ETH");
   await p.tap('#recent-activity a[href="#history"]');
@@ -369,14 +423,16 @@ test("live balances and history follow the same address, refresh while open and 
   assert.equal(await p.inputValue("#feed-search"), "Received");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await p.tap("#feed-entries button");
+  await p.waitForURL("**/#transaction");
   await p.waitForSelector("#net-input");
   assert.equal(await p.inputValue("#net-input"), hash);
   await p.clock.fastForward(61_000);
   assert.deepEqual([history, reads], [2, 2]);
   await p.tap("#portfolio-return");
   await p.waitForSelector("#history-content");
-  await p.tap('.views a[href="#balances"]');
+  await p.tap('.views a[href="#wallet"]');
   await p.tap("#accounts-clear");
+  assert.equal(await p.textContent("#net-connect"), "Connect wallet");
   await p.tap('.views a[href="#history"]');
   await p.waitForSelector("#history-welcome");
   assert.equal(await p.locator("#feed-entries button, .account-amount").count(), 0);
@@ -411,7 +467,7 @@ test("token scan excludes an imitation USDC, rejects a wrong network and clears 
     });
   }
   await p.goto(site + "#portfolio");
-  await p.tap('#balances a[href="#tokens"]');
+  await p.tap('#token-link');
   await p.fill("#token-owner", address);
   await p.tap("#custom-tokens summary");
   await p.fill("#custom-contract", "0x" + "7".repeat(40));
@@ -451,7 +507,9 @@ test("markets keep manual holdings separate and withhold partial totals until al
   });
   await p.goto(site + "#portfolio");
   assert.equal(urls.length, 0);
-  await p.tap('.views a[href="#markets"]');
+  await p.tap('.views a[href="#prices"]');
+  assert.equal(await p.innerText("main:visible h1"), "Crypto prices");
+  assert.equal(await p.innerText(".views [aria-current=page]"), "Prices");
   await p.waitForSelector("#market-chart input");
   await p.fill("#market-quantity", "2.12345");
   await p.fill("#market-cost", "75");
@@ -465,7 +523,7 @@ test("markets keep manual holdings separate and withhold partial totals until al
   await p.tap("#market-refresh");
   await p.waitForSelector("#market-refresh:enabled");
   assert.match(await p.innerText("#market-total"), /Waiting/);
-  await p.tap('.views a[href="#balances"]');
+  await p.tap('.views a[href="#wallet"]');
   await p.waitForSelector("#accounts-welcome");
   assert.equal(await p.locator(".market-position").count(), 1);
   assert.equal(await p.locator(".account-amount").count(), 0);

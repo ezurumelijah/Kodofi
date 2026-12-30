@@ -22,7 +22,9 @@ const cards = find("#account-cards");
 const refresh = find<HTMLButtonElement>("#accounts-refresh");
 const more = find<HTMLButtonElement>("#feed-more");
 const historyRefresh = find<HTMLButtonElement>("#history-refresh");
-const back = find<HTMLAnchorElement>("#portfolio-return");
+let checkedAddress: Required<Selection> | undefined;
+let connected: Selection | undefined;
+let checked: Date | undefined;
 const refreshPeriod = 60_000;
 let currentPage = "";
 let timer: number | undefined;
@@ -49,25 +51,35 @@ function offer(track: HTMLButtonElement, description: HTMLElement, selection?: S
   const previous = accounts.get(chain);
   const same = previous && (chain === "sepolia" ? previous.address.toLowerCase() === address.toLowerCase()
     : previous.address === address);
-  track.textContent = previous && !same ? "Replace followed address" : "View balances & history";
+  track.textContent = same ? "View followed account" : previous ? "Replace followed address" : "Follow this address";
   description.textContent = (previous && !same ? "Replaces " + short(previous.address) + ". " : "")
-    + "Follow " + short(address) + " in this tab using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + ". Watch only.";
-  const checked = new Date();
+    + "Show balances and history for " + short(address) + " using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + " in this tab.";
   track.onclick = () => {
     resetFilters();
-    watch(selection, checked);
-    location.hash = "#balances";
+    if (same) renderFeed();
+    if (!same) watch(selection, selection.balance ? checked : undefined);
+    const heading = find("#accounts-title");
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start" });
   };
 }
 
-export function offerTracking(selection?: Required<Selection>) {
-  find("#net-track").hidden = !selection || !find("#connected-watch").hidden;
-  offer(find<HTMLButtonElement>("#track-account"), find("#track-description"), selection);
+function updateOffers() {
+  find("#net-track").hidden = !checkedAddress || !!connected;
+  find("#connected-watch").hidden = !connected;
+  offer(find<HTMLButtonElement>("#track-account"), find("#track-description"), checkedAddress);
+  offer(find<HTMLButtonElement>("#watch-connected"), find("#watch-description"), connected);
 }
 
-export function offerConnected(selection?: Selection) {
-  find("#connected-watch").hidden = !selection;
-  offer(find<HTMLButtonElement>("#watch-connected"), find("#watch-description"), selection);
+export function offerTracking(account?: Required<Selection>) {
+  checkedAddress = account;
+  checked = account ? new Date() : undefined;
+  updateOffers();
+}
+
+export function offerConnected(account?: Selection) {
+  connected = account;
+  updateOffers();
 }
 
 function issue(reason: unknown) {
@@ -80,7 +92,7 @@ function issue(reason: unknown) {
 function watch(selection: Selection, checked?: Date) {
   const { chain, address, balance } = selection;
   accounts.get(chain)?.request.abort();
-  const account: Account = { chain, address, request: new AbortController(), requested: Date.now(),
+  const account: Account = { chain, address, request: new AbortController(), requested: checked?.getTime() ?? Date.now(),
     ...(balance && checked ? { balance, checked } : {}) };
   accounts.set(chain, account);
   const signal = AbortSignal.any([account.request.signal, AbortSignal.timeout(20_000)]);
@@ -110,9 +122,12 @@ function renderCard(chain: Chain) {
   top.append(icon(net.asset, "coin"), label);
   card.append(top);
   if (!account) {
-    const add = element("button", "account-add", "Add " + net.asset + " address");
+    const add = element("button", "account-add", "Check " + net.asset + " address");
     add.append(icon("arrow"));
-    add.onclick = () => openWallet(chain);
+    add.onclick = () => {
+      openWallet(chain);
+      find("#net-input").focus();
+    };
     card.append(add);
     return card;
   }
@@ -163,12 +178,7 @@ function renderEntry(entry: Entry) {
   row.append(network, type, element("span", "feed-state state-" + status.toLowerCase(), status),
     element("span", "feed-time", time !== null ? date.format(time) : status === "Pending" ? "Awaiting block" : "Time unknown"),
     value, icon("chevron"));
-  row.onclick = () => {
-    const history = currentPage === "#history";
-    back.href = history ? "#history" : "#balances";
-    find("#portfolio-return span").textContent = history ? "Back to history" : "Back to balances";
-    openWallet(chain, id);
-  };
+  row.onclick = () => openWallet(chain, id);
   return row;
 }
 
@@ -197,9 +207,11 @@ function renderFeed() {
 function render() {
   const empty = accounts.size === 0;
   const followed = [...accounts.values()];
-  find("#accounts-content").hidden = find("#history-content").hidden = back.hidden = empty;
+  updateOffers();
+  find("#accounts-content").hidden = find("#history-content").hidden = empty;
   refresh.hidden = historyRefresh.hidden = empty;
   find("#accounts-welcome").hidden = find("#history-welcome").hidden = !empty;
+  find("#manage-addresses").hidden = empty;
   refresh.disabled = historyRefresh.disabled = followed.some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
   for (const option of networkFilter.options) option.disabled = !!option.value && !accounts.has(option.value as Chain);
   cards.replaceChildren(...(empty ? [] : networks.map(renderCard)));
@@ -224,7 +236,7 @@ function render() {
 
 function scheduleRefresh() {
   clearTimeout(timer);
-  if (!accounts.size || document.hidden || !["#balances", "#history"].includes(currentPage)) return;
+  if (!accounts.size || document.hidden || !["#wallet", "#history"].includes(currentPage)) return;
   const earliest = Math.min(...[...accounts.values()].map(a => a.requested));
   timer = window.setTimeout(() => {
     if (document.hidden) return;

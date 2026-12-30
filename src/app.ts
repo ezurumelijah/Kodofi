@@ -1,38 +1,81 @@
 import { find } from "./ui.ts";
-import { leaveTestnets } from "./testnet-ui.ts";
+import { leaveTestnets, setupWalletViews, showWalletView, type WalletView, type RecordRequest } from "./testnet-ui.ts";
 import { showAccounts } from "./accounts-ui.ts";
 import { showMarkets } from "./market-ui.ts";
 import "./tokens-ui.ts";
 
 if (location.protocol === "file:") find("#download").remove();
 
-const routes = ["#testnets", "#balances", "#history", "#markets", "#tokens"];
-function navigate() {
-  for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
-  // Keep old bookmarks working without loading simulated balances or receipts.
+type Route = WalletView | "#history" | "#prices" | "#tokens";
+const pages: Record<Route, string> = {
+  "#wallet": "#testnets", "#send": "#testnets", "#receive": "#testnets",
+  "#transaction": "#testnets", "#history": "#history", "#prices": "#markets", "#tokens": "#tokens",
+};
+const aliases: Record<string, Route> = {
+  "#testnets": "#wallet", "#balances": "#wallet", "#portfolio": "#wallet", "#overview": "#wallet", "#markets": "#prices",
+};
+let previous: Route | undefined;
+
+function navigate(request?: RecordRequest) {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
   const hash = location.hash;
-  const current = routes.includes(hash) ? hash : ["#overview", "#portfolio"].includes(hash) ? "#balances" : "#testnets";
-  if (hash && current !== hash) {
-    try { history.replaceState(null, "", current); } catch { /* Restricted webview */ }
+  const route = Object.hasOwn(pages, hash) ? hash as Route : Object.hasOwn(aliases, hash) ? aliases[hash]! : "#wallet";
+  if (hash && route !== hash) {
+    try { history.replaceState(null, "", route); } catch { /* Restricted webview */ }
   }
-  for (const selector of routes) {
-    const page = find(selector);
-    page.hidden = selector !== current;
-    if (!page.hidden) document.title = "Kodofi · " + page.querySelector("h1")!.textContent;
+  const page = find(pages[route]);
+  for (const main of document.querySelectorAll("main")) main.hidden = main !== page;
+  if (route === "#history" || route === "#prices" || route === "#tokens") {
+    leaveTestnets();
+  } else {
+    showWalletView(route, request, previous);
   }
-  if (current !== "#testnets") leaveTestnets();
-  showMarkets(current === "#markets");
-  showAccounts(current);
+  showMarkets(route === "#prices");
+  showAccounts(route);
+  const active = route === "#tokens" ? "#wallet" : route === "#transaction" ? "#history" : route;
   for (const link of document.querySelectorAll(".views a")) {
-    if (link.getAttribute("href") === (current === "#tokens" ? "#balances" : current)) {
-      link.setAttribute("aria-current", "page");
-    } else {
-      link.removeAttribute("aria-current");
-    }
+    if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   }
+  const title = page.querySelector("h1")!;
+  title.tabIndex = -1;
+  document.title = "Kodofi · " + title.textContent;
+  if (previous) title.focus({ preventScroll: true });
+  previous = route;
   window.scrollTo(0, 0);
 }
-window.addEventListener("hashchange", navigate);
+
+// Change the screen immediately, including its active tab and signing state.
+// Only the view name goes in the URL. Transfer details stay in memory.
+function go(route: Route, request?: RecordRequest) {
+  if (location.hash !== route) {
+    try { history.pushState(null, "", route); }
+    catch {
+      // An embedded browser may allow hash navigation but block pushState.
+      pending = request;
+      location.hash = route;
+      return;
+    }
+  }
+  navigate(request);
+}
+let pending: RecordRequest | undefined;
+setupWalletViews(request => go(request.transaction ? "#transaction" : "#wallet", request));
+for (const link of document.querySelectorAll<HTMLAnchorElement>("main a[href^='#'], header a[href^='#']")) {
+  link.addEventListener("click", event => {
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+      !Object.hasOwn(pages, link.hash)) return;
+    event.preventDefault();
+    if (link.hash === previous) window.scrollTo(0, 0);
+    else go(link.hash as Route);
+  });
+}
+window.addEventListener("hashchange", () => {
+  const request = pending;
+  pending = undefined;
+  navigate(request);
+});
+window.addEventListener("pageshow", event => { if (event.persisted) navigate(); });
 navigate();
 
 // A handoff opens the chooser only. Requesting access still needs a wallet tap.
