@@ -8,6 +8,7 @@ import { usdc, usdcText } from "./usdc.ts";
 import { chains, type Chain } from "./testnets.ts";
 import { estimateBtc, type BtcQuote } from "./signet.ts";
 import { openContacts } from "./contacts-ui.ts";
+import { pendingUpdate } from "./updates.ts";
 
 const form = find<HTMLFormElement>("#sepolia-form");
 const asset = find<HTMLSelectElement>("#send-asset");
@@ -47,7 +48,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
     const { transfer, signature, slot, fee, finalized, failed } = receipt;
     if (expected && (expected.from !== transfer?.from || expected.to !== transfer.to || expected.value !== transfer.value || expected.token !== transfer.token)) {
       rows(receiptFacts, [["Warning", "Could not match this transfer to the review. Check Solana Explorer."]]);
-      return;
+      return "mismatch";
     }
     const details = [
       ...(transfer ? [["From", transfer.from], ["To", transfer.to],
@@ -69,7 +70,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   if (expected && (!!expected.token !== !!token || expected.from.toLowerCase() !== from.toLowerCase() ||
     expected.to.toLowerCase() !== to?.toLowerCase() || expected.value !== value)) {
     rows(receiptFacts, [["Warning", "The network record differs from the review. Check the transaction in your wallet."]]);
-    return;
+    return "mismatch";
   }
   const details = [
     ["From", from], ["To", to ?? "Contract creation"],
@@ -245,10 +246,16 @@ form.onsubmit = async event => {
   focusReview();
 };
 
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) password.value = "";
+  else if (quote && Date.now() >= quote.expires) compose("Estimate expired. Check the fees again.");
+});
+
 approve.onclick = async () => {
   if (requesting || !quote || approve.hidden || approve.disabled) return;
   const { signal } = cycle;
   const current = quote;
+  if (Date.now() >= current.expires) return compose("Estimate expired. Check the fees again.");
   const local = connected?.local;
   const secret = password.value;
   if (local && !secret) {
@@ -261,6 +268,11 @@ approve.onclick = async () => {
   quote = undefined;
   clearTimeout(timer);
   requesting = true;
+  const record = pendingUpdate(chain, current.transfer);
+  function complete(id: string, uncertain: boolean) {
+    record(id, uncertain);
+    if (!signal.aborted) submitted(id, current.transfer, uncertain);
+  }
   approve.disabled = true;
   edit.hidden = true;
   guide.textContent = local ? "Checking the transfer and signing locally. Keep this page open."
@@ -268,16 +280,14 @@ approve.onclick = async () => {
   try {
     const result = local ? await local.approve(secret, signal, current.expires, async () => current.submit())
       : await current.submit();
-    if (!signal.aborted) {
-      if (typeof result === "string") submitted(result, current.transfer, false);
-      else submitted(result.id, current.transfer, result.uncertain);
-    }
+    if (typeof result === "string") complete(result, false);
+    else complete(result.id, result.uncertain);
   } catch (reason) {
-    if (signal.aborted) return;
     if (local && reason instanceof UncertainSubmission && reason.hash) {
-      submitted(reason.hash, current.transfer, true);
+      complete(reason.hash, true);
       return;
     }
+    if (signal.aborted) return;
     requesting = false;
     compose(message(reason));
     if (reason instanceof UncertainSubmission) {

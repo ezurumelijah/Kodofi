@@ -14,7 +14,8 @@ const genesis = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef
 
 function fixture() {
   const wallet = localConnection("signet", accounts, backup, () => {});
-  const signal = new AbortController().signal;
+  const controller = new AbortController();
+  const { signal } = controller;
   const previous = new Transaction();
   previous.addOutputAddress(wallet.address, 100000n, TEST_NETWORK);
   previous.addOutputAddress(wallet.address, 10000n, TEST_NETWORK);
@@ -34,6 +35,7 @@ function fixture() {
         assert.equal(options.headers["Content-Type"], "text/plain");
         const tx = Transaction.fromRaw(hex.decode(options.body));
         state.submitted.push(tx);
+        if (state.interrupted) { controller.abort(); throw signal.reason; }
         if (state.lost) throw new Error();
         return new Response(tx.id);
       }
@@ -62,6 +64,14 @@ test("Signet sends only reviewed outputs and returns exact change to the local s
   assert.equal(tx.getInput(0).finalScriptWitness.length, 2);
   assert.ok(q.fee >= BigInt(tx.vsize) * 2n);
   await assert.rejects(send(q), /already/);
+  assert.equal(state.submitted.length, 1);
+});
+
+test("interrupting Signet submission retains the transaction ID without rebroadcast", async () => {
+  const { quote, send, state } = fixture();
+  state.interrupted = true;
+  const result = await send(await quote());
+  assert.deepEqual(result, { id: state.submitted[0].id, uncertain: true });
   assert.equal(state.submitted.length, 1);
 });
 

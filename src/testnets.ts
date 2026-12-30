@@ -45,7 +45,7 @@ export function publicId(chain: Chain, kind: Kind, input: string) {
     const label = kind === "address" ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
     throw new Error("Enter a valid " + chains[chain].label + " " + label + " or try the example.");
   }
-  if (chain === "signet" && (kind === "tx" || /^tb1/i.test(text))) return text.toLowerCase();
+  if (kind === "tx" && chain !== "devnet" || chain === "signet" && /^tb1/i.test(text)) return text.toLowerCase();
   return text;
 }
 

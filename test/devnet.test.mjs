@@ -41,7 +41,7 @@ function harness() {
       case "getGenesisHash": result = state.genesis; break;
       case "getLatestBlockhash": result = { value: { blockhash: genesis, lastValidBlockHeight: 200 } }; break;
       case "getBlockHeight": result = state.height; break;
-      case "getMinimumBalanceForRentExemption": result = 890880; break;
+      case "getMinimumBalanceForRentExemption": result = state.rent ?? 890880; break;
       case "getAccountInfo": result = { value: state.tokens?.[params[0]] ?? state.receiver }; break;
       case "getBalance": result = { value: state.balance }; break;
       case "getFeeForMessage":
@@ -55,6 +55,7 @@ function harness() {
         const decoded = getTransactionDecoder().decode(Buffer.from(params[0], "base64"));
         assert.equal(Buffer.from(decoded.messageBytes).toString("base64"), state.message);
         result = state.signature = getSignatureFromTransaction(decoded);
+        if (state.interrupted) { abort.abort(); throw abort.signal.reason; }
         if (state.lost) throw new Error("Disconnected");
         break;
       }
@@ -83,6 +84,11 @@ test("Devnet USDC includes new token account rent and a checked transfer in the 
   assert.equal(q.tokenBalance, 3000000n);
   await q.submit();
   assert.equal(state.submissions, 1);
+  const changedRent = await quote();
+  state.rent = 999999;
+  await assert.rejects(changedRent.submit(), /rent changed/);
+  assert.equal(state.prompts, 1);
+  state.rent = 890880;
   const stale = await quote();
   state.tokens[receiver] = token(recipient.address);
   await assert.rejects(stale.submit(), /account changed/);
@@ -204,6 +210,14 @@ test("an invalid signature cannot be broadcast and a lost response preserves the
   assert.equal(h.state.submissions, 0);
   h.signer.sign = sign;
   h.state.lost = true;
+  const result = await (await h.estimate()).submit();
+  assert.deepEqual(result, { id: h.state.signature, uncertain: true });
+  assert.equal(h.state.submissions, 1);
+});
+
+test("interrupting a Devnet submission keeps the signature available for lookup", async () => {
+  const h = harness();
+  h.state.interrupted = true;
   const result = await (await h.estimate()).submit();
   assert.deepEqual(result, { id: h.state.signature, uncertain: true });
   assert.equal(h.state.submissions, 1);

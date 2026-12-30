@@ -117,7 +117,7 @@ export async function estimateBtc(signer: BitcoinSigner, from: string, destinati
       const response = await verified.read("/tx", tx.hex, "text/plain");
       return { id, uncertain: (await response!.text()).trim() !== id };
     } catch {
-      signal.throwIfAborted();
+      // Once submission starts, cancellation cannot prove the network rejected it.
       return { id, uncertain: true };
     }
   }

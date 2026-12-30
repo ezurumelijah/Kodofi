@@ -1,8 +1,10 @@
 import { chains, type Chain } from "./testnets.ts";
 import { element, find } from "./ui.ts";
+import type { Transfer } from "./sepolia.ts";
 
-type Update = { chain: Chain; id: string; status: string; time: Date; incoming: boolean };
+type Update = { chain: Chain; id: string; status: string; time: Date; incoming: boolean; review: Transfer | undefined };
 const updates: Update[] = [];
+let generation = 0;
 const dialog = find<HTMLDialogElement>("#updates-dialog");
 const badge = find("#updates-count");
 const banner = find("#update-notice");
@@ -29,16 +31,30 @@ function render() {
   }));
 }
 
-export function refreshUpdate(chain: Chain, id: string, status: string) {
-  const item = updates.find(row => row.chain === chain && row.id === id);
-  if (item) notifyTransfer(chain, id, status, item.incoming);
+export function savedReview(chain: Chain, id: string) {
+  return updates.find(row => row.chain === chain && row.id === id)?.review;
 }
 
-export function notifyTransfer(chain: Chain, id: string, status: string, incoming = false) {
+// An external wallet can return a hash after the user leaves Send. Keep it on
+// the original network without restoring a cleared session or changing views.
+export function pendingUpdate(chain: Chain, review: Transfer) {
+  const started = generation;
+  return (id: string, uncertain: boolean) => {
+    if (started === generation) notifyTransfer(chain, id, uncertain ? "Submission unconfirmed" : "Submitted", false, review);
+  };
+}
+
+export function refreshUpdate(chain: Chain, id: string, status: string) {
+  const item = updates.find(row => row.chain === chain && row.id === id);
+  if (item) notifyTransfer(chain, id, status, item.incoming, item.review);
+}
+
+export function notifyTransfer(chain: Chain, id: string, status: string, incoming = false, review?: Transfer) {
   const index = updates.findIndex(row => row.chain === chain && row.id === id);
-  if (updates[index]?.status === status) return;
+  if (updates[index]?.review && incoming) return;
+  if (updates[index]?.status === status && updates[index]?.review === review) return;
   if (index >= 0) updates.splice(index, 1);
-  updates.unshift({ chain, id, status, incoming, time: new Date() });
+  updates.unshift({ chain, id, status, incoming, time: new Date(), review });
   if (updates.length > 20) unread.delete(updates.pop()!.id);
   unread.add(id);
   banner.textContent = chains[chain].label + (incoming ? " · Incoming " + chains[chain].asset : " · Transfer") + " · " + status;
@@ -49,6 +65,7 @@ export function notifyTransfer(chain: Chain, id: string, status: string, incomin
 }
 
 export function clearUpdates() {
+  generation++;
   clearTimeout(timer);
   banner.hidden = true;
   banner.textContent = "";

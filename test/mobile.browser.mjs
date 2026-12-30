@@ -51,6 +51,11 @@ function inject({ address, announce = false, chain = "0xaa36a7" }) {
       }
       if (method === "eth_requestAccounts" && state.error) throw { code: state.error };
       if (method === "eth_requestAccounts" || method === "eth_accounts") return state.accounts;
+      if (method === "eth_getBalance") return "0xde0b6b3a7640000";
+      if (method === "eth_estimateGas") return "0x5208";
+      if (method === "eth_maxPriorityFeePerGas") return "0x1";
+      if (method === "eth_feeHistory") return { baseFeePerGas: ["0x1", "0x2"] };
+      if (method === "eth_sendTransaction") return new Promise(resolve => { state.sent = resolve; });
       throw Error("Unsupported method");
     },
   };
@@ -149,5 +154,81 @@ test("late EIP-6963 replaces the link, supports retry and cancels a delayed pref
     wallet.resume(wallet.chain);
   });
   assert.deepEqual(await p.evaluate(() => wallet.calls), ["eth_chainId"]);
+  assert.equal(await p.inputValue("#net-input"), "");
+});
+
+test("a suspended local wallet form clears credentials and enforces its deadline on return", async t => {
+  const p = await phone(t);
+  await p.goto(site);
+  await p.tap("#net-connect");
+  await p.tap("#local-open");
+  await p.fill("#local-password", "test-only-input");
+  await p.fill("#local-confirm", "test-only-input");
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await p.inputValue("#local-password"), "");
+  assert.equal(await p.inputValue("#local-confirm"), "");
+  await p.evaluate(() => {
+    delete document.hidden;
+    const future = Date.now() + 301000;
+    Date.now = () => future;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert(await p.isHidden("#wallet-dialog"));
+});
+
+async function pendingSend(t) {
+  const p = await phone(t);
+  await p.addInitScript(inject, { address });
+  await p.goto(site);
+  await p.tap("#net-send");
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.fill("#sepolia-to", "0x" + "4".repeat(40));
+  await p.fill("#sepolia-amount", "0.001");
+  await p.tap("#sepolia-estimate");
+  await p.tap("#sepolia-approve");
+  await p.waitForFunction(() => !!wallet.sent);
+  return p;
+}
+
+test("late hashes stay on the original network and a mismatched receipt cannot confirm the review", async t => {
+  const p = await pendingSend(t);
+  const hash = "0x" + "a".repeat(64);
+  await p.tap("[data-chain=devnet]");
+  await p.evaluate(id => wallet.sent(id), hash);
+  await p.waitForSelector("#updates-count");
+  assert.equal(await p.getAttribute("[data-chain=devnet]", "aria-pressed"), "true");
+  assert.equal(await p.inputValue("#net-input"), "");
+  await p.tap("#updates-open");
+  assert.match(await p.innerText("#updates-list"), /Sepolia transfer.*Submitted/);
+  const common = { from: address, to: "0x" + "9".repeat(40), blockHash: "0x" + "b".repeat(64), blockNumber: "0x1" };
+  const data = {
+    eth_chainId: "0xaa36a7", eth_blockNumber: "0x4",
+    eth_getTransactionReceipt: { ...common, transactionHash: hash, status: "0x1", gasUsed: "0x5208", effectiveGasPrice: "0x2" },
+    eth_getTransactionByHash: { ...common, hash, value: "0x38d7ea4c68000" },
+  };
+  await p.route("https://ethereum-sepolia.publicnode.com/**", route => {
+    const { method } = route.request().postDataJSON();
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { jsonrpc: "2.0", id: 1, result: data[method] } });
+  });
+  await p.tap(".update-entry");
+  await p.waitForFunction(() => document.querySelector("#net-value").textContent === "Review mismatch");
+  assert(await p.isHidden("#net-receipt"));
+  assert.equal(await p.inputValue("#net-input"), hash);
+  assert.match(await p.textContent("#updates-list"), /Review mismatch/);
+  assert.equal(await p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length), 1);
+});
+
+test("opening the demo discards any later wallet result", async t => {
+  const p = await pendingSend(t);
+  await p.evaluate(() => location.hash = "#overview");
+  await p.waitForSelector("#dashboard");
+  await p.evaluate(() => wallet.sent("0x" + "c".repeat(64)));
+  await p.evaluate(() => location.hash = "#testnets");
+  await p.waitForSelector("#net-connect");
+  assert.equal(await p.locator(".update-entry").count(), 0);
   assert.equal(await p.inputValue("#net-input"), "");
 });

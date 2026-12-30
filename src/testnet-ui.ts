@@ -8,7 +8,7 @@ import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
 import { offerTracking, setupAccounts } from "./accounts-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
-import { notifyTransfer, refreshUpdate, setupUpdates } from "./updates.ts";
+import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 const modes = document.querySelectorAll<HTMLButtonElement>("[data-kind]");
@@ -77,7 +77,6 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
   kind = "tx";
   reset();
   tracking = { transfer, attempts: 0, uncertain };
-  notifyTransfer(chain, hash, uncertain ? "Submission unconfirmed" : "Submitted");
   input.value = hash;
   void run();
 }
@@ -181,7 +180,15 @@ function show(reading: Reading, id: string) {
     const { confirmations } = reading;
     detail.textContent = reading.detail + (confirmations === undefined ? "" :
       " · " + confirmations.toLocaleString("en-US") + (confirmations === 1 ? " confirmation" : " confirmations"));
-    showReceipt(reading.receipt, tracking?.transfer);
+    const expected = tracking?.transfer ?? savedReview(chain, id);
+    const mismatch = showReceipt(reading.receipt, expected) === "mismatch";
+    const missing = expected && chain === "devnet" && !reading.receipt &&
+      (reading.status === "Confirmed" || reading.status === "Finalized");
+    if (mismatch || missing) {
+      value.textContent = mismatch ? "Review mismatch" : "Receipt unavailable";
+      detail.textContent = "The network reports " + reading.status + ". Verify the recipient and amount in the explorer before retrying.";
+    }
+    if (reading.status !== "Not found") refreshUpdate(chain, id, value.textContent);
   }
   reference.textContent = id;
   copy.hidden = kind !== "tx";
@@ -238,7 +245,6 @@ async function run(background = false) {
     const result = await lookup(chain, kind, id, pending.signal);
     if (revision !== version) return;
     show(result, id);
-    if (result.kind === "tx" && result.status !== "Not found") refreshUpdate(chain, id, result.status);
     if (tracking && result.kind === "tx") {
       if (result.status !== "Not found") {
         tracking.uncertain = false;

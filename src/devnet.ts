@@ -60,7 +60,8 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   }
   const accounts = token ? await tokenAccounts() : undefined;
   const create = accounts && !accounts.recipient.exists;
-  const rent = create ? BigInt(count(await rpc("getMinimumBalanceForRentExemption", [getTokenSize(), { commitment }]))) : 0n;
+  const accountRent = async () => BigInt(count(await rpc("getMinimumBalanceForRentExemption", [getTokenSize(), { commitment }])));
+  const rent = create ? await accountRent() : 0n;
   const instructions = accounts ? [
     ...(create ? [getCreateAssociatedTokenIdempotentInstruction({ payer: authority, ata: accounts.recipient.ata,
       owner: target, mint: usdc.devnet })] : []),
@@ -120,6 +121,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
     if (accounts) {
       const again = await tokenAccounts();
       requireSol(again.recipient.exists === accounts.recipient.exists, "Recipient account changed. Review again.");
+      if (create) requireSol(await accountRent() === rent, "Token account rent changed. Review again.");
     }
     checkReview();
     let signedBytes: Uint8Array;
@@ -152,7 +154,6 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
       }]);
       return { id, uncertain: response !== id };
     } catch {
-      signal.throwIfAborted();
       return { id, uncertain: true };
     }
   }

@@ -30,6 +30,19 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
   let timer: number | undefined;
   let deadline = 0;
   const current = () => dialog.open && !cancelled;
+  function fresh() {
+    if (!current()) return false;
+    if (Date.now() < deadline) return true;
+    form.reset();
+    dialog.close();
+    return false;
+  }
+  function visibility() {
+    if (form.hidden && ready.hidden) return;
+    if (document.hidden) password.value = confirm.value = "";
+    else fresh();
+  }
+  document.addEventListener("visibilitychange", visibility);
   const expire = () => {
     deadline = Date.now() + idleLimit;
     clearTimeout(timer);
@@ -51,8 +64,7 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
   }
 
   function connect(accounts: Addresses, backup: string) {
-    if (!current()) return;
-    if (Date.now() >= deadline) { dialog.close(); return; }
+    if (!fresh()) return;
     const session = localConnection(chain, accounts, backup, locked);
     session.account = account;
     dialog.close();
@@ -69,7 +81,7 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
       addresses.append(element("strong", "", net.name + " " + net.label), element("code", "", accounts[key]));
     }
     const button = find<HTMLButtonElement>("#local-download");
-    button.onclick = () => saveFile(backup);
+    button.onclick = () => { if (fresh()) saveFile(backup); };
     use.textContent = "Use on " + chains[chain].label;
     use.onclick = () => connect(accounts, backup);
     button.focus();
@@ -98,10 +110,10 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     find<HTMLButtonElement>("#local-back").disabled = false;
     (restoring ? file : password).focus();
     expire();
-    form.oninput = () => { if (Date.now() < deadline) expire(); else dialog.close(); };
+    form.oninput = () => { if (fresh()) expire(); };
     form.onsubmit = async event => {
       event.preventDefault();
-      if (!current() || form.hidden || submit.disabled) return;
+      if (form.hidden || submit.disabled || !fresh()) return;
       const secret = password.value;
       const same = secret === confirm.value;
       password.value = confirm.value = "";
@@ -122,9 +134,9 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
         const text = restoring ? await selectedFile!.text() : "";
         const { backup, accounts } = restoring ? { backup: text, accounts: await unlockVault(text, secret) }
           : await createVault(secret);
-        if (!current()) return;
+        if (!fresh()) return;
         const number = await saveVault(backup);
-        if (!current()) return;
+        if (!fresh()) return;
         account = number;
         form.reset();
         message();
@@ -174,6 +186,7 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
   void load();
   return () => {
     cancelled = true;
+    document.removeEventListener("visibilitychange", visibility);
     reset();
     picker.onchange = add.onclick = open.onclick = restore.onclick = download.onclick = null;
   };
