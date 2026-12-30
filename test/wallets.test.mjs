@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { AccountChanged, connect, connectionMessage, discoverEthereum, switchToSepolia } from "../src/wallets.ts";
+import { AccountChanged, connect, connectionMessage, discoverEthereum, extensionChoices, switchToSepolia, watchSolana } from "../src/wallets.ts";
+import { getWallets } from "@wallet-standard/app";
 import { chains, sepoliaId } from "../src/testnets.ts";
 
 test("Ethereum checks Sepolia before and after the account prompt and releases listeners", async () => {
@@ -57,6 +58,82 @@ test("losing permission during consent never publishes a stale session", async (
     await assert.rejects(connect("sepolia", { ethereum }, assert.fail), AccountChanged);
     assert.deepEqual(ethereum.eventNames(), []);
   }
+});
+
+function standard(name, calls) {
+  const chainsSupported = ["solana:devnet"];
+  const features = ["solana:signTransaction"];
+  const accounts = [{ address: chains.devnet.address, features, chains: chainsSupported }];
+  return { name, accounts, chains: chainsSupported, features: {
+    "standard:connect": { connect: async () => { calls.push(name); return { accounts }; } },
+    "standard:events": { on: () => () => {} },
+    "solana:signTransaction": {
+      supportedTransactionVersions: ["legacy"], signTransaction: async ({ chain, account, transaction }) => {
+        assert.equal(chain, "solana:devnet");
+        assert.equal(account, accounts[0]);
+        calls.push(name + " sign");
+        return [{ signedTransaction: transaction }];
+      },
+    },
+  } };
+}
+
+test("discover independent Devnet providers, deduplicate injections and use exactly the selected signer", async t => {
+  const calls = [];
+  const phantom = standard("Phantom", calls);
+  const solflare = standard("Solflare", calls);
+  const other = standard("Other", calls);
+  const controller = new AbortController();
+  let refreshes = 0;
+  watchSolana(() => refreshes++, controller.signal);
+  t.after(() => controller.abort());
+  t.after(getWallets().register(phantom, other, { ...phantom, chains: ["solana:mainnet"] },
+    { get name() { throw Error(); } }, { ...other, name: "fake\u202ewallet" }));
+  const remove = getWallets().register(solflare);
+  t.after(remove);
+  const choices = extensionChoices("devnet", { phantom: { solana: { connect: assert.fail } }, solflare: { connect: assert.fail } }, assert.fail);
+  assert.deepEqual(choices.map(c => c.name), ["Phantom", "Other", "Solflare"]);
+  assert.deepEqual(calls, []);
+  const choice = choices.at(-1);
+  let changes = 0;
+  const session = await connect("devnet", choice.providers, () => changes++);
+  await session.solana.sign(new Uint8Array(3));
+  assert.deepEqual(calls, ["Solflare", "Solflare sign"]);
+  assert.equal(refreshes, 2);
+  controller.abort();
+  remove();
+  assert.equal(changes, 1);
+  assert.equal(refreshes, 2);
+  assert(!session.solana.active());
+  await assert.rejects(connect("devnet", choice.providers, assert.fail), AccountChanged);
+});
+
+test("a late Devnet connection is discarded and an account change during signing invalidates the result", async t => {
+  const wallet = standard("Solflare", []);
+  t.after(getWallets().register(wallet));
+  const controller = new AbortController();
+  const attempt = connect("devnet", { standard: wallet }, assert.fail, controller.signal);
+  controller.abort();
+  await assert.rejects(attempt, { name: "AbortError" });
+  const session = await connect("devnet", { standard: wallet }, assert.fail);
+  const result = session.solana.sign(new Uint8Array(1));
+  wallet.accounts = [];
+  await assert.rejects(result, AccountChanged);
+  session.release();
+});
+
+test("legacy Solflare only shares its public account for reads", async () => {
+  const solflare = Object.assign(new EventEmitter(), {
+    connect: async () => true, publicKey: { toString: () => chains.devnet.address },
+  });
+  const [choice] = extensionChoices("devnet", { solflare, get phantom() { throw Error(); } }, assert.fail);
+  assert.equal(choice.name, "Solflare");
+  assert.equal(choice.readOnly, true);
+  const session = await connect("devnet", choice.providers, assert.fail);
+  assert.equal(session.address, chains.devnet.address);
+  assert.equal(session.solana, undefined);
+  session.release();
+  assert.deepEqual(solflare.eventNames(), []);
 });
 
 test("Phantom supplies a public key and changing accounts detaches this view", async () => {

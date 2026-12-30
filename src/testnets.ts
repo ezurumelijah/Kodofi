@@ -11,7 +11,7 @@ export const chains = {
     tx: "0x20a8123bf3eceddecdfbcbad5dd72e39283018ea5cf4acc304e29135a1fdebe9",
   },
   devnet: {
-    name: "Solana", label: "Devnet", asset: "SOL", decimals: 9, wallet: "Phantom",
+    name: "Solana", label: "Devnet", asset: "SOL", decimals: 9, wallet: "Phantom or Solflare",
     endpoint: "https://api.devnet.solana.com", service: "Solana RPC", explorer: "https://explorer.solana.com",
     address: "So11111111111111111111111111111111111111112",
     tx: "2W5eVPsDp4GyzidqmSMAawCaPYRvVUpawRJNwh9MUHovjut9Ai9MspXeEbcd6KBFX9n1MkbsaLkuCfzjquJPPesK",
@@ -26,7 +26,7 @@ export const chains = {
 export type Chain = keyof typeof chains;
 export type Kind = "address" | "tx";
 export const sepoliaId = "0xaa36a7";
-const devnetGenesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+export const devnetGenesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const signetGenesis = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
 export function validAccount(chain: Chain, text: string) {

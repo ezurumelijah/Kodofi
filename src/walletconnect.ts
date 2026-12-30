@@ -138,7 +138,7 @@ function pairedWallet(client: PairingClient, initial: Session, changed: () => vo
       return rpc(method, params);
     },
   };
-  return { address, ethereum, paired: { name, expiry }, release: () => finish(false) };
+  return { address, ethereum, paired: { name, expiry, chain: "sepolia" }, release: () => finish(false) };
 }
 
 export async function pair(client: PairingClient, signal: AbortSignal, display: (uri: string, expires: number) => void,

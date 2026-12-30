@@ -18,11 +18,16 @@ export type Ethereum = Events & {
   }): Promise<unknown>;
 };
 
+type PublicKey = { toString(): string };
+type LegacySolana = Events & {
+  connect(): Promise<{ publicKey: PublicKey } | void | boolean>;
+  publicKey?: PublicKey | null;
+};
 export type Providers = {
   ethereum?: Ethereum & { providers?: Ethereum[] };
-  phantom?: { solana?: Events & {
-    connect(): Promise<{ publicKey: { toString(): string } }>;
-  } };
+  phantom?: { solana?: LegacySolana };
+  solflare?: LegacySolana;
+  standard?: StandardWallet;
   unisat?: Events & {
     requestAccounts(): Promise<unknown>;
     getChain(): Promise<{ enum: string }>;
@@ -39,14 +44,15 @@ export type LocalApproval = {
 export type Connection = {
   address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
   local?: LocalApproval; account?: number;
-  paired?: { name: string; expiry: number };
+  walletName?: string;
+  paired?: { name: string; expiry: number; chain: "sepolia" | "devnet" };
 };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 const devnet = "solana:devnet";
 const signing = "solana:signTransaction";
 
-export type Choice = { name: string; providers: Providers };
+export type Choice = { name: string; providers: Providers; readOnly?: boolean };
 
 // A competing extension can expose a throwing getter on window.ethereum
 // or one of its fields. Keep independent discovery and local wallets usable.
@@ -91,8 +97,37 @@ export function extensionChoices(chain: Chain, source: Providers, discover: Retu
   announce = true): Choice[] {
   if (chain === "sepolia") return discover(optional(() => source.ethereum), announce);
   if (chain === "signet") return optional(() => source.unisat?.requestAccounts) ? [{ name: "UniSat", providers: source }] : [];
-  const phantom = optional(() => source.phantom?.solana?.connect) || getWallets().get().some(wallet => wallet.name === "Phantom");
-  return phantom ? [{ name: "Phantom", providers: source }] : [];
+  const options: Choice[] = [];
+  for (const standard of getWallets().get()) {
+    const name = optional(() => standard.name.trim());
+    if (!name || name.length > 60 || /[\p{Cc}\p{Cf}]/u.test(name) || !optional(() => supportsDevnet(standard))) continue;
+    options.push({ name, providers: { standard } });
+    if (options.length === 30) break;
+  }
+  const phantom = optional(() => source.phantom?.solana);
+  const solflare = optional(() => source.solflare);
+  if (typeof optional(() => phantom?.connect) === "function" && phantom && !options.some(w => w.name === "Phantom")) {
+    options.push({ name: "Phantom", providers: { phantom: { solana: phantom } }, readOnly: true });
+  }
+  if (typeof optional(() => solflare?.connect) === "function" && solflare && !options.some(w => w.name === "Solflare")) {
+    options.push({ name: "Solflare", providers: { solflare }, readOnly: true });
+  }
+  return options;
+}
+
+export function watchSolana(refresh: () => void, signal: AbortSignal) {
+  const registry = getWallets();
+  for (const event of ["register", "unregister"] as const) {
+    const off = registry.on(event, refresh);
+    signal.addEventListener("abort", off, { once: true });
+  }
+}
+
+function supportsDevnet(wallet: StandardWallet) {
+  const features = wallet.features as Partial<StandardConnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
+  return wallet.chains.includes(devnet) && typeof features["standard:connect"]?.connect === "function" &&
+    typeof features["standard:events"]?.on === "function" && typeof features[signing]?.signTransaction === "function" &&
+    features[signing].supportedTransactionVersions.includes("legacy");
 }
 
 export class WrongNetwork extends Error {}
@@ -122,39 +157,49 @@ export async function switchToSepolia(ethereum: Ethereum) {
   }
 }
 
-export async function connectPhantom(wallet: StandardWallet, changed: () => void): Promise<Connection> {
+export async function connectStandard(wallet: StandardWallet, changed: () => void, signal?: AbortSignal): Promise<Connection> {
+  signal?.throwIfAborted();
+  if (!supportsDevnet(wallet)) throw new WrongNetwork("Select a wallet that supports Devnet transaction signing.");
+  const registry = getWallets();
+  const registered = registry.get().includes(wallet);
   const features = wallet.features as Partial<StandardConnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
-  const signer = features[signing];
-  const events = features["standard:events"];
-  const adapter = features["standard:connect"];
-  if (!adapter || !events || !signer?.supportedTransactionVersions.includes("legacy") || !wallet.chains.includes(devnet)) {
-    throw new Error("Select Devnet in Phantom and enable transaction signing.");
-  }
+  const signer = features[signing]!;
+  const events = features["standard:events"]!;
+  const adapter = features["standard:connect"]!;
   const [account] = (await adapter.connect()).accounts;
+  signal?.throwIfAborted();
   if (!account?.chains.includes(devnet) || !account.features.includes(signing)) {
-    throw new Error("Select a Phantom account that supports Devnet transfers.");
+    throw new WrongNetwork("Select an account with Devnet signing enabled.");
   }
   const address = publicId("devnet", "address", account.address);
   let released = false;
-  const unsubscribe = events.on("change", event => {
-    if (!released && (event.accounts || event.chains || event.features)) {
-      release();
-      changed();
-    }
-  });
+  let unsubscribe: (() => void) | undefined;
+  let off: (() => void) | undefined;
   function release() {
-    if (!released) {
-      released = true;
-      unsubscribe();
-    }
+    if (released) return;
+    released = true;
+    off?.();
+    optional(() => unsubscribe?.());
   }
-  const active = () => !released && wallet.chains.includes(devnet) && wallet.accounts.some(a =>
-    a.address === address && a.chains.includes(devnet) && a.features.includes(signing));
-  return { address, release, solana: {
+  function invalidate() {
+    if (released) return;
+    release();
+    changed();
+  }
+  const active = () => !released && optional(() => supportsDevnet(wallet) && (!registered || registry.get().includes(wallet)) &&
+    wallet.accounts.some(a => a.address === address && a.chains.includes(devnet) && a.features.includes(signing))) === true;
+  if (!active()) throw new AccountChanged();
+  unsubscribe = events.on("change", event => {
+    if (event.accounts || event.chains || event.features) invalidate();
+  });
+  if (released) { optional(unsubscribe); throw new AccountChanged(); }
+  if (registered) off = registry.on("unregister", (...removed) => { if (removed.includes(wallet)) invalidate(); });
+  return { address, release, walletName: wallet.name, solana: {
     active,
     async sign(transaction) {
-      if (!active()) throw new Error("Reconnect Phantom.");
+      if (!active()) throw new AccountChanged();
       const results = await signer.signTransaction({ account, chain: devnet, transaction });
+      if (!active()) throw new AccountChanged();
       if (results.length !== 1 || !results[0]?.signedTransaction) throw new Error("Invalid wallet response.");
       return results[0].signedTransaction;
     },
@@ -197,12 +242,18 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     provider = btc;
     events = ["accountsChanged", "networkChanged"];
   } else {
-    const standard = getWallets().get().find(wallet => wallet.name === "Phantom" && signing in wallet.features);
-    if (standard) return connectPhantom(standard, changed);
+    if (providers.standard) {
+      if (!getWallets().get().includes(providers.standard)) throw new AccountChanged();
+      return connectStandard(providers.standard, changed, signal);
+    }
     // Older injected providers can still expose a public key for reads.
-    const sol = providers.phantom?.solana;
+    const sol = providers.phantom?.solana ?? providers.solflare;
     if (!sol?.connect) throw missing;
-    account = (await sol.connect()).publicKey.toString();
+    const result = await sol.connect();
+    signal?.throwIfAborted();
+    const key = result && typeof result === "object" ? result.publicKey : sol.publicKey;
+    if (result === false || !key) throw new AccountChanged();
+    account = key.toString();
     provider = sol;
     events = ["accountChanged", "disconnect"];
   }
@@ -248,7 +299,8 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
   } finally {
     signal?.removeEventListener("abort", release);
   }
-  return { address, release, ...(ethereum ? { ethereum } : {}) };
+  return { address, release, ...(ethereum ? { ethereum } : {}),
+    ...(chain === "devnet" ? { walletName: providers.solflare ? "Solflare" : "Phantom" } : {}) };
 }
 
 export function connectionMessage(reason: unknown) {

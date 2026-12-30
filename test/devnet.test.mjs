@@ -5,7 +5,7 @@ import {
 } from "@solana/kit";
 import { estimateSol } from "../src/devnet.ts";
 import { chains } from "../src/testnets.ts";
-import { connectPhantom } from "../src/wallets.ts";
+import { connectStandard } from "../src/wallets.ts";
 import { examples } from "../src/addresses.ts";
 import { createVault } from "../src/vault.ts";
 import { localConnection } from "../src/local-wallet.ts";
@@ -237,12 +237,12 @@ test("Wallet Standard binds the Phantom prompt to the selected Devnet account an
       return [{ signedTransaction: input.transaction }];
     } },
   } };
-  const connection = await connectPhantom(wallet, () => { changed = true; });
+  const connection = await connectStandard(wallet, () => { changed = true; });
   await connection.solana.sign(new Uint8Array(2));
   event({ accounts: [] });
   assert.equal(changed, true);
   assert.equal(event, null);
   await assert.rejects(connection.solana.sign(new Uint8Array(2)));
   wallet.chains = ["solana:mainnet"];
-  await assert.rejects(connectPhantom(wallet, assert.fail), /Devnet/);
+  await assert.rejects(connectStandard(wallet, assert.fail), /Devnet/);
 });
