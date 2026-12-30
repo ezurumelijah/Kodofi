@@ -5,6 +5,7 @@ import { find } from "./ui.ts";
 import { showBalance } from "./dashboard.ts";
 import { canReplay } from "./payments.ts";
 import { setupPayments } from "./payment-ui.ts";
+import { updateHistory } from "./history-ui.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const guest = new URLSearchParams(location.search).get("guest") === "1";
@@ -42,6 +43,7 @@ function render(index = active, stepIndex = cursor, deposit = amount) {
   wallet.receipt = view;
   store.save({ session, replay });
   showBalance(view, session);
+  updateHistory({ session, replay }, view);
   const available = view.available + (session.changes.USDC ?? 0n);
   const last = cursor === steps.length - 1;
   buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === active)));
@@ -141,11 +143,13 @@ for (let i = 0; i < 36; i++) {
 function navigate() {
   for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
   const transfers = location.hash === "#transfers";
-  find("#dashboard").hidden = transfers;
+  const history = location.hash === "#history";
+  find("#dashboard").hidden = transfers || history;
+  find("#history").hidden = !history;
   find("#simulator").hidden = !transfers;
-  document.title = transfers ? "Kodofi · Transfer simulator" : "Kodofi · Wallet overview";
+  document.title = "Kodofi · " + (transfers ? "Transfer simulator" : history ? "Transaction history" : "Wallet overview");
   for (const link of document.querySelectorAll(".views a")) {
-    if (link.getAttribute("href") === (transfers ? "#transfers" : "#overview")) {
+    if (link.getAttribute("href") === (transfers || history ? location.hash : "#overview")) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");

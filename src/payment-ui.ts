@@ -4,8 +4,10 @@ import {
   startSession, type Draft, type Entry, type Network, type Payment, type Session,
 } from "./payments.ts";
 import { drawRequest, scanFile } from "./qr.ts";
+import { examples } from "./addresses.ts";
 import type { Balance } from "./transfer.ts";
-import { element, find, icon } from "./ui.ts";
+import { downloadText, element, find, icon } from "./ui.ts";
+import { paymentRow, receiptText } from "./history.ts";
 
 const dialog = find<HTMLDialogElement>("#payment-dialog");
 const form = find<HTMLFormElement>("#payment-form");
@@ -70,9 +72,12 @@ function details(payment: Payment | Entry, masked = false) {
   fact("Network", networks[draft.network].label);
   fact(sending ? "Recipient" : "Your address", draft.recipient);
   if (complete) fact("Recorded", new Date(payment.time).toLocaleString());
-  if (!complete && !draft.recipient.startsWith("KODO-")) fact("Address check", "Format only · owner unknown");
+  if (!complete && !draft.recipient.startsWith("KODO-")) {
+    fact("Address check", draft.recipient === examples[draft.network]
+      ? "Sample only · never send funds" : "Format only · owner unknown");
+  }
   if (sending) {
-    fact("Simulated fee", feeText(draft.network) + " (" + usd(payment.feeUsd) + ")");
+    fact("Simulated fee", redact(feeText(draft.network) + " (" + usd(payment.feeUsd) + ")"));
     fact("Total debit", redact(token.symbol === draft.network ? money(units + fee, token)
       : money(units, token) + " + " + feeText(draft.network)));
   } else fact("Fee to you", "None");
@@ -81,23 +86,28 @@ function details(payment: Payment | Entry, masked = false) {
     ? "Demo receipt only. No funds moved on the network."
     : "No real funds will move. Demo history stays in this browser. Public addresses are shortened before saving.";
   find("#pay-edit").hidden = complete;
+  const download = find<HTMLButtonElement>("#pay-download");
+  download.hidden = !complete || masked;
+  download.onclick = complete && !masked ? () =>
+    downloadText("Kodofi-demo-" + payment.id + ".txt", receiptText(paymentRow(payment))) : null;
   finish.textContent = complete ? "Done" : "Confirm simulation";
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   title.focus();
 }
 
-let expanded = false;
+export function openReceipt(entry: Entry) {
+  dialog.dataset.mode = entry.draft.direction;
+  details(entry, balancesHidden);
+}
+
 export function drawActivity(session: Session, masked: boolean) {
   balancesHidden = masked;
   const count = session.entries.length;
   find("#activity").hidden = !count;
-  if (!count) expanded = false;
   const list = find("#payment-list");
-  const more = find<HTMLButtonElement>("#more-payments");
   list.replaceChildren();
-  const rows = [...session.entries].reverse();
-  for (const payment of rows.slice(0, expanded ? count : 3)) {
+  for (const payment of session.entries.slice(-3).reverse()) {
     const { symbol, direction, network } = payment.draft;
     const sending = direction === "send";
     const row = element("li");
@@ -108,19 +118,10 @@ export function drawActivity(session: Session, masked: boolean) {
       (sending ? "−" : "+") + money(payment.amount, assetFor(symbol)));
     button.append(icon(symbol, "coin"), label, delta, icon("chevron"));
     button.setAttribute("aria-haspopup", "dialog");
-    button.addEventListener("click", () => {
-      dialog.dataset.mode = direction;
-      details(payment, masked);
-    });
+    button.addEventListener("click", () => openReceipt(payment));
     row.append(button);
     list.append(row);
   }
-  more.hidden = count <= 3;
-  more.textContent = expanded ? "Show less" : "Show all " + count;
-  more.onclick = () => {
-    expanded = !expanded;
-    drawActivity(session, masked);
-  };
 }
 
 export function setupPayments(session: Session, refresh: () => void) {
@@ -232,8 +233,9 @@ export function setupPayments(session: Session, refresh: () => void) {
   });
   amount.addEventListener("input", invalidate);
   find("#pay-sample").addEventListener("click", () => {
-    recipient.value = address(asset(), network(), id === "ACED8220" ? "F00D0201" : "ACED8220");
+    recipient.value = examples[network()];
     invalidate();
+    find("#scan-note").textContent = "Public example · demo only";
     amount.focus();
   });
   find("#pay-max").addEventListener("click", () => {
@@ -336,6 +338,7 @@ export function setupPayments(session: Session, refresh: () => void) {
   });
   const reset = find<HTMLDialogElement>("#reset-dialog");
   find("#reset-payments").addEventListener("click", () => reset.showModal());
+  find("#history-reset").addEventListener("click", () => reset.showModal());
   find("#keep-payments").addEventListener("click", () => reset.close());
   find("#clear-payments").addEventListener("click", () => {
     wallet.session = startSession(id);

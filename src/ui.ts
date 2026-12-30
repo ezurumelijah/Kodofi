@@ -40,3 +40,11 @@ export function ranges(host: HTMLElement, initial: Period, onChange: (p: Period)
 export function direction(amount: bigint) {
   return amount < 0n ? "loss" : amount > 0n ? "gain" : "flat";
 }
+
+export function downloadText(name: string, content: string, type = "text/plain") {
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob([content], { type: type + ";charset=utf-8" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

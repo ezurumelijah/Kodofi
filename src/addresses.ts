@@ -6,6 +6,18 @@ import type { Network } from "./payments.ts";
 
 const legacy = createBase58check(sha256);
 
+// Published examples for local form validation. Never used as deposit targets.
+// https://eips.ethereum.org/EIPS/eip-55
+// https://solana.com/docs/rpc/http/getbalance
+// https://bips.dev/350/
+const evmExample = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+export const examples: Record<Network, string> = {
+  ETH: evmExample,
+  AVAX: evmExample,
+  SOL: "83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri",
+  BTC: "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
+};
+
 function bitcoin(text: string) {
   if (/^[13]/.test(text)) {
     const bytes = legacy.decode(text);

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encode } from "uqr";
-import { readRequest, review, startSession } from "../src/payments.ts";
+import { readRequest, review, routes, startSession } from "../src/payments.ts";
+import { examples } from "../src/addresses.ts";
 import { qrPixels, decodeRequest } from "../src/qr.ts";
 import { project, units } from "../src/transfer.ts";
 
@@ -10,6 +11,16 @@ const eth = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
 const sol = "So11111111111111111111111111111111111111112";
 const btc = "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0";
 const route = network => ({ network, symbol: network });
+
+test("each send sample matches the selected route and cannot become a receive QR", () => {
+  for (const [symbol, networks] of Object.entries(routes)) {
+    for (const network of networks) {
+      const example = examples[network];
+      assert.equal(readRequest(example, { symbol, network }).recipient, example);
+      assert.throws(() => qrPixels(example));
+    }
+  }
+});
 
 test("EVM mixed case follows ERC-55 and the user selects the network", () => {
   for (const network of ["ETH", "AVAX"]) {

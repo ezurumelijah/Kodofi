@@ -8,6 +8,7 @@ import { direction, element, find, icon, ranges } from "./ui.ts";
 import { openAsset } from "./detail.ts";
 import type { Session } from "./payments.ts";
 import { drawActivity } from "./payment-ui.ts";
+import { maskHistory } from "./history-ui.ts";
 
 const filter = find<HTMLInputElement>("#filter");
 const sort = find<HTMLSelectElement>("#sort");
@@ -136,6 +137,7 @@ find("#no-match button").addEventListener("click", () => {
 });
 privacy.addEventListener("click", () => {
   masked = !masked;
+  maskHistory(masked);
   privacy.setAttribute("aria-label", masked ? "Show portfolio balances" : "Hide portfolio balances");
   privacy.replaceChildren(icon(masked ? "eye-off" : "eye"));
   drawActivity(session, masked);

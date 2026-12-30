@@ -52,6 +52,7 @@
     <a href="#overview" class="brand"><svg aria-hidden="true" viewBox="0 0 38 38" width="36" height="36"><rect width="38" height="38" rx="11" fill="#14382c"/><path d="M9 8h6v11l9-11h7L21 19l10 11h-8l-8-10v10H9z" fill="#c2f681"/></svg>Kodofi</a>
     <nav class="views" aria-label="Wallet">
       <a href="#overview"><svg class="icon"><use href="#grid"/></svg>Overview</a>
+      <a href="#history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>History</a>
       <a href="#transfers"><svg class="icon"><use href="#swap"/></svg>Transfer simulator</a>
     </nav>
     <div class="flex links"><span class="demo-badge">Demo wallet</span>
@@ -95,7 +96,7 @@
     <section class="surface activity" id="activity" hidden aria-labelledby="activity-title">
       <div class="row"><h2 id="activity-title">Recent activity</h2><button id="reset-payments">Reset transfers</button></div>
       <ul id="payment-list"></ul>
-      <button id="more-payments" hidden>Show all</button>
+      <a id="more-payments" href="#history">View full history <svg class="icon"><use href="#arrow"/></svg></a>
     </section>
     <section class="surface assets" aria-labelledby="assets-title">
       <div class="row">
@@ -119,6 +120,43 @@
       <div id="no-match" hidden>No matching assets. <button>Clear search</button></div>
       <span class="sr-only" id="matches" role="status"></span>
     </section>
+  </main>
+  <main class="wrap" id="history" hidden>
+    <div class="row page-heading">
+      <h1>Transaction history</h1>
+      <div class="pay-actions">
+        <button id="history-privacy" aria-label="Hide portfolio balances"><svg class="icon"><use href="#eye"/></svg></button>
+        <button class="send" id="export-history"><svg class="icon"><use href="#save"/></svg>Export CSV</button>
+      </div>
+    </div>
+    <section class="surface" aria-label="Demo transactions">
+      <form id="history-filters" autocomplete="off">
+        <label class="lookup">Search
+          <span><svg class="icon"><use href="#search"/></svg>
+          <input type="search" id="history-query" placeholder="Address, network or ID"></span>
+        </label>
+        <label>Asset<select id="history-asset"><option value="">All</option></select></label>
+        <label>Type<select id="history-type"><option value="">All</option><option>Sent</option><option>Received</option><option value="Deposit">Simulator</option></select></label>
+        <label>Status<select id="history-status"><option value="">All</option><option>Completed</option><option>Confirming</option><option>Rechecking</option><option>Settled</option><option>Stale</option></select></label>
+        <label>From<input id="history-from" type="date"></label>
+        <label>To<input id="history-to" type="date"></label>
+      </form>
+      <div class="row history-count">
+        <span id="history-count" role="status"></span>
+        <button id="clear-filters">Clear filters</button>
+      </div>
+      <div class="history-grid history-labels" aria-hidden="true">
+        <span>Transaction</span><span>Updated</span><span>Recipient / scenario</span><span>Status</span><span>Amount</span>
+      </div>
+      <ul id="history-list"></ul>
+      <div id="history-empty" hidden>No matching transactions. Try changing your filters.</div>
+      <button id="history-more" hidden>Show more</button>
+      <div class="row history-foot">
+        <span id="history-hint">Demo activity stays in this browser. Public addresses are shortened.</span>
+        <button id="history-reset">Reset transfers</button>
+      </div>
+    </section>
+    <p id="history-tip" hidden>Try a simulated send or receive on the <a href="#overview">overview</a> to add your first receipt.</p>
   </main>
   <main class="wrap" id="simulator" hidden>
     <h1>Transfer simulator</h1>
@@ -151,6 +189,7 @@
           </div>
           <div class="meter" aria-hidden="true"><span></span><span></span><span></span></div>
           <div class="row confirmation"><span id="confirmations"></span><span id="block"></span></div>
+          <button id="save-deposit"><svg class="icon"><use href="#save"/></svg>Download demo receipt</button>
         </div>
       </section>
       <section class="panel" aria-labelledby="timeline">
@@ -263,6 +302,7 @@
       <p id="pay-result-note"></p>
       <div class="flex confirm-actions">
         <button id="pay-edit">Edit</button>
+        <button id="pay-download" hidden><svg class="icon"><use href="#save"/></svg>Save receipt</button>
         <button id="pay-confirm" class="primary">Confirm send</button>
       </div>
     </div>
