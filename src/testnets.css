@@ -1,5 +1,7 @@
 /* Test network tools */
-#testnets .page-heading { display: flex; flex-direction: row; align-items: center; }
+#testnets .page-heading { display: flex; flex-flow: row nowrap; align-items: center; }
+#testnets .page-heading h1 { text-wrap: balance; }
+#testnets .page-heading .flex { flex-shrink: 0; }
 .read-only { border-radius: 18px; font-size: 13px; padding: 7px 13px; background: #e2eee6; color: #235f42; font-weight: 550; }
 .networks, .testnet-panels { display: grid; gap: 16px; }
 .networks { grid-template-columns: repeat(3, 1fr); margin-bottom: 20px; }
@@ -99,8 +101,10 @@
   .net-info { font-size: 13px; }
   .read-only { font-size: 12px; padding: 6px 10px; }
 }
+@media (max-width: 580px) {
+  #testnets .page-heading h1 { font-size: clamp(20px, 5.8vw, 26px); }
+}
 @media (max-width: 380px) {
-  #testnets .page-heading h1 { font-size: 23px; }
   .testnet-panels section { padding: 15px; }
   .net-result h2 { font-size: 16px; }
   #net-source { padding: 6px 9px; }

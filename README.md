@@ -1,4 +1,4 @@
-# Kodofi · Multichain testnet wallet
+# Kodofi · Multichain Crypto Wallet
 
 [**Open Kodofi**](https://ezurumelijah.github.io/Kodofi/) · [**Try the portfolio**](https://ezurumelijah.github.io/Kodofi/#portfolio) · [Connect or create a wallet](#connect-or-create-a-wallet) · [How it works](#how-it-works) · [Receive](#receive-test-assets) · [Send BTC](#send-test-btc-on-signet) · [Send USDC](#send-test-usdc) · [Send SOL](#send-test-sol-on-devnet) · [Send ETH](#send-test-eth-on-sepolia) · [Offline demo](#offline-demo) · [Tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
