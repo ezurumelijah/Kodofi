@@ -3,22 +3,34 @@ import { scenarios } from "./scenarios.ts";
 import { OPENING_USDC } from "./portfolio.ts";
 import { find } from "./ui.ts";
 import { showBalance } from "./dashboard.ts";
+import { canReplay } from "./payments.ts";
+import { setupPayments } from "./payment-ui.ts";
 
 const buttons = document.querySelectorAll<HTMLButtonElement>(".scenarios button");
 const opening = OPENING_USDC;
 let amount = units("125");
 let active = 0;
 let cursor = 0;
+const wallet = setupPayments(() => render());
 
-function render() {
-  const { steps } = scenarios[active]!;
-  const history = steps.slice(0, cursor + 1).map(step => step.event);
-  const view = project({ opening, amount }, history);
-  showBalance(view);
+function render(index = active, stepIndex = cursor, deposit = amount) {
+  const { steps } = scenarios[index]!;
+  const history = steps.slice(0, stepIndex + 1).map(step => step.event);
+  const view = project({ opening, amount: deposit }, history);
+  const session = wallet.session;
+  const valid = canReplay(session, view);
+  find("#replay-warning").hidden = valid;
+  if (!valid) return;
+  active = index;
+  cursor = stepIndex;
+  amount = deposit;
+  wallet.receipt = view;
+  showBalance(view, session);
+  const available = view.available + (session.changes.USDC ?? 0n);
   const last = cursor === steps.length - 1;
   buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === active)));
-  find("#available").textContent = format(view.available);
-  find(".value").classList.toggle("small", format(view.available).length > 10);
+  find("#available").textContent = format(available);
+  find(".value").classList.toggle("small", format(available).length > 10);
   find("#pending").textContent = format(view.pending) + " USDC";
   find("#network").textContent = view.stale ? "Offline · last known" : "Simulation";
   find("#network").classList.toggle("offline", view.stale);
@@ -54,29 +66,24 @@ function render() {
   find("#next use").setAttribute("href", last ? "#restart" : "#arrow");
   find("#announce").textContent = [
     steps[cursor]!.title, steps[cursor]!.detail, view.stale ? "Last known" : view.status,
-    format(view.available) + " USDC available", format(view.pending) + " USDC pending",
+    format(available) + " USDC available", format(view.pending) + " USDC pending",
   ].join(". ");
 }
 
 buttons.forEach((button, i) => {
   button.querySelector("span")!.textContent = scenarios[i]!.name;
   button.addEventListener("click", () => {
-    active = i;
-    cursor = 0;
-    render();
+    render(i, 0);
   });
 });
 find("#next").addEventListener("click", () => {
-  cursor = (cursor + 1) % scenarios[active]!.steps.length;
-  render();
+  render(active, (cursor + 1) % scenarios[active]!.steps.length);
 });
 find("#back").addEventListener("click", () => {
-  cursor = Math.max(0, cursor - 1);
-  render();
+  render(active, Math.max(0, cursor - 1));
 });
 find("#restart-events").addEventListener("click", () => {
-  cursor = 0;
-  render();
+  render(active, 0);
 });
 
 const dialog = find<HTMLDialogElement>("#deposit-dialog");
@@ -89,7 +96,7 @@ find("#edit-amount").addEventListener("click", () => {
 });
 find("#cancel").addEventListener("click", () => dialog.close());
 input.addEventListener("input", () => input.setCustomValidity(""));
-find("form").addEventListener("submit", event => {
+find("#deposit-dialog form").addEventListener("submit", event => {
   event.preventDefault();
   let proposed = 0n;
   try {
@@ -102,9 +109,8 @@ find("form").addEventListener("submit", event => {
     input.reportValidity();
     return;
   }
-  amount = proposed;
   dialog.close();
-  render();
+  render(active, cursor, proposed);
 });
 
 if (location.protocol === "file:") find("#download").remove();

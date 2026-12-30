@@ -1,0 +1,143 @@
+/* Wallet actions */
+.pay-actions { display: flex; gap: 10px; }
+.page-heading { gap: 22px; }
+.page-heading h1 { margin-right: auto; }
+.pay-actions button, .primary, .confirm-actions button {
+  font-weight: 600; border-radius: 12px; min-height: 44px; border: 1px solid var(--line);
+  padding: 0 20px; gap: 8px; background: white; color: var(--ink);
+}
+.pay-actions .send { color: #fff; background: var(--ink); border-color: var(--ink); }
+.pay-actions .send .icon { color: var(--lime); width: 19px; }
+.pay-actions .inbound { transform: rotate(135deg); }
+.pay-actions .send:hover { background: #245941; }
+.pay-actions button:not(.send):hover, .confirm-actions button:not(.primary):hover { background: #eff7ee; }
+#asset-dialog .pay-actions { margin: 16px 0; }
+#asset-dialog .pay-actions button { flex: 1; }
+#open-receipt { background: #eff7ee; }
+#replay-warning, #pay-error { padding: 10px 12px; font-size: 14px; line-height: 1.45; border-radius: 10px; color: #913f27; background: #fff1e9; }
+#replay-warning { margin-bottom: 14px; }
+#replay-warning a { display: inline; text-decoration: underline; }
+#ring.empty { border: 14px solid var(--line); border-radius: 50%; aspect-ratio: 1; }
+.assets td.amount { max-width: 195px; overflow-wrap: anywhere; white-space: normal; }
+#asset-dialog .facts dd { overflow-wrap: anywhere; text-align: right; }
+#asset-dialog .facts dt { flex-shrink: 0; }
+#asset-dialog .facts div { gap: 8px; }
+
+/* Transfer and confirmation */
+body:has(dialog[open]) { overflow: hidden; }
+#payment-dialog, #reset-dialog { overflow-y: auto; max-height: 94dvh; width: min(446px, 94%); padding: 25px 26px; }
+#payment-dialog::backdrop, #reset-dialog::backdrop { background: #0e241f87; backdrop-filter: blur(3px); }
+#pay-title { font-size: 23px; outline: none; letter-spacing: -.035em; }
+.pay-header { flex-wrap: nowrap; }
+#pay-emblem { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 50%; background: #eaf8d8; color: #1b6943; }
+#pay-emblem .icon { width: 22px; height: 22px; }
+#payment-dialog[data-mode=send] #pay-emblem:has(use[href="#arrow"]) { transform: rotate(-45deg); }
+#payment-dialog[data-mode=receive] #pay-emblem:has(use[href="#arrow"]) { transform: rotate(135deg); }
+#pay-close { flex: 0 0 35px; height: 35px; padding: 0; }
+#pay-note, #pay-result-note, #reset-dialog p { margin: 12px 0 18px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.pay-pair { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; }
+#payment-dialog label { font-size: 14px; margin: 0; font-weight: 600; }
+.picker { position: relative; margin-top: 8px; }
+#asset-logo { position: absolute; left: 12px; pointer-events: none; top: 50%; transform: translateY(-50%); display: flex; }
+#asset-logo svg { width: 23px; height: 23px; margin: 0; }
+#payment-dialog :is(input, select) {
+  width: 100%; font: inherit; color: inherit; border: 1px solid #cdd8d0; padding: 12px;
+  height: 46px; background: white; border-radius: 11px; min-width: 0;
+}
+#payment-dialog select { cursor: pointer; appearance: none; font-size: 15px; padding-right: 25px; }
+#payment-dialog #pay-asset { padding-left: 43px; font-weight: 570; }
+#payment-dialog select:disabled { cursor: default; background: #f4f6f4; opacity: 1; color: var(--muted); }
+.picker:has(select:enabled)::after { content: ""; position: absolute; width: 6px; height: 6px; right: 14px; top: 18px; transform: rotate(45deg); border: solid #648172; border-width: 0 1.5px 1.5px 0; pointer-events: none; }
+.field-header { margin: 19px 0 8px; }
+#payment-dialog .field-header button, #pay-scan, .qr-actions > *, #reset-payments, #more-payments {
+  color: #15704e; font-size: 13px; font-weight: 600; gap: 5px;
+}
+#payment-dialog button:not(.primary,.round):hover, #reset-payments:hover, #more-payments:hover { text-decoration: underline; }
+.small-line, #optional, .scan-line, #copy-note { font-size: 12px; color: var(--muted); }
+.small-line, .scan-line { margin-top: 9px; gap: 3px 10px; flex-wrap: wrap; }
+.small-line span { max-width: 100%; overflow-wrap: anywhere; }
+.money { position: relative; }
+#payment-dialog #pay-amount { font-size: 22px; font-weight: 550; padding-right: 76px; height: 53px; }
+#pay-unit { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--muted); }
+#pay-fees { margin: 18px 0 0; padding: 13px 12px; border-radius: 10px; font-size: 13px; background: #f3f7f3; color: var(--muted); gap: 5px; flex-wrap: wrap; }
+#pay-fees strong { color: var(--ink); font-weight: 550; }
+#pay-error { margin-top: 12px; }
+#payment-dialog .primary, .confirm-actions .primary { background: var(--lime); font-weight: 620; flex: 1; font-size: 15px; min-height: 48px; border: 0; }
+#payment-dialog .primary:enabled:hover, .confirm-actions .primary:hover { background: #aaeb67; }
+#pay-review { width: 100%; margin-top: 20px; }
+#pay-result { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 12px; background: #f3f7f3; border-radius: 15px; }
+#pay-result strong { font-size: 24px; letter-spacing: -.03em; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+#pay-result strong.long-amount { font-size: 17px; }
+#pay-result span { color: var(--muted); font-size: 14px; }
+#pay-facts div { gap: 12px; align-items: baseline; }
+#pay-facts dt { flex-shrink: 0; max-width: 42%; }
+#pay-facts dd { overflow-wrap: anywhere; text-align: right; }
+#pay-result-note { font-size: 13px; }
+.confirm-actions button { min-height: 48px; }
+.qr-wrap { display: grid; place-items: center; margin: 16px auto 9px; }
+#request-qr { width: min(192px, 90%); border-radius: 14px; border: 1px solid var(--line); image-rendering: pixelated; }
+#request-text { font: 600 14px/1.5 ui-monospace, monospace; text-align: center; user-select: all; overflow-wrap: anywhere; }
+.qr-actions { justify-content: center; gap: 22px; margin-top: 8px; }
+.qr-actions > * { min-height: 28px; }
+.qr-actions .icon, #pay-scan .icon { width: 16px; height: 16px; }
+#copy-note { text-align: center; }
+
+/* Local receipts */
+.activity { margin-top: 20px; padding: 21px 28px 7px; }
+.activity > .row { margin-bottom: 12px; }
+#payment-list { padding: 0; margin: 0; list-style: none; }
+#payment-list li { border-top: 1px solid #e9ede8; }
+#payment-list button { display: flex; width: 100%; padding: 12px 0; text-align: left; }
+#payment-list button:hover { background: #f5faf5; }
+#payment-list button span:nth-child(2) { margin-right: auto; }
+#payment-list button span:nth-child(3) { max-width: 45%; overflow-wrap: anywhere; text-align: right; }
+#payment-list small { display: block; font-weight: 420; color: var(--muted); margin-top: 2px; }
+#payment-list svg { flex-shrink: 0; }
+#payment-list .icon { width: 15px; color: #849688; }
+#more-payments { margin: 10px auto 12px; }
+@media (min-width: 791px) and (max-width: 1050px) {
+  .assets td.amount { max-width: 140px; }
+  .page-heading { gap: 10px; }
+  .page-heading h1 { font-size: 30px; }
+  .deposit-link { font-size: 13px; }
+  .pay-actions button { padding: 0 15px; }
+}
+@media (max-width: 790px) {
+  .page-heading { display: grid; grid-template-columns: 1fr; gap: 11px; }
+  .page-heading h1 { grid-row: 1; }
+  .page-heading .deposit-link { justify-self: start; }
+  .page-heading .pay-actions { margin-top: 4px; }
+  .pay-actions button { flex: 1; }
+  .activity { padding: 17px 16px 5px; }
+  .activity h2 { font-size: 18px; }
+  #payment-list button { gap: 6px; font-size: 13px; }
+}
+@media (max-width: 480px) {
+  #payment-dialog, #reset-dialog { padding: 19px 17px; }
+  #payment-dialog select { font-size: 14px; padding-left: 9px; }
+  #payment-dialog #pay-asset { padding-left: 36px; padding-right: 20px; }
+  .picker:has(select:enabled)::after { right: 10px; }
+  .pay-pair { gap: 8px; grid-template-columns: minmax(102px, .9fr) minmax(0,1.4fr); }
+  #asset-logo { left: 9px; }
+  #asset-logo svg { width: 20px; height: 20px; }
+  #pay-facts { font-size: 13px; }
+  #request-qr { width: 164px; }
+  #pay-note { font-size: 13px; }
+  #pay-result strong { font-size: 21px; }
+  .confirm-actions button { padding: 0 14px; }
+  #reset-payments { font-size: 12px; }
+  #payment-list .icon { display: none; }
+  #payment-list small { max-width: 98px; }
+}
+@media (max-width: 365px) {
+  #pay-title { font-size: 19px; }
+  .pay-header .flex { gap: 7px; }
+  #pay-emblem { width: 34px; height: 34px; }
+  #payment-dialog .pay-pair { grid-template-columns: 102px minmax(0, 1fr); }
+  #payment-dialog select:disabled { padding-right: 6px; }
+  #payment-dialog select { font-size: 12px; }
+  #payment-dialog .primary, .confirm-actions .primary { font-size: 14px; }
+  #pay-facts div { flex-direction: column; gap: 4px; }
+  #pay-facts dt { max-width: 100%; }
+  #pay-facts dd { text-align: left; }
+}

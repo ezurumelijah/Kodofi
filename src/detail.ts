@@ -13,6 +13,7 @@ dialog.addEventListener("click", event => {
 });
 
 export function openAsset({ asset, value, quantity, share }: Holding, masked: boolean, stale: boolean) {
+  dialog.dataset.symbol = asset.symbol;
   const price = (hours: number) => quote(asset, hours);
   const day = history("24H", price).map(p => p.cents);
   find("#asset-title").replaceChildren(icon(asset.symbol, "coin"), asset.name, element("span", "", asset.symbol));

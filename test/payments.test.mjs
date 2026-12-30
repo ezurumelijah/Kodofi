@@ -74,6 +74,14 @@ test("USDC needs native funds and does not silently switch networks", () => {
   assert.equal(ethereum.fee, networks.ETH.fee);
 });
 
+test("deposit limits do not trap funds when Max spends accumulated balances", () => {
+  const receive = { direction: "receive", recipient: "KODO-USDC-SOL-B00CDA7A" };
+  assert.throws(() => preview({ ...receive, amount: "1000001" }), /simulated deposit/);
+  const funded = confirm(preview({ ...receive, amount: "1000000" }), session, receipt);
+  const send = preview({ amount: "1001240.5" }, funded);
+  assert.equal(send.remaining, 0n);
+});
+
 test("a deposit that funded a send cannot be silently rewound", () => {
   const settled = { ...receipt, status: "Settled", available: OPENING_USDC + units("125") };
   const quote = preview({ amount: "1300" }, session, settled);

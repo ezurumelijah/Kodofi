@@ -1,0 +1,339 @@
+import { dollars, quantityOf, quantityText, valueInCents, type Asset } from "./portfolio.ts";
+import {
+  address, assetFor, confirm, networks, parseAmount, readRequest, review, routes, spendable,
+  startSession, type Draft, type Network, type Payment, type Session,
+} from "./payments.ts";
+import { drawRequest, scanFile } from "./qr.ts";
+import type { Balance } from "./transfer.ts";
+import { element, find, icon } from "./ui.ts";
+
+const dialog = find<HTMLDialogElement>("#payment-dialog");
+const form = find<HTMLFormElement>("#payment-form");
+const assetSelect = find<HTMLSelectElement>("#pay-asset");
+const networkSelect = find<HTMLSelectElement>("#pay-network");
+const recipient = find<HTMLInputElement>("#pay-to");
+const amount = find<HTMLInputElement>("#pay-amount");
+const fileInput = find<HTMLInputElement>("#pay-file");
+const canvas = find<HTMLCanvasElement>("#request-qr");
+const save = find<HTMLAnchorElement>("#pay-save");
+const submit = find<HTMLButtonElement>("#pay-review");
+const title = find("#pay-title");
+const error = find("#pay-error");
+const finish = find<HTMLButtonElement>("#pay-confirm");
+const asset = () => assetFor(assetSelect.value);
+const network = () => networkSelect.value as Network;
+const money = (value: bigint, token: Asset) => quantityText(value, token.decimals) + " " + token.symbol;
+const usd = (cents: bigint) => cents === 0n ? "< $0.01" : dollars(cents);
+const feeText = (route: Network) => money(networks[route].fee, assetFor(route));
+const message = (reason: unknown) => reason instanceof Error ? reason.message : "Please try again.";
+let balancesHidden = false;
+
+function setError(text = "") {
+  error.textContent = text;
+  error.hidden = !text;
+}
+
+function chooseAsset(token: Asset, route?: Network) {
+  assetSelect.value = token.symbol;
+  const options = routes[token.symbol];
+  networkSelect.replaceChildren(...options.map(key => new Option(networks[key].label, key)));
+  networkSelect.value = route ?? options[0]!;
+  networkSelect.disabled = options.length === 1;
+  find("#asset-logo").replaceChildren(icon(token.symbol, "coin"));
+  find("#pay-unit").textContent = token.symbol;
+}
+
+function details(payment: Payment, complete: boolean, masked = false) {
+  const { draft, amount: units, fee, remaining } = payment;
+  const token = assetFor(draft.symbol);
+  const sending = draft.direction === "send";
+  const action = sending ? "send" : "receipt";
+  const redact = (value: string) => masked ? "••••••" : value;
+  form.hidden = true;
+  find("#pay-summary").hidden = false;
+  find("#pay-note").textContent = complete ? "Simulated transfer · #" + payment.id
+    : "Check the amount, address and network before confirming.";
+  title.textContent = complete ? (sending ? "Send complete" : "Deposit received") : "Review " + action;
+  find("#pay-emblem").replaceChildren(icon(complete ? "tick" : "arrow"));
+  const figure = element("strong", "", redact(money(units, token)));
+  figure.classList.toggle("long-amount", figure.textContent!.length > 18);
+  find("#pay-result").replaceChildren(icon(token.symbol, "coin"), figure,
+    element("span", "", redact(usd(payment.usd))));
+  const facts = find("#pay-facts");
+  facts.replaceChildren();
+  function fact(label: string, value: string) {
+    const row = element("div");
+    row.append(element("dt", "", label), element("dd", "", value));
+    facts.append(row);
+  }
+  fact("Network", networks[draft.network].label);
+  fact(sending ? "Recipient" : "Your address", draft.recipient);
+  if (sending) {
+    fact("Simulated fee", feeText(draft.network) + " (" + usd(payment.feeUsd) + ")");
+    fact("Total debit", redact(token.symbol === draft.network ? money(units + fee, token)
+      : money(units, token) + " + " + feeText(draft.network)));
+  } else fact("Fee to you", "None");
+  fact(complete ? "Balance after transfer" : "New balance", balancesHidden ? "••••••" : money(remaining, token));
+  find("#pay-result-note").textContent = complete
+    ? "Recorded in this session only. Refreshing clears the demo."
+    : "This simulation updates your demo wallet only.";
+  find("#pay-edit").hidden = complete;
+  finish.textContent = complete ? "Done" : sending ? "Confirm send" : "Confirm receipt";
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  title.focus();
+}
+
+let expanded = false;
+export function drawActivity(session: Session, masked: boolean) {
+  balancesHidden = masked;
+  const count = session.entries.length;
+  find("#activity").hidden = !count;
+  if (!count) expanded = false;
+  const list = find("#payment-list");
+  const more = find<HTMLButtonElement>("#more-payments");
+  list.replaceChildren();
+  const rows = [...session.entries].reverse();
+  for (const payment of rows.slice(0, expanded ? count : 3)) {
+    const { symbol, direction, network } = payment.draft;
+    const sending = direction === "send";
+    const row = element("li");
+    const button = element("button");
+    const label = element("span", "", (sending ? "Sent " : "Received ") + symbol);
+    label.append(element("small", "", networks[network].label + " · Demo #" + payment.id));
+    const delta = element("span", sending ? "" : "gain", masked ? "••••••" :
+      (sending ? "−" : "+") + money(payment.amount, assetFor(symbol)));
+    button.append(icon(symbol, "coin"), label, delta, icon("chevron"));
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => {
+      dialog.dataset.mode = direction;
+      details(payment, true, masked);
+    });
+    row.append(button);
+    list.append(row);
+  }
+  more.hidden = count <= 3;
+  more.textContent = expanded ? "Show less" : "Show all " + count;
+  more.onclick = () => {
+    expanded = !expanded;
+    drawActivity(session, masked);
+  };
+}
+
+export function setupPayments(refresh: () => void) {
+  const id = crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).toUpperCase().padStart(8, "0");
+  const wallet = { session: startSession(id), receipt: null as Balance | null };
+  let mode: Draft["direction"] = "send";
+  let pending: Payment | null = null;
+  let revision = 0;
+  let scanning = false;
+  const mine = () => address(asset(), network(), id);
+  for (const symbol of Object.keys(routes)) {
+    assetSelect.add(new Option(symbol, symbol));
+  }
+
+  function preview() {
+    const token = asset();
+    const route = network();
+    const available = quantityOf(token, { available: wallet.receipt!.available, changes: wallet.session.changes });
+    const raw = amount.value.trim();
+    const receiving = mode === "receive";
+    const offline = wallet.receipt!.stale || wallet.receipt!.status === "Review";
+    const fee = networks[route].fee;
+    const native = assetFor(route);
+    const cost = valueInCents(fee, native.decimals, native.price);
+    setError();
+    find("#pay-fee").textContent = feeText(route) + " · " + usd(cost);
+    find("#pay-available").textContent = (offline ? "Last known " : "Available ")
+      + (balancesHidden ? "••••••" : money(available, token));
+    find("#pay-max").hidden = receiving || balancesHidden;
+    find("#pay-usd").textContent = "";
+    let valid = true;
+    if (raw) {
+      try {
+        const units = parseAmount(raw, token);
+        find("#pay-usd").textContent = "≈ " + usd(valueInCents(units, token.decimals, token.price));
+      } catch (reason) {
+        valid = false;
+        setError(message(reason));
+      }
+    }
+    if (receiving) {
+      const text = mine();
+      const request = text + (raw ? "?amount=" + raw : "");
+      find("#request-text").textContent = text;
+      canvas.hidden = !valid;
+      save.hidden = !valid;
+      if (valid) {
+        drawRequest(canvas, request);
+        save.href = canvas.toDataURL("image/png");
+        save.download = "Kodofi-" + token.symbol + "-" + route + ".png";
+      } else {
+        save.removeAttribute("href");
+      }
+    }
+    if (offline) setError("Resume the transfer simulator until balances are current.");
+    submit.disabled = scanning || offline || !valid || (receiving && !raw);
+  }
+
+  function invalidate() {
+    revision++;
+    scanning = false;
+    find("#scan-note").textContent = "";
+    find("#copy-note").textContent = "";
+    find("#pay-copy span").textContent = "Copy address";
+    preview();
+  }
+
+  function edit() {
+    pending = null;
+    const receiving = mode === "receive";
+    title.textContent = receiving ? "Receive" : "Send";
+    find("#pay-note").textContent = receiving ? "Demo address only. Choose the matching network."
+      : "Demo transfers only. Use a sample or a Kodofi QR image.";
+    find("#pay-emblem").replaceChildren(icon("arrow"));
+    find("#recipient-fields").hidden = receiving;
+    find("#receive-fields").hidden = !receiving;
+    find("#pay-fees").hidden = receiving;
+    find("#optional").hidden = !receiving;
+    find("#pay-summary").hidden = true;
+    submit.textContent = receiving ? "Simulate deposit" : "Review send";
+    form.hidden = false;
+    invalidate();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    title.focus();
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
+    button.addEventListener("click", () => {
+      const parent = button.closest("dialog");
+      const token = assetFor(parent?.dataset.symbol ?? "USDC");
+      parent?.close();
+      mode = button.dataset.mode as Draft["direction"];
+      dialog.dataset.mode = mode;
+      form.reset();
+      chooseAsset(token);
+      edit();
+    });
+  }
+  assetSelect.addEventListener("change", () => {
+    chooseAsset(asset());
+    recipient.value = amount.value = "";
+    invalidate();
+  });
+  networkSelect.addEventListener("change", () => {
+    recipient.value = "";
+    invalidate();
+  });
+  amount.addEventListener("input", invalidate);
+  find("#pay-sample").addEventListener("click", () => {
+    recipient.value = address(asset(), network(), id === "ACED8220" ? "F00D0201" : "ACED8220");
+    invalidate();
+    amount.focus();
+  });
+  find("#pay-max").addEventListener("click", () => {
+    const max = spendable(asset(), network(), wallet.session, wallet.receipt!);
+    amount.value = quantityText(max, asset().decimals).replaceAll(",", "");
+    invalidate();
+  });
+
+  function loadRequest(request: ReturnType<typeof readRequest>) {
+    if (request.recipient.endsWith("-" + id)) throw new Error("This is your own address. Try a different demo wallet.");
+    chooseAsset(request.asset, request.network);
+    recipient.value = request.recipient;
+    amount.value = request.amount;
+    invalidate();
+    find("#scan-note").textContent = "Request loaded";
+  }
+
+  recipient.addEventListener("input", () => {
+    invalidate();
+    if (recipient.value.includes("?")) {
+      try { loadRequest(readRequest(recipient.value)); }
+      catch (reason) { setError(message(reason)); }
+    }
+  });
+  find("#pay-scan").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    fileInput.value = "";
+    recipient.value = amount.value = "";
+    scanning = true;
+    const scan = ++revision;
+    preview();
+    find("#scan-note").textContent = "Reading image…";
+    try {
+      const request = await scanFile(file);
+      if (scan === revision && dialog.open) loadRequest(request);
+    } catch (reason) {
+      if (scan === revision) {
+        invalidate();
+        setError(message(reason));
+      }
+    }
+  });
+
+  find("#pay-copy").addEventListener("click", async () => {
+    const version = revision;
+    try {
+      await navigator.clipboard.writeText(mine());
+      if (version === revision) find("#pay-copy span").textContent = "Copied";
+    } catch {
+      if (version !== revision) return;
+      const range = document.createRange();
+      range.selectNodeContents(find("#request-text"));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      find("#copy-note").textContent = "Address selected. Use your device’s copy command.";
+    }
+  });
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (submit.disabled || form.hidden) return;
+    try {
+      pending = review({
+        direction: mode, symbol: asset().symbol, network: network(),
+        recipient: mode === "send" ? recipient.value : mine(), amount: amount.value,
+      }, wallet.session, wallet.receipt!);
+      details(pending, false);
+    } catch (reason) {
+      setError(message(reason));
+    }
+  });
+  find("#pay-edit").addEventListener("click", edit);
+  finish.addEventListener("click", () => {
+    if (!pending) {
+      dialog.close();
+      return;
+    }
+    const approved = pending;
+    pending = null;
+    try {
+      wallet.session = confirm(approved, wallet.session, wallet.receipt!);
+    } catch (reason) {
+      edit();
+      setError(message(reason));
+      return;
+    }
+    refresh();
+    details(approved, true);
+  });
+  find("#pay-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    revision++;
+    pending = null;
+  });
+  const reset = find<HTMLDialogElement>("#reset-dialog");
+  find("#reset-payments").addEventListener("click", () => reset.showModal());
+  find("#keep-payments").addEventListener("click", () => reset.close());
+  find("#clear-payments").addEventListener("click", () => {
+    wallet.session = startSession(id);
+    reset.close();
+    refresh();
+  });
+  return wallet;
+}

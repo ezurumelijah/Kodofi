@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore a simulated five-asset portfolio and replay USDC deposits through duplicate receipts, chain reorganizations and outages.">
+  <meta name="description" content="Try sending and receiving demo assets, scan QR requests and replay a USDC deposit in a simulated five-asset wallet.">
   <title>Kodofi · Wallet overview</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142e26'/%3E%3Cpath fill='%23c3fb76' d='M7 6h5v9l8-9h6l-9 10 9 10h-7l-7-9v9H7z'/%3E%3C/svg%3E">
   <style>/* styles */</style>
@@ -28,6 +28,8 @@
     <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="sort-icon" viewBox="0 0 24 24"><path d="M7 20V4L3 8M17 4v16l4-4"/></symbol>
     <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zm7 0v3m-4 4h4m-7 0h.1"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/></symbol>
     <symbol id="BTC" viewBox="0 0 40 40">
       <circle cx="20" cy="20" r="20" fill="#f7941d"/>
       <path transform="rotate(14 20 20)" fill="white" fill-rule="evenodd" d="M13 11h4V8h2v3h2V8h2v3c6 0 8 6 3.5 8.2C33 21 30 29 23 29v3h-2v-3h-2v3h-2v-3h-5l.5-2.5H15v-13h-2zm6 2.6v4.8c7 0 7-4.8 0-4.8zm0 7.1v5.6c8.7 0 8.7-5.6 0-5.6Z"/>
@@ -63,6 +65,10 @@
         <svg class="icon"><use href="#arrow"/></svg><span id="deposit-state"></span>
         <svg class="icon"><use href="#chevron"/></svg>
       </a>
+      <div class="pay-actions">
+        <button class="send" data-mode="send" aria-haspopup="dialog"><svg class="icon up"><use href="#arrow"/></svg>Send</button>
+        <button data-mode="receive" aria-haspopup="dialog"><svg class="icon inbound"><use href="#arrow"/></svg>Receive</button>
+      </div>
     </div>
     <div class="summary">
       <section aria-label="Portfolio balance" class="overview-card">
@@ -79,12 +85,17 @@
         <div id="composition">
           <div class="donut" aria-hidden="true">
             <svg viewBox="0 0 120 120" id="ring"></svg>
-            <div><strong id="asset-count"></strong>Assets</div>
+            <div><strong id="asset-count"></strong><span id="count-label">Assets</span></div>
           </div>
           <ul id="legend"></ul>
         </div>
       </section>
     </div>
+    <section class="surface activity" id="activity" hidden aria-labelledby="activity-title">
+      <div class="row"><h2 id="activity-title">Session activity</h2><button id="reset-payments">Reset transfers</button></div>
+      <ul id="payment-list"></ul>
+      <button id="more-payments" hidden>Show all</button>
+    </section>
     <section class="surface assets" aria-labelledby="assets-title">
       <div class="row">
         <h2 id="assets-title">Your assets</h2>
@@ -116,6 +127,7 @@
       <button aria-pressed="false"><svg class="icon"><use href="#branch"/></svg><span></span></button>
       <button aria-pressed="false"><svg class="icon"><use href="#wifi"/></svg><span></span></button>
     </div>
+    <p id="replay-warning" role="alert" hidden>This deposit funded a send. Reset your transfers on the <a href="#overview">overview</a> before rewinding it.</p>
     <div class="workspace">
       <section class="wallet" aria-label="Simulated wallet">
         <div class="balance">
@@ -175,6 +187,10 @@
       <div><dt>24h low</dt><dd id="low"></dd></div>
       <div><dt>24h high</dt><dd id="high"></dd></div>
     </dl>
+    <div class="pay-actions">
+      <button class="send" data-mode="send" aria-haspopup="dialog"><svg class="icon up"><use href="#arrow"/></svg>Send</button>
+      <button data-mode="receive" aria-haspopup="dialog"><svg class="icon inbound"><use href="#arrow"/></svg>Receive</button>
+    </div>
     <a href="#transfers" id="open-receipt">View USDC transfer <svg class="icon"><use href="#arrow"/></svg></a>
     <p class="price-note">Simulated prices · Dec 29, 2026 at 12:00 UTC</p>
   </dialog>
@@ -186,6 +202,76 @@
       <p id="hint">Enter 0.000001 to 9,999 USDC with up to six decimal places.</p>
       <div class="controls"><button id="cancel" type="button">Cancel</button><button type="submit">Apply amount</button></div>
     </form>
+  </dialog>
+  <dialog id="payment-dialog" aria-labelledby="pay-title" aria-describedby="pay-note">
+    <div class="row pay-header">
+      <div class="flex"><span id="pay-emblem"></span><h2 id="pay-title" tabindex="-1">Send</h2></div>
+      <button class="round" id="pay-close" aria-label="Close transfer"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <p id="pay-note">Simulation only. No real funds move.</p>
+    <form id="payment-form" novalidate>
+      <div class="pay-pair">
+        <div>
+          <label for="pay-asset">Asset</label>
+          <div class="picker asset-picker"><span id="asset-logo"></span><select id="pay-asset"></select></div>
+        </div>
+        <div>
+          <label for="pay-network">Network</label>
+          <div class="picker"><select id="pay-network"></select></div>
+        </div>
+      </div>
+      <div id="recipient-fields">
+        <div class="row field-header">
+          <label for="pay-to">Recipient</label>
+          <button type="button" id="pay-sample">Use sample</button>
+        </div>
+        <input id="pay-to" placeholder="Kodofi demo address" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="pay-error">
+        <div class="row scan-line">
+          <button type="button" id="pay-scan"><svg class="icon"><use href="#qr"/></svg>Load QR image</button>
+          <input type="file" id="pay-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <span id="scan-note" role="status"></span>
+        </div>
+      </div>
+      <div id="receive-fields" hidden>
+        <div class="qr-wrap"><canvas id="request-qr" role="img" aria-label="QR code for this demo receive request"></canvas></div>
+        <div id="request-text"></div>
+        <div class="row qr-actions">
+          <button type="button" id="pay-copy"><svg class="icon"><use href="#copy"/></svg><span>Copy address</span></button>
+          <a id="pay-save" download="Kodofi-request.png"><svg class="icon"><use href="#save"/></svg>Save QR</a>
+        </div>
+        <p id="copy-note" role="status"></p>
+      </div>
+      <div class="row field-header">
+        <label for="pay-amount">Amount</label>
+        <button type="button" id="pay-max">Max</button>
+        <span id="optional" hidden>Optional for QR</span>
+      </div>
+      <div class="money">
+        <input id="pay-amount" placeholder="0.00" inputmode="decimal" maxlength="40" autocomplete="off" aria-describedby="pay-error">
+        <strong id="pay-unit"></strong>
+      </div>
+      <div class="row small-line"><span id="pay-usd"></span><span id="pay-available"></span></div>
+      <div id="pay-fees" class="row"><span>Simulated fee</span><strong id="pay-fee"></strong></div>
+      <p id="pay-error" role="alert" hidden></p>
+      <button class="primary" id="pay-review" type="submit">Review send</button>
+    </form>
+    <div id="pay-summary" hidden>
+      <div id="pay-result"></div>
+      <dl class="facts" id="pay-facts"></dl>
+      <p id="pay-result-note"></p>
+      <div class="flex confirm-actions">
+        <button id="pay-edit">Edit</button>
+        <button id="pay-confirm" class="primary">Confirm send</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title">Reset session transfers?</h2>
+    <p>Remove all sends, receipts and fees from this session. Your USDC simulator stays at its current step.</p>
+    <div class="flex confirm-actions">
+      <button id="keep-payments">Cancel</button>
+      <button id="clear-payments" class="primary">Reset transfers</button>
+    </div>
   </dialog>
   <script>/* bundle */</script>
 </body>

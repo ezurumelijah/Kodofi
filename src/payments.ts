@@ -29,9 +29,6 @@ export function parseAmount(input: string, asset: Asset): bigint {
   }
   const units = BigInt(whole + fraction.padEnd(asset.decimals, "0"));
   if (units === 0n) throw new Error("Enter an amount greater than zero.");
-  if (valueInCents(units, asset.decimals, asset.price) > 100_000_000n) {
-    throw new Error("Keep each demo transfer within $1,000,000.");
-  }
   return units;
 }
 
@@ -104,6 +101,9 @@ export function review(draft: Draft, session: Session, receipt: Balance): Paymen
   if (request.amount && parseAmount(request.amount, asset) !== amount) {
     throw new Error("The requested amount differs from your entry.");
   }
+  if (direction === "receive" && valueInCents(amount, asset.decimals, asset.price) > 100_000_000n) {
+    throw new Error("Keep each simulated deposit within $1,000,000.");
+  }
   const fee = direction === "send" ? networks[network].fee : 0n;
   const wallet = { available: receipt.available, changes: session.changes };
   const available = quantityOf(asset, wallet);
@@ -130,7 +130,7 @@ export function confirm(payment: Payment, session: Session, receipt: Balance): S
   const { symbol, direction, network } = current.draft;
   const changes = { ...session.changes };
   changes[symbol] = (changes[symbol] ?? 0n) + (direction === "send" ? -current.amount : current.amount);
-  changes[network] = (changes[network] ?? 0n) - current.fee;
+  if (current.fee) changes[network] = (changes[network] ?? 0n) - current.fee;
   return { ...session, changes, entries: [...session.entries, current] };
 }
 

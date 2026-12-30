@@ -6,6 +6,8 @@ import {
 import { format, type Balance } from "./transfer.ts";
 import { direction, element, find, icon, ranges } from "./ui.ts";
 import { openAsset } from "./detail.ts";
+import type { Session } from "./payments.ts";
+import { drawActivity } from "./payment-ui.ts";
 
 const filter = find<HTMLInputElement>("#filter");
 const sort = find<HTMLSelectElement>("#sort");
@@ -13,12 +15,13 @@ const privacy = find<HTMLButtonElement>("#privacy");
 let period: Period = "30D";
 let masked = false;
 let receipt: Balance;
+let session: Session;
 let positions: Holding[];
 
 const amount = (text: string) => masked ? "••••••" : text;
 
 function drawSummary() {
-  const points = balanceHistory(period, receipt);
+  const points = balanceHistory(period, { ...receipt, changes: session.changes });
   const start = points[0]!.cents;
   const end = points.at(-1)!.cents;
   const change = end - start;
@@ -26,7 +29,8 @@ function drawSummary() {
   find("#total").textContent = amount(dollars(end));
   const delta = element("strong", direction(change), percent(changeBps(start, end)));
   const deltaValue = amount((change > 0n ? "+" : "") + dollars(change));
-  const duration = "Past " + periods[period].label + (receipt.status === "Settled" ? " · Includes deposit" : "");
+  const duration = "Past " + periods[period].label + (session.entries.length ? " · Includes transfers"
+    : receipt.status === "Settled" ? " · Includes deposit" : "");
   find("#delta").replaceChildren(delta, element("span", "", deltaValue), element("span", "duration", duration));
   drawChart(find("#trend"), points, period, "Portfolio value", masked);
 }
@@ -36,7 +40,10 @@ function drawAllocation() {
   const ring = find("#ring");
   legend.replaceChildren();
   ring.replaceChildren();
-  find("#asset-count").textContent = String(positions.length);
+  const count = positions.filter(p => p.quantity > 0n).length;
+  find("#asset-count").textContent = String(count);
+  find("#count-label").textContent = count === 1 ? "Asset" : "Assets";
+  ring.classList.toggle("empty", positions.every(position => !position.value));
   let offset = 0;
   for (const { asset, share } of positions) {
     ring.append(ringSegment(offset, share, asset.color));
@@ -105,9 +112,11 @@ function drawReceipt() {
   find("#deposit-state").textContent = state + (showAmount ? " · " + format(deposit) + " USDC" : " · USDC");
 }
 
-export function showBalance(balance: Balance) {
+export function showBalance(balance: Balance, current: Session) {
   receipt = balance;
-  positions = portfolio(receipt).holdings;
+  session = current;
+  positions = portfolio({ ...receipt, changes: session.changes }).holdings;
+  drawActivity(session, masked);
   drawReceipt();
   drawSummary();
   drawAllocation();
@@ -129,6 +138,7 @@ privacy.addEventListener("click", () => {
   masked = !masked;
   privacy.setAttribute("aria-label", masked ? "Show portfolio balances" : "Hide portfolio balances");
   privacy.replaceChildren(icon(masked ? "eye-off" : "eye"));
+  drawActivity(session, masked);
   drawReceipt();
   drawSummary();
   drawPositions();
