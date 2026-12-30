@@ -355,6 +355,7 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
       let i = 0;
       window.closedSessions = [];
       const sessions = new Map();
+      window.expireWallet = topic => sessions.get(topic).expiry = 1;
       export const SignClient = { async init(options) {
         if (options.telemetryEnabled || !options.storage || !options.projectId) throw Error();
         return {
@@ -420,8 +421,13 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   assert.equal(await p.inputValue("#sepolia-amount"), "");
   assert.equal(await p.textContent("#sepolia-from"), "0x" + "1".repeat(40));
   await p.tap("#wc-manage");
+  await p.evaluate(() => window.expireWallet("2"));
+  await p.locator(".wc-account").last().tap();
+  assert.match(await p.innerText("#wallet-message"), /connection ended/);
+  assert.equal(await p.locator(".wc-account").count(), 1);
+  assert.equal(await p.textContent("#sepolia-from"), "0x" + "1".repeat(40));
   await p.tap("#wc-clear");
-  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["1", "2"]);
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1"]);
   assert.equal(await p.textContent("#net-connect"), "Connect wallet");
   await p.tap("[data-chain=devnet]");
   await p.tap("#net-connect");
@@ -430,7 +436,7 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   await p.tap("#net-send");
   assert(await p.isVisible("#wc-manage"));
   await p.tap("[data-chain=sepolia]");
-  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["1", "2", "3"]);
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1", "3"]);
   assert.equal(await p.inputValue("#net-input"), "");
   await p.tap("#net-connect");
   assert.equal(await p.locator(".wc-account").count(), 0);

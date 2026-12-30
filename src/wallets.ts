@@ -45,7 +45,7 @@ export type Connection = {
   address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
   local?: LocalApproval; account?: number;
   walletName?: string;
-  paired?: { name: string; expiry: number; chain: "sepolia" | "devnet" };
+  paired?: { name: string; expiry: number; chain: "sepolia" | "devnet"; active(): boolean };
 };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
@@ -162,6 +162,7 @@ export async function connectStandard(wallet: StandardWallet, changed: () => voi
   if (!supportsDevnet(wallet)) throw new WrongNetwork("Select a wallet that supports Devnet transaction signing.");
   const registry = getWallets();
   const registered = registry.get().includes(wallet);
+  const name = wallet.name;
   const features = wallet.features as Partial<StandardConnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
   const signer = features[signing]!;
   const events = features["standard:events"]!;
@@ -194,7 +195,7 @@ export async function connectStandard(wallet: StandardWallet, changed: () => voi
   });
   if (released) { optional(unsubscribe); throw new AccountChanged(); }
   if (registered) off = registry.on("unregister", (...removed) => { if (removed.includes(wallet)) invalidate(); });
-  return { address, release, walletName: wallet.name, solana: {
+  return { address, release, walletName: name, solana: {
     active,
     async sign(transaction) {
       if (!active()) throw new AccountChanged();

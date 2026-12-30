@@ -154,10 +154,13 @@ function pairedWallet(client: PairingClient, chain: PairingChain, initial: Sessi
     finish(true);
     throw new PairingError("Wallet permission changed. Pair again.");
   }
-  const session = { address, paired: { name, expiry, chain }, release: () => finish(false) };
+  function available() {
+    try { active(); return true; } catch { return false; }
+  }
+  const session = { address, paired: { name, expiry, chain, active: available }, release: () => finish(false) };
   if (chain === "devnet") {
     return { ...session, solana: {
-      active: () => { try { active(); return true; } catch { return false; } },
+      active: available,
       async sign(bytes) {
         active();
         const signed = await signDevnet(client, topic, address, bytes);

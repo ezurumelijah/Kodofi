@@ -39,7 +39,7 @@ export function disconnectPaired(keepChain?: Chain) {
 }
 
 export function pairingChooser(chain: Chain, active: Connection | undefined, selected: (session: Connection) => void,
-  invalidated: (session: Connection) => void, hideMessage: () => void) {
+  invalidated: (session: Connection) => void, message: (text?: string) => void) {
   const enabled = chain !== "signet";
   const label = chains[chain].label;
   let controller: AbortController | undefined;
@@ -82,7 +82,14 @@ export function pairingChooser(chain: Chain, active: Connection | undefined, sel
         (wallet === active ? " · Active" : "")));
       pick.append(label, icon("chevron"));
       pick.title = address;
-      pick.onclick = () => { if (wallets.has(wallet)) choose(wallet); };
+      pick.onclick = () => {
+        if (!wallets.has(wallet)) return;
+        if (!wallet.paired?.active()) {
+          if (dialog.open) message("That connection ended. Pair the wallet again to use it.");
+          return;
+        }
+        choose(wallet);
+      };
       const remove = element("button", "wc-remove", "Disconnect");
       remove.setAttribute("aria-label", "Disconnect " + name + " " + address.slice(-6));
       remove.onclick = () => {
@@ -110,7 +117,7 @@ export function pairingChooser(chain: Chain, active: Connection | undefined, sel
   async function begin() {
     if (chain === "signet") return;
     cancel();
-    hideMessage();
+    message();
     choices.hidden = true;
     panel.hidden = false;
     title.textContent = "WalletConnect";
