@@ -46,6 +46,14 @@ function harness() {
       case "getMinimumBalanceForRentExemption": result = state.rent ?? 890880; break;
       case "getAccountInfo": result = { value: state.tokens?.[params[0]] ?? state.receiver }; break;
       case "getBalance": result = { value: state.balance }; break;
+      case "simulateTransaction": {
+        const tx = getTransactionDecoder().decode(Buffer.from(params[0], "base64"));
+        assert.equal(Buffer.from(tx.messageBytes).toString("base64"), state.message);
+        assert.equal(params[1].sigVerify, false);
+        assert.deepEqual(Object.values(tx.signatures), [null]);
+        result = { value: { err: state.simError ?? null, fee: state.fee } };
+        break;
+      }
       case "getFeeForMessage":
         state.message = params[0];
         result = { value: state.fee };
@@ -160,6 +168,18 @@ test("WalletConnect requires a case-sensitive Devnet account and rejects other n
       assert.equal(h.state.connected, false);
     } finally { wallet.release(); }
   }
+});
+
+test("a changed Devnet simulation or excessive fee stops signing", async () => {
+  const h = harness();
+  const q = await h.estimate();
+  h.state.simError = { InstructionError: [0, "InvalidArgument"] };
+  await assert.rejects(q.submit(), /simulation/);
+  await assert.rejects(h.estimate(), /simulation/);
+  h.state.fee = 500001;
+  await assert.rejects(h.estimate(), /limit/);
+  assert.equal(h.state.prompts, 0);
+  assert.equal(h.state.submissions, 0);
 });
 
 test("Devnet USDC includes new token account rent and a checked transfer in the reviewed message", async () => {

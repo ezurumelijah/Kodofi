@@ -119,7 +119,7 @@ export function localConnection(chain: Chain, accounts: Addresses, backup: strin
         const signals = [lifetime.signal, AbortSignal.timeout(15_000)];
         if (approval) signals.push(approval.signal);
         const client = () => networkClient("sepolia", AbortSignal.any(signals), request);
-        if (["eth_getBalance", "eth_call", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
+        if (["eth_getBalance", "eth_call", "eth_getCode", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
           return (await client()).rpc(method, params);
         }
         if (method !== "eth_sendTransaction") throw new TransferError("Unsupported request.");

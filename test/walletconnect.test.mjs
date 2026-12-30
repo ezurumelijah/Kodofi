@@ -33,11 +33,11 @@ function fixture() {
   });
   const read = async (url, options) => {
     assert.equal(url, "https://ethereum-sepolia.publicnode.com");
-    const { method } = JSON.parse(options.body);
+    const { method, params } = JSON.parse(options.body);
     state.reads.push(method);
     const data = { eth_chainId: state.chain ?? sepoliaId, eth_getBalance: "0xde0b6b3a7640000",
       eth_estimateGas: "0x5208", eth_maxPriorityFeePerGas: "0x1", eth_feeHistory: { baseFeePerGas: ["0x1", "0x2"] },
-      eth_call: "0x" + "f".repeat(64) };
+      eth_getCode: "0x", eth_call: params[0]?.gas ? params[0].data ? "0x" + "0".repeat(63) + "1" : "0x" : "0x" + "f".repeat(64) };
     return Response.json({ id: 1, jsonrpc: "2.0", result: data[method] });
   };
   const start = (display = () => {}) => pair(client, "sepolia", controller.signal, display, () => state.changed++, read);

@@ -91,7 +91,9 @@ function setup() {
     let result;
     switch (method) {
       case "eth_chainId": result = state.chainId; break;
+      case "eth_getCode": result = "0x"; break;
       case "eth_call":
+        if (params[0].gas) { result = params[0].data ? "0x" + "0".repeat(63) + "1" : "0x"; break; }
         assert.equal(params[0].to, usdc.sepolia);
         assert.equal(params[0].data, "0x70a08231" + accounts.sepolia.slice(2).toLowerCase().padStart(64, "0"));
         result = "0x" + (state.balance ?? 2000000n).toString(16).padStart(64, "0");

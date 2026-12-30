@@ -8,6 +8,8 @@ import { usdc, usdcText } from "./usdc.ts";
 import { chains, type Chain } from "./testnets.ts";
 import { estimateBtc, type BtcQuote } from "./signet.ts";
 import { openContacts } from "./contacts-ui.ts";
+import { readContacts } from "./contacts.ts";
+import { recipientStatus, transferWarnings } from "./safety.ts";
 import { pendingUpdate } from "./updates.ts";
 
 const form = find<HTMLFormElement>("#sepolia-form");
@@ -19,6 +21,10 @@ const amount = find<HTMLInputElement>("#sepolia-amount");
 const estimateButton = find<HTMLButtonElement>("#sepolia-estimate");
 const edit = find<HTMLButtonElement>("#sepolia-edit");
 const approve = find<HTMLButtonElement>("#sepolia-approve");
+const checks = find("#review-checks");
+const accepted = find<HTMLInputElement>("#risk-accept");
+let needsConfirmation = false;
+accepted.onchange = () => { if (quote && needsConfirmation) approve.disabled = !accepted.checked; };
 const approval = find("#local-approval");
 const password = find<HTMLInputElement>("#local-authorize");
 const value = find("#sepolia-value");
@@ -106,6 +112,10 @@ function compose(message?: string) {
   cycle.abort();
   cycle = new AbortController();
   quote = undefined;
+  needsConfirmation = accepted.checked = false;
+  checks.hidden = true;
+  find("#recipient-status").textContent = "";
+  find("#review-warnings").replaceChildren();
   approval.hidden = true;
   password.value = "";
   asset.disabled = contacts.disabled = false;
@@ -209,6 +219,19 @@ form.onsubmit = async event => {
     if (signal.aborted) return;
     quote = result;
     const { transfer, available, total, expires } = result;
+    let saved: ReturnType<typeof readContacts> = [];
+    try { saved = readContacts(chain, localStorage.getItem("kodofi-recipients-" + chain)); } catch { /* Remain unverified. */ }
+    const status = recipientStatus(chain, transfer.to, transfer.from, saved);
+    const warnings = transferWarnings("fee" in result ? result.fee : result.maxFee, transfer.value, token,
+      total, available, status.similar, "contract" in result && result.contract);
+    checks.hidden = false;
+    find("#review-simulation").textContent = chain === "signet" ? "Inputs, outputs and change checked locally"
+      : chains[chain].label + " simulation passed";
+    find("#recipient-status").textContent = (status.saved ? "Saved as " + status.saved : "Unsaved recipient") +
+      " · Verify the full address independently. These checks cannot identify every scam.";
+    find("#review-warnings").replaceChildren(...warnings.map(w => element("li", "", w)));
+    needsConfirmation = warnings.length > 0;
+    find("#risk-confirm").hidden = !needsConfirmation;
     const format = chain === "signet" ? btcText : solana ? solText : ethText;
     value.textContent = token ? usdcText(transfer.value) : format(transfer.value);
     approval.hidden = !connected.local;
@@ -238,7 +261,7 @@ form.onsubmit = async event => {
     timer = window.setTimeout(() => compose("Estimate expired. Check the fees again."), expires - Date.now());
     estimateButton.hidden = true;
     approve.hidden = false;
-    approve.disabled = false;
+    approve.disabled = needsConfirmation;
   } catch (reason) {
     if (signal.aborted) return;
     compose(message(reason));
@@ -252,7 +275,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 approve.onclick = async () => {
-  if (requesting || !quote || approve.hidden || approve.disabled) return;
+  if (requesting || !quote || approve.hidden || approve.disabled || (needsConfirmation && !accepted.checked)) return;
   const { signal } = cycle;
   const current = quote;
   if (Date.now() >= current.expires) return compose("Estimate expired. Check the fees again.");

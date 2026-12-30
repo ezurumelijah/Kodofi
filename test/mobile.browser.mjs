@@ -57,6 +57,7 @@ function inject({ address, announce = false, chain = "0xaa36a7" }) {
       if (method === "eth_requestAccounts" || method === "eth_accounts") return state.accounts;
       if (method === "eth_getBalance") return "0xde0b6b3a7640000";
       if (method === "eth_estimateGas") return "0x5208";
+      if (method === "eth_call" || method === "eth_getCode") return "0x";
       if (method === "eth_maxPriorityFeePerGas") return "0x1";
       if (method === "eth_feeHistory") return { baseFeePerGas: ["0x1", "0x2"] };
       if (method === "eth_sendTransaction") return new Promise(resolve => { state.sent = resolve; });
@@ -289,6 +290,29 @@ test("a suspended local wallet form clears credentials and enforces its deadline
     document.dispatchEvent(new Event("visibilitychange"));
   });
   assert(await p.isHidden("#wallet-dialog"));
+});
+
+test("lookalike recipient and disproportionate gas require fresh acknowledgement after every edit", async t => {
+  const p = await phone(t);
+  await p.addInitScript(inject, { address });
+  await p.goto(site);
+  await p.tap("#net-send");
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.fill("#sepolia-to", "0x5555" + "4".repeat(32) + "5555");
+  await p.fill("#sepolia-amount", "0.00000000000001");
+  await p.tap("#sepolia-estimate");
+  await p.waitForSelector("#risk-accept");
+  assert.match(await p.innerText("#review-warnings"), /impersonation.*10%/s);
+  assert(await p.isDisabled("#sepolia-approve"));
+  await p.check("#risk-accept");
+  assert(await p.isEnabled("#sepolia-approve"));
+  await p.tap("#sepolia-edit");
+  await p.tap("#sepolia-estimate");
+  await p.waitForSelector("#risk-accept");
+  assert(!await p.isChecked("#risk-accept"));
+  assert(await p.isDisabled("#sepolia-approve"));
+  assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
 async function pendingSend(t) {

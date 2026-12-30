@@ -8,6 +8,7 @@ import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-progr
 import { getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, getTokenSize } from "@solana-program/token";
 import { solUsdc, usdc } from "./usdc.ts";
 import { examples } from "./addresses.ts";
+import { feeLimits } from "./safety.ts";
 import { assetFor, parseAmount } from "./payments.ts";
 import { TransferError } from "./sepolia.ts";
 import { chains, count, networkClient, object, validAccount } from "./testnets.ts";
@@ -95,12 +96,28 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
   const quoted = object(response).value;
   requireSol(quoted !== null, "Devnet could not quote this blockhash. Estimate again.");
   const fee = BigInt(count(quoted));
+  requireSol(fee > 0n && fee <= feeLimits.devnet, "Invalid fee or over Kodofi’s 0.0005 test SOL limit.");
+  requireSol(rent <= 10_000_000n, "Token account rent exceeds 0.01 test SOL.");
   const total = (token ? rent : value) + fee;
   function affordable(funds: bigint) {
     requireSol(funds >= total, "Insufficient Devnet SOL for the transfer and fee.");
     requireSol(funds === total || funds - total >= reserve, "Leave enough SOL for the sender’s rent reserve.");
   }
   affordable(available);
+  const wire = getBase64EncodedWireTransaction(unsigned);
+  async function simulate() {
+    active();
+    try {
+      const result = object(object(await rpc("simulateTransaction", [wire, {
+        sigVerify: false, encoding: "base64", commitment,
+      }])).value);
+      if (result.err !== null || (result.fee != null && BigInt(count(result.fee)) !== fee)) throw new Error();
+    } catch {
+      throw new TransferError("Devnet simulation failed or was unavailable. Check the recipient and estimate again.");
+    }
+    active();
+  }
+  await simulate();
   const expires = Date.now() + 60_000;
   let consumed = false;
   function checkReview() {
@@ -123,6 +140,7 @@ export async function estimateSol(signer: SolanaSigner, from: string, destinatio
       requireSol(again.recipient.exists === accounts.recipient.exists, "Recipient account changed. Review again.");
       if (create) requireSol(await accountRent() === rent, "Token account rent changed. Review again.");
     }
+    await simulate();
     checkReview();
     let signedBytes: Uint8Array;
     try {

@@ -3,6 +3,7 @@ import { hex } from "@scure/base";
 import { assetFor, parseAmount } from "./payments.ts";
 import { chains, count, networkClient, object, publicId } from "./testnets.ts";
 import { TransferError } from "./sepolia.ts";
+import { feeLimits } from "./safety.ts";
 
 export type BitcoinSigner = {
   active(): boolean;
@@ -91,6 +92,7 @@ export async function estimateBtc(signer: BitcoinSigner, from: string, destinati
   active();
   if (change) tx.addOutputAddress(from, change, TEST_NETWORK);
   requireBtc(tx.fee === fee, "Signet fees changed. Estimate again.");
+  requireBtc(fee <= feeLimits.signet, "Network fee exceeds Kodofi’s 2,000 satoshi limit.");
   const expires = Date.now() + 90_000;
   let used = false;
   function fresh() {

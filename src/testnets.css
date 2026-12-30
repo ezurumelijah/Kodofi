@@ -56,6 +56,13 @@
 #sepolia-value { font-size: clamp(24px, 3vw, 35px); color: var(--lime); letter-spacing: -.035em; overflow-wrap: anywhere; }
 #sepolia-guide { margin-top: 10px; line-height: 1.5; color: #daf0e2; font-size: 15px; }
 #sepolia-summary { margin: auto 0; }
+#review-checks { border-radius: 14px; padding: 14px 16px; background: #ffffff12; color: #e6f4e3; font-size: 14px; line-height: 1.5; }
+#review-checks strong { color: var(--lime); }
+#recipient-status { margin-top: 4px; overflow-wrap: anywhere; }
+#review-warnings { padding-left: 18px; color: #ffe0ad; margin: 9px 0; }
+#review-warnings:empty { display: none; }
+#risk-confirm { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
+#risk-accept { width: 20px; height: 20px; flex: none; accent-color: var(--lime); }
 #sepolia-approve, #sepolia-estimate, #sepolia-edit, #net-receipt {
   width: 100%; min-height: 46px; border-radius: 12px; font-weight: 600; padding: 8px 12px; flex: none;
 }

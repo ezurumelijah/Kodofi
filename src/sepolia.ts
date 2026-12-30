@@ -1,4 +1,5 @@
 import { examples } from "./addresses.ts";
+import { feeLimits } from "./safety.ts";
 import { assetFor, parseAmount } from "./payments.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, hex, publicId, sepoliaId } from "./testnets.ts";
@@ -32,6 +33,7 @@ function recipient(text: string, from: string) {
     throw new TransferError("Check the capitalization of the recipient address.");
   }
   requireTransfer(!/^0x0{40}$/.test(to), "Choose a recipient other than the zero address.");
+  requireTransfer(!/^0x0{36}dead$/i.test(to), "This is a commonly used burn address. Choose another recipient.");
   requireTransfer(!same(from, to), "Enter a different recipient from the connected account.");
   requireTransfer(!same(to, examples.ETH) && !same(to, chains.sepolia.address),
     "Choose your own test recipient. Kodofi examples are for lookups and simulation.");
@@ -94,8 +96,26 @@ export async function estimate(provider: Ethereum, account: string, destination:
   const maxPrice = 2n * nextBase + priority;
   const estimatedFee = estimate * (nextBase + priority);
   const maxFee = gas * maxPrice;
+  requireTransfer(maxFee <= feeLimits.sepolia, "Maximum fee exceeds Kodofi’s 0.01 test ETH limit.");
   const total = native + maxFee;
   requireTransfer(available >= total, "Insufficient Sepolia ETH for the amount and maximum fee.");
+  async function simulate() {
+    signal.throwIfAborted();
+    try {
+      const [result, code] = await Promise.all([
+        provider.request({ method: "eth_call", params: [{ ...base, gas: encode(gas) }, "pending"] }),
+        provider.request({ method: "eth_getCode", params: [to, "pending"] }),
+      ]);
+      if (typeof code !== "string" || !/^0x([a-f0-9]{2})*$/i.test(code) ||
+        typeof result !== "string" || !/^0x([a-f0-9]{2})*$/i.test(result) ||
+        (token && !/^0x0{63}1$/.test(result))) throw new Error();
+      return code;
+    } catch {
+      throw new TransferError("Sepolia simulation failed or was unavailable. Check the recipient and estimate again.");
+    }
+  }
+  const code = await simulate();
+  signal.throwIfAborted();
   const expires = Date.now() + reviewLifetime;
   let consumed = false;
 
@@ -107,6 +127,7 @@ export async function estimate(provider: Ethereum, account: string, destination:
     await verifySigner(provider, from, signal);
     requireTransfer(await balance() >= total, "Wallet balance changed. Review a fresh estimate.");
     if (token) requireTransfer(await tokens() >= value, "USDC balance changed. Review again.");
+    requireTransfer(await simulate() === code, "Recipient code changed. Review again.");
     await verifySigner(provider, from, signal);
     fresh();
     signal.throwIfAborted();
@@ -126,5 +147,5 @@ export async function estimate(provider: Ethereum, account: string, destination:
     if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new UncertainSubmission();
     return hash.toLowerCase();
   }
-  return Object.freeze({ transfer, gas, available, estimatedFee, maxFee, total, tokenBalance, expires, submit });
+  return Object.freeze({ transfer, gas, available, estimatedFee, maxFee, total, tokenBalance, contract: code !== "0x", expires, submit });
 }

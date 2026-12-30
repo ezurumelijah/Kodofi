@@ -179,7 +179,7 @@ function pairedWallet(client: PairingClient, chain: PairingChain, initial: Sessi
         checkTransaction(params, address);
         return client.request({ topic, chainId: network, request: { method, params } });
       }
-      if (!["eth_getBalance", "eth_call", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
+      if (!["eth_getBalance", "eth_call", "eth_getCode", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
         throw new Error("Unsupported WalletConnect method.");
       }
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]);

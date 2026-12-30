@@ -13,7 +13,7 @@ function harness() {
   const methods = {
     eth_accounts: [from], eth_chainId: sepoliaId, eth_getBalance: "0x10000000000000000",
     eth_estimateGas: "0x5208", eth_feeHistory: { baseFeePerGas: ["0x8", "0xa"] },
-    eth_maxPriorityFeePerGas: "0x2", eth_sendTransaction: hash,
+    eth_maxPriorityFeePerGas: "0x2", eth_sendTransaction: hash, eth_getCode: "0x", eth_call: "0x",
   };
   const calls = [];
   const wallet = { request: async args => {
@@ -40,6 +40,22 @@ test("one wei, exact EIP-1559 fee math and a single explicit wallet request", as
     from, to, value: "0x1", chainId: "0xaa36a7", type: "0x2", gas: "0x5208",
     maxPriorityFeePerGas: "0x2", maxFeePerGas: "0x16",
   }] }]);
+});
+
+test("Sepolia simulation and fee cap stop failed or changed requests before the approval prompt", async () => {
+  for (const [key, value] of [["eth_call", null], ["eth_getCode", "garbage"], ["eth_estimateGas", "0x10000000000000"]]) {
+    const h = harness();
+    h.methods[key] = value;
+    await assert.rejects(h.quote(), /simulation|limit/);
+    assert.equal(h.sends().length, 0);
+  }
+  const h = harness();
+  const q = await h.quote();
+  h.methods.eth_getCode = "0x60";
+  await assert.rejects(q.submit(), /code changed/);
+  assert.equal(h.sends().length, 0);
+  assert.equal((await h.quote()).contract, true);
+  await assert.rejects(h.quote("0x" + "0".repeat(36) + "dEaD"), /burn/);
 });
 
 test("invalid recipients and amounts fail before the first wallet read", async () => {
