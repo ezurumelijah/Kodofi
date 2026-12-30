@@ -1,0 +1,30 @@
+#wallet-dialog { width: min(455px,94%); max-height: 93dvh; overflow-y: auto; padding: 24px 26px; }
+#wallet-dialog::backdrop { background: #0c251eb0; backdrop-filter: blur(4px); }
+#wallet-dialog h2 { font-size: 25px; }
+#wallet-dialog .round { width: 36px; height: 36px; flex-shrink: 0; }
+#wallet-network { margin: 17px 0 20px; padding: 13px 15px; border-radius: 14px; color: white; background: #133b30; font-size: 15px; }
+#wallet-network .coin { width: 30px; height: 30px; flex-shrink: 0; }
+#wallet-network span { color: var(--lime); font-size: 12px; white-space: nowrap; margin-left: auto; }
+#wallet-dialog h3 { font-size: 16px; margin: 0; letter-spacing: -.025em; }
+#wallet-dialog p, #local-session { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 9px 0; }
+#wallet-refresh { font-size: 13px; color: var(--green); min-height: 32px; }
+#wallet-refresh:hover, .wallet-secondary:hover { text-decoration: underline; }
+.wallet-primary, .wallet-secondary, .extension-option { width: 100%; min-height: 44px; margin-top: 10px; padding: 10px; border-radius: 12px; }
+.extension-option { background: #f6f9f5; justify-content: space-between; border: 1px solid var(--line); padding-inline: 14px; overflow-wrap: anywhere; }
+.extension-option:hover { background: #eaf6e6; }
+.wallet-primary { background: var(--lime); color: var(--ink); }
+.wallet-primary:hover { background: #abec68; }
+.wallet-secondary { color: var(--green); margin-top: 3px; }
+#wallet-dialog #wallet-message, #wallet-dialog .local-caution { padding: 12px 14px; border-radius: 12px; color: #754513; background: #fff3d7; }
+#local-options { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+#local-form label { margin: 14px 0 7px; }
+#local-form input { font-size: 16px; border: 1px solid #cdd8d0; min-height: 44px; }
+#local-form input[type=file] { font-size: 13px; }
+#local-addresses { padding: 12px; background: #f3f7f2; border-radius: 12px; font-size: 13px; }
+#local-addresses code { display: block; margin: 4px 0 9px; font-size: 12px; overflow-wrap: anywhere; }
+#local-session { text-align: center; font-size: 13px; }
+@media (max-width: 420px) {
+  #wallet-dialog { padding: 18px; }
+  #wallet-network { padding: 10px; gap: 6px; font-size: 14px; }
+  #wallet-dialog h2 { font-size: 22px; }
+}

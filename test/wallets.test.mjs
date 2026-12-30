@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { connect, connectionMessage } from "../src/wallets.ts";
+import { connect, connectionMessage, discoverEthereum, switchToSepolia } from "../src/wallets.ts";
 import { chains, sepoliaId } from "../src/testnets.ts";
 
 test("Ethereum checks Sepolia before and after the account prompt and releases listeners", async () => {
@@ -60,4 +60,27 @@ test("UniSat must report Signet even if the account uses a shared test prefix", 
 test("missing wallets and rejected permissions leave public lookup available", async () => {
   for (const key of Object.keys(chains)) await assert.rejects(connect(key, {}, assert.fail), /paste a public address/);
   assert.match(connectionMessage({ code: 4001 }), /declined/);
+});
+
+test("EIP-6963 discovers multiple providers without asking for accounts and ignores duplicate announcements", () => {
+  const target = new EventTarget();
+  const discover = discoverEthereum(target);
+  const injected = { request: assert.fail };
+  const other = { request: assert.fail };
+  target.addEventListener("eip6963:requestProvider", () => {
+    for (const [provider, name] of [[injected, "First"], [other, "Second"], [null, "Invalid"]]) {
+      target.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: { provider, info: { name } } }));
+    }
+  });
+  assert.deepEqual(discover(injected).map(c => c.name), ["First", "Second"]);
+  assert.equal(discover()[1].providers.ethereum, other);
+  assert.equal(discoverEthereum(new EventTarget())({ providers: [other, injected] }).length, 2);
+});
+
+test("explicit Sepolia switching verifies the new chain and never sends a transfer", async () => {
+  const calls = [];
+  const eth = { request: async args => { calls.push(args); return args.method === "eth_chainId" ? sepoliaId : null; } };
+  await switchToSepolia(eth);
+  assert.deepEqual(calls, [{ method: "wallet_switchEthereumChain", params: [{ chainId: sepoliaId }] }, { method: "eth_chainId" }]);
+  await assert.rejects(switchToSepolia({ request: async () => "0x1" }), /Select Sepolia/);
 });

@@ -272,7 +272,8 @@
         </div>
         <div id="net-wallet">
           <div class="or">or</div>
-          <button id="net-connect">Connect wallet</button>
+          <button id="net-connect" aria-haspopup="dialog">Connect wallet</button>
+          <p id="local-session" hidden>Kodofi test wallet · Locks after 5 minutes of inactivity</p>
           <p id="net-extension"></p>
         </div>
         <p id="net-notice" role="status" hidden></p>
@@ -376,12 +377,55 @@
     <div id="announce" role="status" class="sr-only"></div>
   </main>
   <footer class="wrap">
-    <span>Test networks only. Your connected wallet holds the keys.</span>
+    <span>Test networks only. Never use mainnet funds or an existing recovery phrase.</span>
     <nav class="flex" aria-label="More options">
       <a id="download" href="./index.html" download="Kodofi.html">Offline copy</a>
       <a href="https://github.com/ezurumelijah/Kodofi#how-it-works">How it works <svg class="icon up"><use href="#arrow"/></svg></a>
     </nav>
   </footer>
+  <dialog id="wallet-dialog" aria-labelledby="wallet-title">
+    <div class="row">
+      <h2 id="wallet-title">Connect wallet</h2>
+      <button aria-label="Close wallet chooser" class="round" id="wallet-close"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <div id="wallet-network" class="flex"></div>
+    <div id="wallet-choices">
+      <div class="row wallet-subhead"><h3>Browser wallets</h3><button id="wallet-refresh">Check again</button></div>
+      <div id="wallet-options"></div>
+      <p id="wallet-help"></p>
+      <button id="wallet-switch" class="wallet-primary" hidden>Switch to Sepolia</button>
+      <div id="local-options" hidden>
+        <h3>Kodofi test wallet</h3>
+        <p id="local-help"></p>
+        <button class="wallet-primary" id="local-open"></button>
+        <button class="wallet-secondary" id="local-restore">Restore encrypted backup</button>
+        <button class="wallet-secondary" id="local-backup">Download encrypted backup</button>
+      </div>
+    </div>
+    <form id="local-form" hidden>
+      <p id="local-intro"></p>
+      <div id="local-file-wrap" hidden>
+        <label for="local-file">Kodofi backup file</label>
+        <input type="file" id="local-file" accept=".json,application/json">
+      </div>
+      <label for="local-password">Wallet password</label>
+      <input type="password" id="local-password" required minlength="12" maxlength="256" autocomplete="off">
+      <div id="local-confirm-wrap" hidden>
+        <label for="local-confirm">Confirm password</label>
+        <input type="password" id="local-confirm" maxlength="256" autocomplete="new-password">
+      </div>
+      <p class="local-caution" id="local-caution"></p>
+      <button type="submit" class="wallet-primary" id="local-submit"></button>
+      <button type="button" class="wallet-secondary" id="local-back">Back</button>
+    </form>
+    <div id="local-ready" hidden>
+      <p id="local-result"></p>
+      <div id="local-addresses"></div>
+      <button id="local-download" class="wallet-primary">Download encrypted backup</button>
+      <button id="local-use" class="wallet-secondary"></button>
+    </div>
+    <p id="wallet-message" role="status" hidden></p>
+  </dialog>
   <dialog id="asset-dialog" aria-labelledby="asset-title">
     <div class="row">
       <h2 id="asset-title" class="identity"></h2>

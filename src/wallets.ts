@@ -11,13 +11,13 @@ type Events = {
 export type Ethereum = Events & {
   request(options: {
     method: "eth_chainId" | "eth_requestAccounts" | "eth_accounts" | "eth_getBalance" | "eth_estimateGas"
-      | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction";
+      | "eth_feeHistory" | "eth_maxPriorityFeePerGas" | "eth_sendTransaction" | "wallet_switchEthereumChain";
     params?: unknown[];
   }): Promise<unknown>;
 };
 
 export type Providers = {
-  ethereum?: Ethereum;
+  ethereum?: Ethereum & { providers?: Ethereum[] };
   phantom?: { solana?: Events & {
     connect(): Promise<{ publicKey: { toString(): string } }>;
   } };
@@ -36,6 +36,46 @@ export type Connection = { address: string; release(): void; ethereum?: Ethereum
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 const devnet = "solana:devnet";
 const signing = "solana:signTransaction";
+
+export type Choice = { name: string; providers: Providers };
+
+export function discoverEthereum(target: EventTarget) {
+  const announced = new Map<Ethereum, string>();
+  target.addEventListener("eip6963:announceProvider", event => {
+    const data = (event as CustomEvent).detail;
+    const name = data?.info?.name;
+    if (typeof name !== "string" || !name.trim() || typeof data?.provider?.request !== "function") return;
+    // Only use the wallet's plain text name. Never load an announced icon or URL.
+    if (announced.size < 30) announced.set(data.provider, name.trim().slice(0, 60));
+  });
+  return (injected?: Providers["ethereum"]): Choice[] => {
+    target.dispatchEvent(new Event("eip6963:requestProvider"));
+    const available = new Map(announced);
+    const legacy = Array.isArray(injected?.providers) && injected.providers.length ? injected.providers : [injected];
+    for (const provider of legacy) {
+      if (provider && typeof provider.request === "function" && !available.has(provider)) {
+        available.set(provider, "Browser wallet" + (available.size ? " " + (available.size + 1) : ""));
+      }
+    }
+    return Array.from(available, ([ethereum, name]) => ({ name, providers: { ethereum } }));
+  };
+}
+
+export function extensionChoices(chain: Chain, source: Providers, discover: ReturnType<typeof discoverEthereum>): Choice[] {
+  if (chain === "sepolia") return discover(source.ethereum);
+  if (chain === "signet") return source.unisat?.requestAccounts ? [{ name: "UniSat", providers: source }] : [];
+  const phantom = source.phantom?.solana?.connect || getWallets().get().some(wallet => wallet.name === "Phantom");
+  return phantom ? [{ name: "Phantom", providers: source }] : [];
+}
+
+export class WrongNetwork extends Error {}
+
+export async function switchToSepolia(ethereum: Ethereum) {
+  await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: sepoliaId }] });
+  if (await ethereum.request({ method: "eth_chainId" }) !== sepoliaId) {
+    throw new WrongNetwork("Select Sepolia in your wallet, then reconnect.");
+  }
+}
 
 export async function connectPhantom(wallet: StandardWallet, changed: () => void): Promise<Connection> {
   const features = wallet.features as Partial<StandardConnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
@@ -87,7 +127,7 @@ function first(accounts: unknown): string {
 export async function connect(chain: Chain, providers: Providers, changed: () => void): Promise<Connection> {
   const { label, wallet } = chains[chain];
   const missing = new Error("No " + wallet + " detected. Use a compatible browser extension or paste a public address.");
-  const wrongChain = new Error("Select " + label + " in your wallet, then reconnect.");
+  const wrongChain = new WrongNetwork("Select " + label + " in your wallet, then reconnect.");
   let provider: Events;
   let ethereum: Ethereum | undefined;
   let events: string[];

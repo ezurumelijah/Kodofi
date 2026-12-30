@@ -1,6 +1,7 @@
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, lookup, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
-import { connect, connectionMessage, type Connection, type Providers } from "./wallets.ts";
+import type { Connection } from "./wallets.ts";
+import { chooseWallet } from "./connect-ui.ts";
 import { find } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
@@ -227,55 +228,37 @@ async function run(background = false) {
   }
 }
 
-connectButton.onclick = async () => {
-  if (connection || input.readOnly) {
+connectButton.onclick = () => {
+  if (connection) {
     reset();
     announce("Account cleared from Kodofi. Manage site permissions in your wallet.");
     return;
   }
   clearReading();
   const version = revision;
-  input.readOnly = true;
-  input.value = "";
-  example.hidden = true;
-  submit.disabled = true;
-  connectButton.textContent = "Cancel connection";
-  announce("Approve public account access in your wallet.");
-  try {
-    const session = await connect(chain, window as Providers, () => {
-      if (connection !== session) return;
-      reset();
-      announce("Wallet or network changed. Reconnect to check this account.");
-    });
+  let current: Connection | undefined;
+  chooseWallet(chain, () => {
+    if (!current || connection !== current) return;
+    reset();
+    announce("Wallet or network changed. Reconnect to check this account.");
+  }, session => {
     if (revision !== version) {
       session.release();
       return;
     }
-    connection = session;
+    current = connection = session;
     find("#net-extension").hidden = true;
-    input.value = connection.address;
+    input.value = session.address;
+    input.readOnly = true;
+    example.hidden = true;
     connectButton.textContent = "Disconnect";
-    submit.disabled = false;
     if (action === "receive") {
       reset(true);
       if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });
     } else if (action === "send") {
       attachSigner(session);
-      announce();
     } else announce("Connected. Select Check balance to look up this public address.");
-  } catch (reason) {
-    if (revision !== version) return;
-    reset();
-    if (action === "lookup") announce(connectionMessage(reason));
-    else if ((reason as { code?: unknown } | null)?.code === 4001) announce("Connection declined.");
-    else if (action === "receive") {
-      const net = chains[chain];
-      announce("Connect " + net.wallet + " on " + net.label + " to receive test " + net.asset + ".");
-    } else {
-      announce(chain === "devnet" ? "Connect Phantom with Devnet enabled to send test SOL."
-        : "Connect an Ethereum browser wallet set to Sepolia to send test ETH.");
-    }
-  }
+  });
 };
 
 for (const button of networkButtons) button.onclick = () => {
