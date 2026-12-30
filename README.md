@@ -1,16 +1,16 @@
 # Kodofi · Wallet and transfer simulator
 
-[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Explore the tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
+[**Open the dashboard**](https://ezurumelijah.github.io/Kodofi/) · [Transaction history](https://ezurumelijah.github.io/Kodofi/#history) · [Replay a transfer](https://ezurumelijah.github.io/Kodofi/#transfers) · [Explore the tests](test) · [Build status](https://github.com/ezurumelijah/Kodofi/actions/workflows/verify.yml)
 
-Kodofi is an interactive five-asset wallet demo in TypeScript. Create a QR request, review the network fee, simulate a transfer and follow the balance through a network outage. Everything runs in the browser using fictional addresses, prices and network events. No wallet connection, signing keys or real funds are involved.
+Kodofi is a five-asset wallet simulator built in TypeScript. Check a public recipient address, preview a network fee, simulate a transfer and inspect its receipt. Replay a network outage to see how the wallet handles an uncertain balance. The demo runs locally in your browser with fictional prices and network events. It never connects to a wallet, signs a transaction or moves real funds.
 
 [![Kodofi wallet with a 30-day balance chart, allocation ring, five holdings and a pending USDC deposit](preview.png)](https://ezurumelijah.github.io/Kodofi/)
 
 ## Try it in a minute
 
 1. Select **Send**, choose USDC on Ethereum, select **Use sample** and enter **12.50**. Review the recipient, amount and fee before confirming.
-2. The simulated transfer deducts **12.50 USDC** and **0.00065 ETH**. Open **Session activity** to check the receipt. Use **Reset transfers** to restore the opening holdings.
-3. Select **Receive**. Choose an asset and network, add an optional amount and save the QR image. Open a second tab, select **Send** and use **Load QR image** to fill in the request.
+2. The simulation deducts **12.50 USDC** and **0.00065 ETH**. Open **History**, filter by **Sent**, then select the row and **Save receipt**. Reload the page to see the same balances.
+3. Select **Receive** on the overview. Choose an asset and network, enter an optional amount and save the QR image. Select **Try this QR in a temporary wallet**. In that tab, choose **Send** and **Load QR image** to fill in the request.
 
 <p align="center">
   <img src="docs/qr.png" width="30%" alt="Create a demo request for 12.50 USDC on Ethereum">
@@ -18,7 +18,17 @@ Kodofi is an interactive five-asset wallet demo in TypeScript. Create a QR reque
   <img src="docs/receipt.png" width="30%" alt="Inspect the matching simulated receipt">
 </p>
 
-Each tab has its own demo account. A QR shares a request between tabs. Confirming a send updates only the sender's local session. Use **Simulate deposit** in the receiving tab to model a credit separately. **Copy address** copies the address alone. QR files can also include the amount.
+A QR shares a request. Confirming a send updates only the sender's demo wallet. Use **Simulate deposit** in the receiving tab to model a credit separately. A [temporary wallet](https://ezurumelijah.github.io/Kodofi/?guest=1) starts fresh on every reload.
+
+## Transaction history
+
+[![History showing simulated transfers, shortened recipients and a deposit awaiting confirmations](docs/history.png)](https://ezurumelijah.github.io/Kodofi/#history)
+
+Search by network, ticker, receipt ID or the visible part of a recipient. Combine asset, type, status and inclusive local dates. **Export CSV** includes every matching row, even beyond the first page. Individual text receipts and CSV files use UTC timestamps and identify the simulation. The simulator has one live row that changes as you step through events.
+
+The [storage module](src/storage.ts) saves demo inputs in this browser's local storage. Reloading reconstructs balances from those inputs. A receipt retains the USDC available when it was confirmed, so replaying the simulator later leaves historical totals intact. Public recipients are shortened to their first eight and last six characters before recording. Demo addresses stay intact.
+
+Use **Reset transfers** to remove saved sends, receipts and fees. The simulator keeps its current step. Normal tabs share saved data. If another tab changes the wallet, reload before continuing. Blocked storage or unreadable data triggers a warning and a temporary session. Browser storage is editable and clearing site data removes it.
 
 ## Replay a deposit
 
@@ -26,7 +36,7 @@ Each tab has its own demo account. A QR shares a request between tabs. Confirmin
 2. Open **Pending · 125.00 USDC**. Choose **Chain reorg**, then **Next event**. The pending amount disappears when block A is removed. The available portfolio stays at **$24,936.08**.
 3. Step forward until the transfer settles in block B. Return to **Overview**. The portfolio is now **$25,061.08**. Stepping back in the simulator reverses the change. The earlier chart points stay the same.
 
-Use the pencil in the simulator to change the deposit. The eye button masks portfolio balances and session receipts. Prices, percentage shares and amounts you enter remain visible. The simulator shows its own example amounts. Refreshing resets the session. **Offline copy** saves the app as a single HTML file.
+Use the pencil in the simulator to change the deposit. The figures above assume the default deposit and no other transfers. The eye button masks portfolio and history amounts and disables downloads of transaction data. Prices, percentage shares, amounts you enter and the simulator's example amounts remain visible. **Offline copy** saves the app as a single HTML file without your activity.
 
 | Scenario | What to watch for |
 | --- | --- |
@@ -38,7 +48,17 @@ Use the pencil in the simulator to change the deposit. The eye button masks port
 
 The [payment model](src/payments.ts) supports BTC, ETH, SOL and AVAX on their corresponding simulated networks. USDC can use Solana, Ethereum or Avalanche C-Chain. These routes share one demo USDC balance. Fees are fixed examples paid in the selected network's native asset. **Max** reserves that fee for native transfers. A token transfer checks the fee balance separately.
 
-The [QR reader](src/qr.ts) accepts local PNG, JPEG and WebP images up to 8 MB. Only Kodofi requests such as `KODO-USDC-ETH-ACED8220?amount=12.50` are accepted. The demo rejects self-transfers, unsupported asset and network combinations, overprecision and overspending. It rechecks the balance on confirmation and ignores a repeated confirmation of the same entry. A simulated deposit is limited to $1,000,000. Transfers pause when the simulator shows stale data. Rewinding a deposit is blocked if the resulting USDC balance would be negative.
+The [QR reader](src/qr.ts) accepts local PNG, JPEG and WebP images up to 8 MB. Kodofi requests such as `KODO-USDC-ETH-ACED8220?amount=12.50` include the route and an optional amount. For a plain public address, select the asset and network first. Clipboard input and QR import use the same [address checks](src/addresses.ts).
+
+| Route | Accepted public format for simulated sends |
+| --- | --- |
+| Ethereum and Avalanche C-Chain | 20-byte hex with a `0x` prefix. Mixed case must pass [ERC-55](https://eips.ethereum.org/EIPS/eip-55). Both networks use the same format. |
+| Solana | Base58 encoding of a [32-byte address](https://solana.com/docs/core/accounts). |
+| Bitcoin mainnet | Legacy P2PKH and P2SH with Base58Check, SegWit v0 with Bech32 and Taproot v1 with [Bech32m](https://bips.dev/350/). |
+
+The checks only validate syntax and applicable checksums. They cannot establish account ownership, activity or token support. **Use sample** supplies public documentation examples. Never send funds to these examples or enter a private key or seed phrase. **Receive** always generates a fictional Kodofi address and QR. The demo has no signing keys.
+
+The demo rejects sends to its own Kodofi address, unsupported asset and network combinations, overprecision and overspending. It rechecks the balance on confirmation and ignores a repeated confirmation of the same entry. A simulated deposit is limited to $1,000,000. Transfers pause when the simulator shows stale data. Rewinding a deposit is blocked if the resulting USDC balance would be negative.
 
 The [portfolio model](src/portfolio.ts) values BTC, ETH, SOL, USDC and AVAX in integer base units. It rounds each position to the nearest cent before adding the values. The allocation ring distributes leftover tenths of a percent by largest remainder so the displayed weights sum to 100.0%.
 
@@ -68,8 +88,8 @@ Open `dist/index.html` in a browser. No web server, API key or database is requi
 
 The three-confirmation rule is an illustrative policy for a fictional network. The model assumes that an upstream service has already identified one transfer and ordered its observations. It does not establish chain consensus, reconcile multiple accounts or provide a production ledger.
 
-Next steps include filtering session activity, modeling concurrent deposits and restoring the same balances after a restart.
+Next steps include modeling concurrent deposits and reconciling each one independently during a network outage.
 
 ## License
 
-Copyright 2026 Kodofi contributors. Distributed under the [Apache License 2.0](LICENSE). The offline build includes the license texts for [uqr](https://github.com/unjs/uqr) (MIT) and [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0).
+Copyright 2026 Kodofi contributors. Distributed under the [Apache License 2.0](LICENSE). The offline build includes the license texts for [uqr](https://github.com/unjs/uqr), [@scure/base](https://github.com/paulmillr/scure-base) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) (MIT) and [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0).

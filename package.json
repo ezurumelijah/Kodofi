@@ -1,8 +1,8 @@
 {
   "name": "kodofi",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "Apache-2.0",
-  "description": "Simulate wallet transfers with QR requests, network fee previews, session receipts and a five-asset portfolio.",
+  "description": "Simulate wallet transfers with public address validation, QR requests, searchable local history and a five-asset portfolio.",
   "private": true,
   "type": "module",
   "engines": {
