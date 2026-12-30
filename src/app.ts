@@ -147,7 +147,7 @@ for (let i = 0; i < 36; i++) {
 function navigate() {
   for (const open of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) open.close();
   const routes = { "#overview": "#dashboard", "#transfers": "#simulator", "#history": "#history",
-    "#testnets": "#testnets", "#portfolio": "#portfolio", "#markets": "#markets" };
+    "#testnets": "#testnets", "#portfolio": "#portfolio", "#markets": "#markets", "#tokens": "#tokens" };
   const current = Object.hasOwn(routes, location.hash) ? location.hash : guest ? "#overview" : "#testnets";
   for (const [hash, selector] of Object.entries(routes)) {
     const page = find(selector);
@@ -155,7 +155,7 @@ function navigate() {
     if (!page.hidden) document.title = "Kodofi · " + page.querySelector("h1")!.textContent;
   }
   if (current !== "#testnets") leaveTestnets();
-  const live = current === "#testnets" || current === "#portfolio" || current === "#markets";
+  const live = current === "#testnets" || current === "#portfolio" || current === "#markets" || current === "#tokens";
   showMarkets(current === "#markets", !live);
   if (!live) {
     clearAccounts();
@@ -164,7 +164,7 @@ function navigate() {
   find(".demo-badge").textContent = live ? "Test networks" : "Demo wallet";
   find(".brand").setAttribute("href", guest ? "#overview" : "#testnets");
   for (const link of document.querySelectorAll(".views a")) {
-    if (link.getAttribute("href") === (current === "#markets" ? "#portfolio" : current)) {
+    if (link.getAttribute("href") === (current === "#markets" || current === "#tokens" ? "#portfolio" : current)) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");

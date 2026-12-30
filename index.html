@@ -160,9 +160,39 @@
     </section>
     <p id="history-tip" hidden>Try a simulated send or receive in the <a href="#overview">demo portfolio</a> to add your first receipt.</p>
   </main>
+  <main class="wrap" id="tokens" hidden>
+    <div class="row page-heading"><h1>Token balances</h1><button id="token-clear">Clear scan</button></div>
+    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio">Test accounts</a><a href="#tokens" aria-current="page">Tokens</a><a href="#markets">Markets &amp; P/L</a></nav>
+    <section class="surface position-card">
+      <h2>One address, three test networks</h2>
+      <p>Check ETH, USDC and wrapped ETH on Ethereum Sepolia, Base Sepolia and OP Sepolia. Read only. Scanning shares this public address with all three RPC providers.</p>
+      <form id="scan-form" autocomplete="off">
+        <label>Public Ethereum address<input id="token-owner" class="asset-field" placeholder="0x…" required maxlength="42" spellcheck="false" autocapitalize="off"></label>
+        <button id="scan-start">Scan balances</button>
+      </form>
+      <details id="custom-tokens">
+        <summary>Add a custom ERC-20 token</summary>
+        <p>Check the contract address independently. Anyone can create a token with a familiar symbol.</p>
+        <form id="custom-form" autocomplete="off">
+          <label>Network<select id="custom-network" class="asset-field"><option value="sepolia">Ethereum Sepolia</option><option value="base">Base Sepolia</option><option value="op">OP Sepolia</option></select></label>
+          <label>Token contract<input class="asset-field" id="custom-contract" required maxlength="42" spellcheck="false" autocapitalize="off" placeholder="0x…"></label>
+          <button>Add contract</button>
+        </form>
+        <p id="custom-note" role="status"></p>
+        <div id="custom-list"></div>
+      </details>
+      <p id="scan-status" role="status"></p>
+    </section>
+    <div id="token-totals"></div>
+    <div id="token-results"></div>
+    <div class="net-info">
+      <p>Base and OP also scan the latest 200 blocks for up to five incoming token contracts. Ethereum checks listed and manually added contracts only.</p>
+      <p>Totals require all three networks and exclude unverified tokens. Addresses and lists stay in this tab until you clear them, reload or enter Demo.</p>
+    </div>
+  </main>
   <main class="wrap" id="markets" hidden>
     <div class="row page-heading"><h1>Markets</h1><button id="market-refresh"><svg class="icon"><use href="#restart"/></svg>Refresh</button></div>
-    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio">Test accounts</a><a href="#markets" aria-current="page">Markets &amp; P/L</a></nav>
+    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio">Test accounts</a><a href="#tokens">Tokens</a><a href="#markets" aria-current="page">Markets &amp; P/L</a></nav>
     <div class="market-layout">
       <section class="market-panel" aria-label="Market prices">
         <div class="row"><span id="market-name"></span><div id="market-periods" class="flex" role="group" aria-label="Chart period"></div></div>
@@ -195,7 +225,7 @@
       <h1>Testnet portfolio</h1>
       <button id="accounts-refresh" hidden><svg class="icon" aria-hidden="true"><use href="#restart"/></svg>Refresh all</button>
     </div>
-    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio" aria-current="page">Test accounts</a><a href="#markets">Markets &amp; P/L</a></nav>
+    <nav class="portfolio-tabs" aria-label="Portfolio views"><a href="#portfolio" aria-current="page">Test accounts</a><a href="#tokens">Tokens</a><a href="#markets">Markets &amp; P/L</a></nav>
     <section id="accounts-welcome" class="overview-card">
       <div>
         <h2>Follow your test accounts</h2>

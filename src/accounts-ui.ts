@@ -4,6 +4,7 @@ import { chains, explorerLink, lookup, type Chain, type Reading } from "./testne
 import { downloadText, element, find, icon } from "./ui.ts";
 import { exportActivity, searchActivity } from "./feed.ts";
 import { showMarkets } from "./market-ui.ts";
+import { clearTokens } from "./tokens-ui.ts";
 
 type Balance = Extract<Reading, { kind: "address" }>;
 type Selection = { chain: Chain; address: string; balance?: Balance };
@@ -188,6 +189,7 @@ function render() {
 }
 
 export function clearAccounts() {
+  clearTokens();
   for (const account of accounts.values()) account.request.abort();
   accounts.clear();
   resetFilters();

@@ -44,6 +44,30 @@
   .market-position button { grid-column: 1/-1; justify-self: start; padding: 3px 0; }
   .portfolio-tabs a { padding: 11px 12px; font-size: 13px; }
 }
+#token-clear { color: var(--green); min-height: 44px; }
+#scan-form, #custom-form { display: flex; align-items: end; gap: 12px; margin: 20px 0; }
+#scan-form label, #custom-form label { flex: 1; min-width: 0; font-size: 14px; }
+#scan-form input, #custom-form input { margin-bottom: 0; }
+#custom-form label:first-child { flex: 0 1 190px; }
+#scan-form button, #custom-form button { background: var(--lime); padding: 0 18px; border-radius: 12px; min-height: 46px; }
+#custom-tokens summary { cursor: pointer; color: var(--green); font-weight: 550; font-size: 15px; }
+.token-custom { margin: 10px 0; padding: 9px 0; border-top: 1px solid var(--line); }
+.token-custom button { color: #883718; padding: 9px; }
+#tokens code { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }
+#token-totals:not(:empty), #token-results:not(:empty) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 18px; gap: 16px; }
+#token-totals div, .token-network { padding: 22px; overflow-wrap: anywhere; }
+#token-totals div { background: #143e30; color: white; border-radius: 18px; font-size: 14px; }
+#token-totals strong { display: block; margin-top: 10px; color: var(--lime); font-size: 22px; }
+.token-network h2 { font-size: 18px; }
+.token-network p, .token-network small { color: var(--muted); font-size: 13px; margin-top: 6px; display: block; }
+.token-network small { color: #924413; }
+.token-network strong { display: block; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+@media(max-width:790px) {
+  #scan-form, #custom-form { display: grid; grid-template-columns: minmax(0,1fr); }
+  #token-totals:not(:empty), #token-results:not(:empty) { grid-template-columns: 1fr; }
+  .portfolio-tabs { width: 100%; justify-content: space-between; }
+  .portfolio-tabs a { padding: 12px 6px; font-size: 12px; }
+}
 /* Live account balances and activity */
 #net-lookup:has(#net-track:not([hidden])) { gap: 16px; }
 #net-lookup:has(#net-track:not([hidden])) #net-reading { min-height: 120px; }
