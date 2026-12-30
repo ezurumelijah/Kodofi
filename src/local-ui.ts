@@ -6,6 +6,13 @@ import type { Connection } from "./wallets.ts";
 
 const dialog = find<HTMLDialogElement>("#wallet-dialog");
 const options = find("#local-options");
+if (location.protocol === "file:") {
+  const link = find<HTMLAnchorElement>("#recovery-tool");
+  link.href = "https://ezurumelijah.github.io/Kodofi/recovery.html";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Get the offline tool from Kodofi online";
+}
 const choices = find("#wallet-choices");
 const form = find<HTMLFormElement>("#local-form");
 const ready = find("#local-ready");

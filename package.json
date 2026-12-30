@@ -1,6 +1,6 @@
 {
   "name": "kodofi",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "license": "Apache-2.0",
   "description": "Multichain crypto wallet built with vanilla TypeScript, HTML and CSS. Pair wallets with WalletConnect, check encrypted backups and send test BTC, ETH, SOL and USDC. Test networks only.",
   "private": true,
@@ -29,6 +29,8 @@
   "dependencies": {
     "@noble/hashes": "2.5.1",
     "@scure/base": "2.5.1",
+    "@scure/bip32": "2.5.0",
+    "@scure/bip39": "2.5.0",
     "@scure/btc-signer": "2.5.0",
     "@solana-program/system": "0.16.0",
     "@solana-program/token": "0.19.0",
@@ -39,6 +41,7 @@
     "@walletconnect/sign-client": "2.26.2",
     "jsqr": "1.4.0",
     "micro-eth-signer": "0.21.0",
+    "micro-key-producer": "0.11.0",
     "uqr": "0.1.2"
   }
 }

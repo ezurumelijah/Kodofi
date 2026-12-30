@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline test wallet recovery · Kodofi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 system-ui,sans-serif; color: #102f26; background: #f2f6f0; }
+    main { background: white; width: min(620px,96%); margin: 5vh auto; padding: clamp(18px,5vw,42px); border-radius: 24px; }
+    header { color: #256848; font-weight: 700; font-size: 15px; }
+    h1 { font-size: clamp(26px,5vw,36px); letter-spacing: -.04em; line-height: 1.1; margin: 14px 0; }
+    p { margin: 12px 0; }
+    .caution, #error:not(:empty) { border-radius: 12px; color: #734215; background: #fff3d7; padding: 14px; }
+    label, dt { display:block; font-size: 14px; font-weight: 650; margin-top: 12px; }
+    button, select, input, textarea { width: 100%; padding: 12px; font: inherit; color: inherit; background: #fff; border-radius: 12px; border: 1px solid #b9cbc1; margin: 6px 0; }
+    button { cursor: pointer; background: #b2ef78; font-weight: 650; border: none; }
+    button.secondary { background: #eaf3ed; }
+    button:disabled { opacity: .65; cursor: wait; }
+    ol { padding: 12px 12px 12px 42px; background:#f2f6f0; columns: 3; border-radius: 12px; column-gap: 34px; }
+    li { padding: 4px 0; font-family: monospace; }
+    li::marker { color: #507762; }
+    small { display: block; color: #4a645a; margin: 12px 0; font-size: 14px; }
+    dd { margin: 4px 0; font: 15px/1.5 monospace; overflow-wrap: anywhere; }
+    @media(max-width:480px){ ol { columns: 2; } main { margin: 8px auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>Kodofi &nbsp; / &nbsp; Test networks only</header>
+  <h1>Offline wallet recovery</h1>
+  <p class="caution"><strong>Use disposable Kodofi test accounts only.</strong> Never enter a phrase from a real wallet. Disconnect from the internet and disable browser extensions before starting.</p>
+  <p id="blocked">Recovery is disabled on websites and inside frames. <a href="./recovery.html" download="Kodofi-recovery.html">Download the offline tool</a> and open the saved file in a modern desktop browser.</p>
+  <template id="local-only">
+  <div id="tool" hidden>
+    <section id="choose">
+      <p>Make a test wallet you can recover with words, or change the password on an encrypted backup copy.</p>
+      <label for="size">New phrase length</label>
+      <select id="size"><option value="12">12 words</option><option value="24">24 words</option></select>
+      <button id="generate">Create a test phrase</button>
+      <button id="restore" class="secondary">Restore a test phrase</button>
+      <button id="change" class="secondary">Change backup password</button>
+    </section>
+    <section id="record" hidden>
+      <p>Write these words down in order, in private. Anyone with them can recreate this account without the backup password. The JSON file cannot reveal the words.</p>
+      <ol id="words" translate="no"></ol>
+      <button id="recorded">Hide words and verify</button>
+    </section>
+    <section id="edit" hidden>
+      <div id="from-words">
+        <label id="prompt" for="phrase">Enter the test phrase</label>
+        <textarea rows="4" id="phrase" maxlength="400" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none" translate="no"></textarea>
+        <small>English BIP39, first account only, without an extra passphrase. Check all three addresses before importing.</small>
+      </div>
+      <div id="from-file">
+        <p>The original file and any saved accounts will still unlock with the old password.</p>
+        <label for="source">Encrypted Kodofi JSON</label>
+        <input id="source" type="file" accept=".json,application/json">
+        <label for="current">Current backup password</label>
+        <input id="current" type="password" autocomplete="off" maxlength="256">
+      </div>
+      <label for="password">New backup password · 12 to 256 characters</label>
+      <input id="password" type="password" autocomplete="off" maxlength="256">
+      <label for="confirm">Confirm new password</label>
+      <input id="confirm" type="password" autocomplete="off" maxlength="256">
+      <button id="seal">Prepare encrypted backup</button>
+    </section>
+    <section id="ready" hidden>
+      <p>Check each address. Recreating an account from the same words or changing a password gives you a new file for the same addresses.</p>
+      <dl>
+        <dt>Ethereum Sepolia</dt><dd id="sepolia"></dd>
+        <dt>Solana Devnet</dt><dd id="devnet"></dd>
+        <dt>Bitcoin Signet</dt><dd id="signet"></dd>
+      </dl>
+      <button id="download">Download encrypted JSON</button>
+      <p>Save the password separately. Clear this page before reconnecting. In Kodofi choose <strong>Connect wallet → Check or restore backup</strong> and verify the addresses.</p>
+    </section>
+    <p id="error" role="alert"></p>
+    <button id="reset" class="secondary" hidden>Clear and start over</button>
+    <small>Inputs clear after five minutes of inactivity or when you leave this tab. This file makes no network requests and saves no accounts in your browser.</small>
+  </div>
+  </template>
+</main>
+<script>/* offline */</script>
+</body>
+</html>

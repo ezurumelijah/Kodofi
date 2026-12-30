@@ -51,11 +51,22 @@ async function addresses(keys: Uint8Array): Promise<Addresses> {
   });
 }
 
-export async function createVault(password: string) {
+// Shared envelope for both the in-browser generator and the offline tool.
+// The caller owns the 3 x 32-byte buffer and clears it in a finally block.
+export async function sealVault(password: string, secrets: Uint8Array<ArrayBuffer>) {
+  if (secrets.length !== 96) throw new VaultError("Invalid test wallet.");
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await derive(password, salt);
-  // Independent Ethereum, Solana and Bitcoin secrets. No mnemonic or key import.
+  const accounts = await addresses(secrets);
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, secrets);
+  const backup = JSON.stringify({ format, salt: base64.encode(salt), iv: base64.encode(iv),
+    data: base64.encode(new Uint8Array(sealed)) });
+  return { accounts, backup };
+}
+
+export async function createVault(password: string) {
+  // The normal browser flow still creates three independent secrets.
   const secrets = new Uint8Array(96);
   try {
     for (const offset of [0, 64]) {
@@ -64,18 +75,14 @@ export async function createVault(password: string) {
       bytes.fill(0);
     }
     crypto.getRandomValues(secrets.subarray(32, 64));
-    const accounts = await addresses(secrets);
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, secrets);
-    const backup = JSON.stringify({ format, salt: base64.encode(salt), iv: base64.encode(iv),
-      data: base64.encode(new Uint8Array(sealed)) });
-    return { accounts, backup };
+    return await sealVault(password, secrets);
   } finally {
     secrets.fill(0);
   }
 }
 
-export async function withVault<T>(backup: string, password: string, use: (keys: Uint8Array) => Promise<T>) {
-  let plain: Uint8Array;
+export async function withVault<T>(backup: string, password: string, use: (keys: Uint8Array<ArrayBuffer>) => Promise<T>) {
+  let plain: Uint8Array<ArrayBuffer>;
   try {
     const { salt, iv, data } = parseBackup(backup);
     const key = await derive(password, salt);

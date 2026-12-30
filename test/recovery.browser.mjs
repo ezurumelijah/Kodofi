@@ -65,6 +65,90 @@ async function inspect(p, wallet, wrongFirst = false) {
   assert(await p.locator("#wallet-dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
 }
 
+test("hosted recovery page never creates phrase inputs or enables a generator", async () => {
+  const tool = await readFile("dist/recovery.html", "utf8");
+  await withProfile("chrome", 360, async p => {
+    await p.click("#net-connect");
+    await p.click("#recovery-guide summary");
+    assert.equal(await p.getAttribute("#recovery-tool", "download"), "Kodofi-recovery.html");
+    await p.route(site + "recovery.html", route => route.fulfill({ contentType: "text/html", body: tool }));
+    await p.goto(site + "recovery.html");
+    assert(await p.isVisible("#blocked"));
+    assert.equal(await p.locator("textarea, input, button").count(), 0);
+  });
+});
+
+test("offline phrase confirmation, recovery, password change and import into a clean wallet", async () => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  const password = crypto.randomUUID();
+  let wallet;
+  try {
+    const p = await browser.newPage({ offline: true, viewport: { width: 320, height: 800 } });
+    p.setDefaultTimeout(8000);
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.name));
+    p.on("request", r => { if (!r.url().startsWith("file:")) errors.push("Unexpected request"); });
+    await p.goto(new URL("../dist/recovery.html", import.meta.url).href);
+    await p.click("#generate");
+    assert.equal(await p.locator("#words li").count(), 12);
+    await p.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    assert.equal(await p.locator("#words li").count(), 0);
+    await p.selectOption("#size", "24");
+    await p.click("#generate");
+    const words = (await p.locator("#words li").allTextContents()).join(" ");
+    assert.equal(words.split(" ").length, 24);
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await p.click("#recorded");
+    assert.equal(await p.locator("#words li").count(), 0);
+    await p.fill("#password", password);
+    await p.fill("#confirm", password);
+    await p.fill("#phrase", "invalid");
+    await p.click("#seal");
+    assert.match(await p.innerText("#error"), /spelling/);
+    assert(await p.isHidden("#ready"));
+    async function prepare() {
+      await p.click("#seal");
+      await p.waitForSelector("#download");
+      assert(await p.evaluate(() => Array.from(document.querySelectorAll("textarea, input")).every(i => !i.value)));
+      assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+      return p.locator("dd").allTextContents();
+    }
+    async function download() {
+      const waiting = p.waitForEvent("download");
+      await p.click("#download");
+      const buffer = await readFile(await (await waiting).path());
+      assert(!buffer.includes(words) && !buffer.includes(password));
+      return buffer;
+    }
+    await p.fill("#phrase", words);
+    const addresses = await prepare();
+    const buffer = await download();
+    await p.click("#reset");
+    await p.click("#restore");
+    await p.fill("#phrase", words);
+    await p.fill("#password", password);
+    await p.fill("#confirm", password);
+    assert.deepEqual(await prepare(), addresses);
+    await p.click("#reset");
+    await p.click("#change");
+    await p.setInputFiles("#source", { name: "backup.json", mimeType: "application/json", buffer });
+    const replacement = crypto.randomUUID();
+    await p.fill("#current", password);
+    await p.fill("#password", replacement);
+    await p.fill("#confirm", replacement);
+    assert.deepEqual(await prepare(), addresses);
+    wallet = { addresses, password: replacement, buffer: await download() };
+    assert(await p.evaluate(() => !localStorage.length && !sessionStorage.length));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+  await withProfile("chrome", 360, async p => {
+    await p.click("#net-connect");
+    await inspect(p, wallet, true);
+    await p.click("#local-save");
+    await p.waitForSelector("#local-use");
+  });
+});
+
 for (const [index, source] of names.entries()) {
   const target = names[(index + 1) % names.length];
   test("encrypted backup from " + source + " restores in fresh " + target + " profile only after confirmation", async () => {

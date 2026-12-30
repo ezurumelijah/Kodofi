@@ -44,6 +44,9 @@
 .wallet-secondary { color: var(--green); margin-top: 3px; }
 #wallet-dialog #wallet-message, #wallet-dialog .local-caution { padding: 12px 14px; border-radius: 12px; color: #754513; background: #fff3d7; }
 #local-options { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+#recovery-guide { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; font-size: 14px; }
+#recovery-guide summary, #recovery-tool { padding: 13px 0; color: var(--green); cursor: pointer; font-weight: 650; }
+#recovery-tool { display: inline-block; text-decoration: underline; }
 #local-form label, #local-approval label { display: block; margin: 14px 0 7px; font-size: 14px; }
 #local-form input, #local-approval input { width: 100%; border-radius: 10px; padding: 10px; font-size: 16px; border: 1px solid #cdd8d0; min-height: 44px; }
 #local-approval { text-align: left; }

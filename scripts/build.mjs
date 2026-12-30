@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { bundleRelay } from "./relay.mjs";
 
@@ -34,4 +35,17 @@ const page = html
     + license + "\n" + notices.join("\n") + "\n-->");
 await mkdir("dist", { recursive: true });
 await writeFile("dist/index.html", page);
+// Keep phrase handling out of the hosted wallet. The local tool has no relay,
+// external assets, network permissions or dynamically generated scripts.
+const [tool, script, ...extra] = await Promise.all([
+  readFile("recovery.html", "utf8"),
+  build({ entryPoints: ["src/recovery.ts"], write: false, target: "es2022", bundle: true }),
+  ...["@scure/bip32", "@scure/bip39", "micro-key-producer"].map(async name =>
+    name + "\n" + await readFile("node_modules/" + name + "/LICENSE", "utf8")),
+]);
+const code = script.outputFiles[0].text.replaceAll("</script", "<\\/script").replaceAll("\r\n", "\n");
+const hash = createHash("sha256").update(code).digest("base64");
+const credits = [license, ...notices, ...extra].join("\n").replaceAll("--", "- -");
+await writeFile("dist/recovery.html", tool.replace("SCRIPT_HASH", hash)
+  .replace("/* offline */", () => code) + "\n<!-- Copyright 2026 Kodofi contributors\n" + credits + "\n-->");
 await bundleRelay();
