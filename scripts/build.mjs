@@ -1,5 +1,11 @@
 import { build } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { bundleRelay } from "./relay.mjs";
+
+const projectId = process.env.WALLETCONNECT_PROJECT_ID?.trim() ?? "";
+if (projectId && !/^[a-f0-9]{32}$/i.test(projectId)) {
+  throw new Error("WALLETCONNECT_PROJECT_ID must be a public 32-character hexadecimal Project ID.");
+}
 
 const [html, css, dashboard, payments, history, testnets, accounts, receive, wallet, js, license, ...notices] = await Promise.all([
   readFile("index.html", "utf8"),
@@ -11,7 +17,8 @@ const [html, css, dashboard, payments, history, testnets, accounts, receive, wal
   readFile("src/accounts.css", "utf8"),
   readFile("src/receive.css", "utf8"),
   readFile("src/wallet.css", "utf8"),
-  build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true }),
+  build({ entryPoints: ["src/app.ts"], write: false, target: "es2022", bundle: true,
+    define: { WALLETCONNECT_PROJECT_ID: JSON.stringify(projectId) } }),
   readFile("LICENSE", "utf8"),
   ...["uqr", "@scure/base", "@noble/hashes", "@solana/kit", "@wallet-standard/app",
     "@scure/btc-signer", "micro-eth-signer", "micro-packed", "@noble/curves", "@noble/ciphers"].map(async name =>
@@ -27,3 +34,4 @@ const page = html
     + license + "\n" + notices.join("\n") + "\n-->");
 await mkdir("dist", { recursive: true });
 await writeFile("dist/index.html", page);
+await bundleRelay();

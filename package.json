@@ -1,6 +1,6 @@
 {
   "name": "kodofi",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "license": "Apache-2.0",
   "description": "Multichain crypto wallet built with vanilla TypeScript, HTML and CSS. Manage encrypted accounts, connect MetaMask and send test BTC, ETH, SOL and USDC. Test networks only.",
   "private": true,
@@ -14,6 +14,11 @@
     "test:browser": "node --test test/*.browser.mjs",
     "build": "node scripts/build.mjs",
     "verify": "npm run check && npm test && npm run build"
+  },
+  "overrides": {
+    "@walletconnect/core": {
+      "es-toolkit": "1.53.1"
+    }
   },
   "devDependencies": {
     "@types/node": "22.20.8",
@@ -31,6 +36,7 @@
     "@solana/wallet-standard-features": "1.5.0",
     "@wallet-standard/app": "1.1.1",
     "@wallet-standard/features": "1.1.1",
+    "@walletconnect/sign-client": "2.26.2",
     "jsqr": "1.4.0",
     "micro-eth-signer": "0.21.0",
     "uqr": "0.1.2"

@@ -1,0 +1,173 @@
+import { hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
+import { decodeUsdc } from "./usdc.ts";
+import type { Connection, Ethereum } from "./wallets.ts";
+
+export const network = "eip155:" + BigInt(sepoliaId);
+export const proposal = { optionalNamespaces: { eip155: {
+  chains: [network], methods: ["eth_sendTransaction"], events: ["chainChanged", "accountsChanged"],
+} } };
+
+type Namespace = { accounts: string[]; methods: string[] };
+type Session = {
+  topic: string; expiry: number; namespaces: Record<string, Namespace>;
+  peer: { metadata: { name: string } };
+};
+type Changes = {
+  session_delete: { topic: string };
+  session_expire: { topic: string };
+  session_event: { topic: string; params: { chainId: string; event: { name: string; data: unknown } } };
+  session_update: { topic: string; params: { namespaces: Session["namespaces"] } };
+};
+export interface PairingClient {
+  connect(options: typeof proposal): Promise<{ uri?: string | undefined; approval(): Promise<Session> }>;
+  session: { get(topic: string): Session };
+  request(options: { topic: string; chainId: string; request: { method: string; params: unknown[] } }): Promise<unknown>;
+  disconnect(options: { topic: string; reason: { code: number; message: string } }): Promise<void>;
+  core: { pairing: { disconnect(options: { topic: string }): Promise<void> } };
+  on<K extends keyof Changes>(event: K, listener: (args: Changes[K]) => void): void;
+  off<K extends keyof Changes>(event: K, listener: (args: Changes[K]) => void): void;
+}
+
+export class PairingError extends Error {}
+
+export function pairingDetails(uri: string) {
+  const match = /^wc:([0-9a-f]{64})@2\?([^#\s]+)$/i.exec(uri);
+  if (!match || uri.length > 1024) throw new PairingError("Invalid WalletConnect code. Try again.");
+  const params = new URLSearchParams(match[2]);
+  const expiry = Number(params.get("expiryTimestamp")) * 1000;
+  if (params.get("relay-protocol") !== "irn" || !/^[a-f0-9]{64}$/i.test(params.get("symKey") ?? "") ||
+    !Number.isSafeInteger(expiry) || expiry <= Date.now()) throw new PairingError("Pairing code expired or invalid. Try again.");
+  return { topic: match[1]!, expiry };
+}
+
+function permitted(namespaces: Session["namespaces"]) {
+  const ns = namespaces[network] ?? namespaces.eip155;
+  const prefix = network + ":";
+  if (ns?.methods.includes("eth_sendTransaction")) {
+    const entry = ns.accounts.find(a => a.startsWith(prefix));
+    if (entry && !/^0x0{40}$/i.test(entry.slice(prefix.length))) {
+      return publicId("sepolia", "address", entry.slice(prefix.length));
+    }
+  }
+  throw new PairingError("Enable Sepolia in your wallet and approve a test account with permission to send transactions.");
+}
+
+function checkTransaction(params: unknown[], address: string) {
+  const tx = object(params[0]);
+  const token = decodeUsdc(tx.to, tx.data);
+  if (params.length !== 1 || tx.chainId !== sepoliaId || tx.from !== address || tx.type !== "0x2" ||
+    typeof tx.to !== "string" || Object.keys(tx).length !== (token ? 9 : 8) ||
+    hex(tx.gas) < 21000n || hex(tx.maxFeePerGas) < hex(tx.maxPriorityFeePerGas) ||
+    (token ? token.value < 1n || hex(tx.value) !== 0n : "data" in tx || hex(tx.value) < 1n)) {
+    throw new Error("Unsupported WalletConnect request.");
+  }
+  const recipient = publicId("sepolia", "address", token?.to ?? tx.to);
+  if (/^0x0{40}$/i.test(recipient) || recipient.toLowerCase() === address.toLowerCase()) throw new Error("Invalid recipient.");
+}
+
+function endSession(client: PairingClient, topic: string) {
+  void client.disconnect({ topic, reason: { code: 6000, message: "User disconnected." } }).catch(() => {});
+}
+
+// Separate the relay from balance and fee checks. Only the final reviewed
+// Sepolia transaction can reach a wallet. Never forward an arbitrary method.
+function pairedWallet(client: PairingClient, initial: Session, changed: () => void, read: typeof fetch): Connection {
+  const topic = initial.topic;
+  const address = permitted(initial.namespaces);
+  const lifetime = new AbortController();
+  const expiry = Math.min(initial.expiry * 1000, Date.now() + 60 * 60_000);
+  if (!Number.isSafeInteger(initial.expiry) || expiry <= Date.now()) throw new PairingError("Session expired. Pair again.");
+  const name = initial.peer.metadata.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 40) || "Wallet";
+  const same = (value: unknown) => typeof value === "string" && value.toLowerCase() === address.toLowerCase();
+  const expired = () => finish(true);
+  const timer = setTimeout(expired, expiry - Date.now());
+  const deleted = (event: Changes["session_delete"]) => { if (event.topic === topic) finish(true, false); };
+  const updated = (event: Changes["session_update"]) => {
+    if (event.topic !== topic) return;
+    try { if (same(permitted(event.params.namespaces))) return; } catch { /* Access revoked. */ }
+    finish(true);
+  };
+  const event = ({ topic: id, params }: Changes["session_event"]) => {
+    if (id !== topic) return;
+    const { name, data } = params.event;
+    const wrongChain = name === "chainChanged" && data !== sepoliaId && data !== Number(sepoliaId) && data !== String(Number(sepoliaId));
+    const wrongAccount = name === "accountsChanged" && (!Array.isArray(data) || !same(data[0]));
+    if (wrongChain || wrongAccount) finish(true);
+  };
+  client.on("session_delete", deleted);
+  client.on("session_expire", deleted);
+  client.on("session_event", event);
+  client.on("session_update", updated);
+  function finish(notify: boolean, remote = true) {
+    if (lifetime.signal.aborted) return;
+    clearTimeout(timer);
+    lifetime.abort();
+    client.off("session_delete", deleted);
+    client.off("session_expire", deleted);
+    client.off("session_event", event);
+    client.off("session_update", updated);
+    if (remote) endSession(client, topic);
+    if (notify) changed();
+  }
+  function active() {
+    lifetime.signal.throwIfAborted();
+    try {
+      const session = client.session.get(topic);
+      if (session.expiry * 1000 > Date.now() && expiry > Date.now() && same(permitted(session.namespaces))) return;
+    } catch { /* A suspended browser may have missed a session event. */ }
+    finish(true);
+    throw new PairingError("Wallet permission changed. Pair again.");
+  }
+  const ethereum: Ethereum = {
+    on() {}, removeListener() {},
+    async request({ method, params = [] }) {
+      active();
+      if (method === "eth_accounts") return [address];
+      if (method === "eth_chainId") return sepoliaId;
+      if (method === "eth_sendTransaction") {
+        checkTransaction(params, address);
+        return client.request({ topic, chainId: network, request: { method, params } });
+      }
+      if (!["eth_getBalance", "eth_call", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
+        throw new Error("Unsupported WalletConnect method.");
+      }
+      const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]);
+      const { rpc } = await networkClient("sepolia", signal, read);
+      active();
+      return rpc(method, params);
+    },
+  };
+  return { address, ethereum, paired: { name, expiry }, release: () => finish(false) };
+}
+
+export async function pair(client: PairingClient, signal: AbortSignal, display: (uri: string, expires: number) => void,
+  changed: () => void, read = fetch): Promise<Connection> {
+  signal.throwIfAborted();
+  const { uri, approval } = await client.connect(proposal);
+  const result = approval();
+  let details: ReturnType<typeof pairingDetails> | undefined;
+  let abandoned = false;
+  function cancel() {
+    if (abandoned) return;
+    abandoned = true;
+    if (details) void client.core.pairing.disconnect({ topic: details.topic }).catch(() => {});
+  }
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    if (!uri) throw new PairingError("No pairing code received. Try again.");
+    details = pairingDetails(uri);
+    signal.throwIfAborted();
+    display(uri, details.expiry);
+    const session = await result;
+    signal.throwIfAborted();
+    if (Date.now() >= details.expiry) throw new PairingError("Pairing code expired. Try again.");
+    return pairedWallet(client, session, changed, read);
+  } catch (error) {
+    cancel();
+    // Closing the dialog does not dismiss an approval already shown on a phone.
+    void result.then(session => endSession(client, session.topic), () => {});
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}

@@ -39,6 +39,7 @@ export type LocalApproval = {
 export type Connection = {
   address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
   local?: LocalApproval; account?: number;
+  paired?: { name: string; expiry: number };
 };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
