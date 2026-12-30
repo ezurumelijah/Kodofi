@@ -1,0 +1,139 @@
+import { assets, quantityOf, valueInCents, type Asset, type Changes, type Ticker } from "./portfolio.ts";
+import type { Balance } from "./transfer.ts";
+
+export const networks = {
+  BTC: { label: "Bitcoin", fee: 1200n },
+  ETH: { label: "Ethereum", fee: 650_000_000_000_000n },
+  SOL: { label: "Solana", fee: 5000n },
+  AVAX: { label: "Avalanche C-Chain", fee: 1_000_000_000_000_000n },
+} as const;
+export type Network = keyof typeof networks;
+export const routes: Record<Ticker, readonly Network[]> = {
+  BTC: ["BTC"], ETH: ["ETH"], SOL: ["SOL"], AVAX: ["AVAX"], USDC: ["SOL", "ETH", "AVAX"],
+};
+
+export function assetFor(symbol: string): Asset {
+  const asset = assets.find(a => a.symbol === symbol);
+  if (!asset) throw new Error("Choose an asset in this wallet.");
+  return asset;
+}
+
+export function parseAmount(input: string, asset: Asset): bigint {
+  const text = input.trim();
+  if (text.length > 40 || !/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) {
+    throw new Error("Enter a decimal amount without commas.");
+  }
+  const [whole, fraction = ""] = text.split(".");
+  if (fraction.length > asset.decimals) {
+    throw new Error(asset.symbol + " supports up to " + asset.decimals + " decimal places.");
+  }
+  const units = BigInt(whole + fraction.padEnd(asset.decimals, "0"));
+  if (units === 0n) throw new Error("Enter an amount greater than zero.");
+  if (valueInCents(units, asset.decimals, asset.price) > 100_000_000n) {
+    throw new Error("Keep each demo transfer within $1,000,000.");
+  }
+  return units;
+}
+
+// Only fictional Kodofi addresses can cross this boundary. No real chain
+// endpoints, keys, address formats or payment URLs are accepted.
+export function address(asset: Asset, network: Network, account: string) {
+  if (!routes[asset.symbol].includes(network)) throw new Error("Choose a supported network.");
+  if (!/^[A-F0-9]{8}$/.test(account)) throw new Error("Invalid demo account.");
+  return ["KODO", asset.symbol, network, account].join("-");
+}
+
+export function readRequest(text: string) {
+  const match = /^KODO-([A-Z]+)-([A-Z]+)-([0-9A-F]{8})(?:\?amount=([0-9.]+))?$/.exec(text.trim());
+  if (!match) throw new Error("Use a Kodofi demo address or choose the sample recipient.");
+  const asset = assetFor(match[1]!);
+  const network = match[2] as Network;
+  const recipient = address(asset, network, match[3]!);
+  const amount = match[4] ?? "";
+  if (amount) parseAmount(amount, asset);
+  return { asset, network, recipient, amount };
+}
+
+export type Draft = Readonly<{
+  direction: "send" | "receive";
+  symbol: Ticker;
+  network: Network;
+  recipient: string;
+  amount: string;
+}>;
+
+export type Payment = Readonly<{
+  id: number;
+  draft: Draft;
+  amount: bigint;
+  fee: bigint;
+  remaining: bigint;
+  usd: bigint;
+  feeUsd: bigint;
+}>;
+
+export type Session = Readonly<{
+  account: string;
+  changes: Changes;
+  entries: readonly Payment[];
+}>;
+
+export function startSession(account: string): Session {
+  return { account, changes: {}, entries: [] };
+}
+
+export function spendable(asset: Asset, network: Network, session: Session, receipt: Balance) {
+  const available = quantityOf(asset, { available: receipt.available, changes: session.changes });
+  const max = available - (asset.symbol === network ? networks[network].fee : 0n);
+  return max < 0n ? 0n : max;
+}
+
+export function review(draft: Draft, session: Session, receipt: Balance): Payment {
+  const { symbol, network, direction } = draft;
+  const asset = assetFor(symbol);
+  const mine = address(asset, network, session.account);
+  const request = readRequest(draft.recipient);
+  if (symbol !== request.asset.symbol) throw new Error("The address is for a different asset.");
+  if (network !== request.network) throw new Error("The address is for " + networks[request.network].label + ".");
+  if (direction === "send" && request.recipient === mine) throw new Error("This is your own demo address.");
+  if (direction === "receive" && request.recipient !== mine) throw new Error("Use your own receive address.");
+  if (receipt.stale || receipt.status === "Review") {
+    throw new Error("Resume the transfer simulator until balances are current.");
+  }
+  const amount = parseAmount(draft.amount, asset);
+  if (request.amount && parseAmount(request.amount, asset) !== amount) {
+    throw new Error("The requested amount differs from your entry.");
+  }
+  const fee = direction === "send" ? networks[network].fee : 0n;
+  const wallet = { available: receipt.available, changes: session.changes };
+  const available = quantityOf(asset, wallet);
+  const native = assetFor(network);
+  const remaining = direction === "receive" ? available + amount
+    : available - amount - (symbol === network ? fee : 0n);
+  if (remaining < 0n) throw new Error("Insufficient " + symbol + " after fees. Try Max or a smaller amount.");
+  if (fee > quantityOf(native, wallet)) throw new Error("Insufficient " + network + " for the fee. Choose another network.");
+  return {
+    id: session.entries.length + 1, draft: { ...draft, recipient: request.recipient },
+    amount, fee, remaining, usd: valueInCents(amount, asset.decimals, asset.price),
+    feeUsd: valueInCents(fee, native.decimals, native.price),
+  };
+}
+
+export function confirm(payment: Payment, session: Session, receipt: Balance): Session {
+  // Confirm only the next reviewed entry. A repeat click cannot post it again.
+  if (payment.id <= session.entries.length) return session;
+  const current = review(payment.draft, session, receipt);
+  if (payment.id !== current.id || payment.remaining !== current.remaining ||
+      payment.fee !== current.fee || payment.amount !== current.amount) {
+    throw new Error("Balances changed. Review this transfer again.");
+  }
+  const { symbol, direction, network } = current.draft;
+  const changes = { ...session.changes };
+  changes[symbol] = (changes[symbol] ?? 0n) + (direction === "send" ? -current.amount : current.amount);
+  changes[network] = (changes[network] ?? 0n) - current.fee;
+  return { ...session, changes, entries: [...session.entries, current] };
+}
+
+export function canReplay(session: Session, next: Balance) {
+  return next.available + (session.changes.USDC ?? 0n) >= 0n;
+}

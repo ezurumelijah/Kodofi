@@ -22,6 +22,9 @@ export const assets = [
 ] as const;
 
 export type Asset = typeof assets[number];
+export type Ticker = Asset["symbol"];
+export type Changes = Partial<Record<Ticker, bigint>>;
+type Wallet = Pick<Balance, "available"> & { changes?: Changes };
 export type Point = { time: number; cents: bigint };
 export type Holding = {
   asset: Asset;
@@ -116,9 +119,14 @@ export function quote(asset: Asset, ago: number): bigint {
   return (asset.price * BigInt(10000 + bps) + 5000n) / 10000n;
 }
 
-export function portfolio(balance: Pick<Balance, "available">) {
+export function quantityOf(asset: Asset, wallet: Wallet) {
+  const initial = asset.symbol === "USDC" ? wallet.available : asset.balance;
+  return initial + (wallet.changes?.[asset.symbol] ?? 0n);
+}
+
+export function portfolio(balance: Wallet) {
   const positions = assets.map(asset => {
-    const quantity = asset.symbol === "USDC" ? balance.available : asset.balance;
+    const quantity = quantityOf(asset, balance);
     return {
       asset, quantity,
       value: valueInCents(quantity, asset.decimals, asset.price),
@@ -126,9 +134,10 @@ export function portfolio(balance: Pick<Balance, "available">) {
     };
   });
   const values = positions.map(p => p.value);
-  const shares = weights(values);
+  const total = values.reduce((sum, value) => sum + value, 0n);
+  const shares = total === 0n ? values.map(() => 0) : weights(values);
   return {
-    total: values.reduce((sum, value) => sum + value, 0n),
+    total,
     holdings: positions.map((p, i): Holding => ({ ...p, share: shares[i]! })),
   };
 }
@@ -143,11 +152,10 @@ export function history(period: Period, sample: (hoursAgo: number) => bigint): P
   return points;
 }
 
-// The simulator changes only the final observation. Prior points always
-// represent the opening inventory, so a deposit never rewrites the past.
-export function balanceHistory(period: Period, balance: Pick<Balance, "available">) {
+// Session transfers change only the final observation.
+export function balanceHistory(period: Period, balance: Wallet) {
   return history(period, ago => assets.reduce((sum, asset) => {
-    const amount = ago === 0 && asset.symbol === "USDC" ? balance.available : asset.balance;
+    const amount = ago === 0 ? quantityOf(asset, balance) : asset.balance;
     return sum + valueInCents(amount, asset.decimals, quote(asset, ago));
   }, 0n));
 }
