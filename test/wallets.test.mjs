@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { connect, connectionMessage } from "../src/wallets.ts";
+import { chains, sepoliaId } from "../src/testnets.ts";
+
+test("Ethereum checks Sepolia before and after the account prompt and releases listeners", async () => {
+  const methods = [];
+  let changed = 0;
+  const ethereum = Object.assign(new EventEmitter(), {
+    request: async ({ method }) => {
+      methods.push(method);
+      return method === "eth_chainId" ? sepoliaId : [chains.sepolia.address];
+    },
+  });
+  const session = await connect("sepolia", { ethereum }, () => changed++);
+  assert.equal(session.address, chains.sepolia.address);
+  assert.deepEqual(methods, ["eth_chainId", "eth_requestAccounts", "eth_chainId"]);
+  ethereum.emit("chainChanged", "0x1");
+  ethereum.emit("accountsChanged", []);
+  assert.equal(changed, 1);
+  assert.deepEqual(ethereum.eventNames(), []);
+});
+
+test("an Ethereum switch during consent or a mainnet wallet stops the connection", async () => {
+  for (const results of [["0x1"], [sepoliaId, [chains.sepolia.address], "0x1"]]) {
+    const ethereum = { request: async () => results.shift() };
+    await assert.rejects(connect("sepolia", { ethereum }, assert.fail), /Select Sepolia/);
+    assert.equal(results.length, 0);
+  }
+});
+
+test("Phantom supplies a public key and changing accounts detaches this view", async () => {
+  let changed = 0;
+  const solana = Object.assign(new EventEmitter(), {
+    connect: async () => ({ publicKey: { toString: () => chains.devnet.address } }),
+  });
+  const session = await connect("devnet", { phantom: { solana } }, () => changed++);
+  assert.equal(session.address, chains.devnet.address);
+  solana.emit("accountChanged", null);
+  assert.equal(changed, 1);
+  assert.deepEqual(solana.eventNames(), []);
+});
+
+test("UniSat must report Signet even if the account uses a shared test prefix", async () => {
+  let name = "BITCOIN_TESTNET";
+  const unisat = Object.assign(new EventEmitter(), {
+    requestAccounts: async () => [chains.signet.address],
+    getChain: async () => ({ enum: name }),
+  });
+  await assert.rejects(connect("signet", { unisat }, assert.fail), /Select Signet/);
+  name = "BITCOIN_SIGNET";
+  const active = await connect("signet", { unisat }, assert.fail);
+  assert.equal(active.address, chains.signet.address);
+  active.release();
+  unisat.emit("networkChanged");
+  assert.deepEqual(unisat.eventNames(), []);
+});
+
+test("missing wallets and rejected permissions leave public lookup available", async () => {
+  for (const key of Object.keys(chains)) await assert.rejects(connect(key, {}, assert.fail), /paste a public address/);
+  assert.match(connectionMessage({ code: 4001 }), /declined/);
+});
