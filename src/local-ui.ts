@@ -88,9 +88,9 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     message();
     ready.hidden = false;
     addresses.replaceChildren();
-    for (const key of Object.keys(chains) as Chain[]) {
+    for (const key of Object.keys(accounts) as (keyof Addresses)[]) {
       const net = chains[key];
-      const label = element("strong", "flex", net.name + " " + net.label);
+      const label = element("strong", "flex", key === "sepolia" ? "Ethereum Sepolia & BNB Smart Chain Testnet" : net.name + " " + net.label);
       label.prepend(icon(net.asset, "coin"));
       addresses.append(label, element("code", "", accounts[key]));
     }
@@ -149,7 +149,7 @@ export function setupLocal(chain: Chain, locked: () => void, selected: (session:
     form.hidden = false;
     title.textContent = submit.textContent = creating ? "Create test wallet" : restoring ? "Check backup" : "Unlock account " + account;
     find("#local-intro").textContent = creating
-      ? "Generate fresh Ethereum, Solana and Bitcoin test addresses in this browser. Choose a unique password of at least 12 characters."
+      ? "Generate an address shared by Ethereum and BNB testnets, plus Solana and Bitcoin test addresses in this browser. Choose a unique password of at least 12 characters."
       : restoring ? "Check your encrypted Kodofi JSON file and password on this device. Review the addresses before deciding whether to restore."
       : "Enter your Kodofi test wallet password to use " + chains[chain].label + ". Locks after 5 minutes of inactivity.";
     find("#local-caution").textContent = "Unaudited. Test funds only. Never enter a seed phrase. Recovery requires your backup and password. There is no password reset.";

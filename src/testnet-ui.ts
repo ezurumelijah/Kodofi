@@ -81,11 +81,11 @@ function track(hash: string, transfer: Transfer, uncertain: boolean) {
 
 function describeView() {
   const net = chains[chain];
-  const destination = net.name + " " + net.label;
+  const destination = chain === "bnb" ? "BNB Smart Chain Testnet" : net.name + " " + net.label;
   let title: string, intro: string;
   if (action === "send") {
     title = "Send crypto";
-    intro = "Send test " + net.asset + (chain === "signet" ? "" : " or USDC") + " on " + destination +
+    intro = "Send test " + net.asset + (chain === "signet" || chain === "bnb" ? "" : " or USDC") + " on " + destination +
       ". Review the recipient and fees before you sign.";
   } else if (action === "receive") {
     title = "Receive crypto";
@@ -95,12 +95,12 @@ function describeView() {
     intro = "Check a transfer on " + destination + " using its " + (chain === "devnet" ? "signature." : "transaction ID.");
   } else {
     title = "Wallet overview";
-    intro = "Manage test crypto on Ethereum, Solana and Bitcoin. Check balances or follow an address to see its activity.";
+    intro = "Check your balance, send or receive test crypto, or follow a public address.";
   }
   find("#wallet-heading").textContent = title;
   find("#wallet-intro").textContent = intro;
-  find("#token-link").hidden = find("#balances").hidden = action !== "lookup" || kind !== "address";
-  find("#portfolio-return").hidden = kind !== "tx";
+  find("#wallet-actions").hidden = find("#balances").hidden = action !== "lookup" || kind !== "address";
+  find("#wallet-return").hidden = action === "lookup" && kind === "address";
 }
 
 function connectionLabel() {
@@ -144,8 +144,8 @@ function reset(keepWallet = false) {
   find("#net-label").textContent = balance && connection ? "Connected address" : field;
   find("#net-output").textContent = net.label + (balance ? " balance" : " transaction");
   find("#net-source").textContent = net.service;
-  input.placeholder = balance ? { sepolia: "0x…", devnet: "Base58 public key", signet: "tb1…, m…, n… or 2…" }[chain]
-    : { sepolia: "0x followed by 64 hex digits", devnet: "Base58 signature", signet: "64 hex digits" }[chain];
+  input.placeholder = balance ? { bnb: "0x…", sepolia: "0x…", devnet: "Base58 public key", signet: "tb1…, m…, n… or 2…" }[chain]
+    : { bnb: "0x followed by 64 hex digits", sepolia: "0x followed by 64 hex digits", devnet: "Base58 signature", signet: "64 hex digits" }[chain];
   find("#net-help").textContent = !balance ? "Refresh to check for new confirmations."
     : chain === "signet" ? "Signet and Bitcoin testnet share address formats. Only Signet is queried."
     : "Only " + net.label + " is queried, even if the address also exists on mainnet.";
@@ -154,13 +154,14 @@ function reset(keepWallet = false) {
   connectButton.disabled = false;
   find("#net-extension").textContent = chain === "signet" && sending
     ? "Use a local Kodofi test wallet to send BTC on Signet."
-    : "Choose " + (chain === "sepolia" ? "MetaMask, WalletConnect" : chain === "devnet" ? "Phantom, Solflare, WalletConnect" : net.wallet)
+    : "Choose " + (chain === "sepolia" || chain === "bnb" ? "MetaMask, WalletConnect" : chain === "devnet" ? "Phantom, Solflare, WalletConnect" : net.wallet)
       + " or create a Kodofi test wallet.";
   const identifier = balance ? "public address" : chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = sending
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
       : chain === "devnet"
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
+      : chain === "bnb" ? "Use BNB Smart Chain Testnet (chain 97) only. BNB Chain checks network fees for local and WalletConnect transfers."
       : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
     : "Checking sends the " + identifier + " to " + net.service +
     (balance ? ". No signature is required." : ". Kodofi clears the lookup when you leave this view.");
@@ -168,7 +169,7 @@ function reset(keepWallet = false) {
 }
 
 function offerTokenBalance(id: string) {
-  if (chain === "signet") return;
+  if (chain === "signet" || chain === "bnb") return;
   const network = chain;
   const version = revision;
   const pending = controller = new AbortController();
@@ -201,7 +202,7 @@ function show(reading: Reading, id: string) {
     const prefix = reading.units % scale === 0n ? "" : "≈ ";
     value.textContent = (reading.units > 0n && rounded === 0n ? "< 0.000001" : prefix + quantityText(rounded, places)) + " " + net.asset;
     if (value.textContent.length > 16) value.className = "long-balance";
-    const base = { sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
+    const base = { bnb: "wei", sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
     offerTracking({ chain, address: id, balance: reading });
     offerTokenBalance(id);
@@ -370,7 +371,7 @@ connectButton.onclick = () => {
       attachSigner(session);
     } else {
       find("#net-label").textContent = "Connected address";
-      announce("Connected. Check your balance or follow this address to see its history.");
+      announce("Connected. Check your balance or follow this address to see its activity.");
     }
   }, pairingEnded);
 };
@@ -415,11 +416,11 @@ function verifyOnReturn() {
   const invalidate = () => {
     if (check.signal.aborted || session !== connection) return;
     reset();
-    announce("Could not verify this account on Sepolia. Unlock your wallet and reconnect.");
+    announce("Could not verify this account on " + chains[chain].label + ". Unlock your wallet and reconnect.");
   };
   const timeout = window.setTimeout(invalidate, 15_000);
   check.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
-  void checkEthereum(session.ethereum, session.address, check.signal)
+  void checkEthereum(session.ethereum, session.address, check.signal, chain === "bnb" ? "bnb" : "sepolia")
     .catch(invalidate).finally(() => clearTimeout(timeout));
 }
 document.addEventListener("visibilitychange", verifyOnReturn);
@@ -431,7 +432,7 @@ export function setupWalletViews(open: typeof openRecord) {
   setupUpdates(select);
 }
 
-export function showWalletView(view: WalletView, request?: RecordRequest, previous?: string) {
+export function showWalletView(view: WalletView, request?: RecordRequest) {
   const next = view === "#send" ? "send" : view === "#receive" ? "receive" : "lookup";
   const nextKind = view === "#transaction" ? "tx" : "address";
   const changingNetwork = request && request.network !== chain;
@@ -440,15 +441,9 @@ export function showWalletView(view: WalletView, request?: RecordRequest, previo
   action = next;
   kind = nextKind;
   reset(keep);
-  if (view === "#transaction") {
-    const back = find<HTMLAnchorElement>("#portfolio-return");
-    const fromWallet = previous === "#wallet";
-    back.href = fromWallet ? "#wallet" : "#history";
-    find("#portfolio-return span").textContent = fromWallet ? "Back to wallet" : "Back to history";
-    if (request?.transaction) {
-      tracking = request.tracking ?? null;
-      input.value = request.transaction;
-      void run();
-    }
+  if (view === "#transaction" && request?.transaction) {
+    tracking = request.tracking ?? null;
+    input.value = request.transaction;
+    void run();
   }
 }

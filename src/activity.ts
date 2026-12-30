@@ -1,7 +1,7 @@
-import { chains, count, networkClient, object, publicId, reader, type Chain } from "./testnets.ts";
+import { chains, count, hex, networkClient, object, publicId, reader, type Chain } from "./testnets.ts";
 
 export const activityLimit = 10;
-export const providers = { sepolia: "Blockscout", devnet: "Solana RPC", signet: "Blockstream" } as const;
+export const providers = { sepolia: "Blockscout", devnet: "Solana RPC", signet: "Blockstream", bnb: "BNB Chain" } as const;
 const sepoliaGenesis = "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9";
 
 export type Entry = Readonly<{
@@ -98,9 +98,45 @@ function bitcoin(data: unknown, address: string): Entry {
   };
 }
 
+// The BSC public RPC has no address index. Read a bounded window of blocks,
+// then verify the matching transactions against their receipts.
+async function bnbActivity(address: string, signal: AbortSignal, request: typeof fetch): Promise<Entry[]> {
+  const { rpc, read } = await networkClient("bnb", signal, request);
+  const tip = count(Number(hex(await rpc("eth_blockNumber"))));
+  const owner = address.toLowerCase();
+  const heights = Array.from({ length: Math.min(32, tip + 1) }, (_, i) => tip - i);
+  const batch = heights.map((n, i) => ({ jsonrpc: "2.0", id: i + 1, method: "eth_getBlockByNumber",
+    params: ["0x" + n.toString(16), true] }));
+  const data = await (await read("", JSON.stringify(batch)))!.json();
+  check(Array.isArray(data) && data.length === heights.length);
+  const rows: Entry[] = [];
+  for (const [i, height] of heights.entries()) {
+    const reply = data.find(item => item?.id === i + 1);
+    check(reply?.jsonrpc === "2.0" && !reply.error);
+    const block = object(reply.result);
+    check(hex(block.number) === BigInt(height) && Array.isArray(block.transactions));
+    for (const tx of block.transactions) {
+      if (tx.from?.toLowerCase() !== owner && tx.to?.toLowerCase() !== owner) continue;
+      const id = identifier("bnb", tx.hash);
+      const receipt = object(await rpc("eth_getTransactionReceipt", [id]));
+      check(receipt.transactionHash === id && receipt.blockHash === block.hash && receipt.blockNumber === block.number &&
+        tx.blockHash === block.hash && (receipt.status === "0x0" || receipt.status === "0x1"));
+      const amount = hex(tx.value);
+      const failed = receipt.status === "0x0";
+      const action = failed || amount === 0n ? "Contract" : tx.from === tx.to ? "Self" :
+        tx.from.toLowerCase() === owner ? "Sent" : "Received";
+      rows.push({ chain: "bnb", id, time: timestamp(Number(hex(block.timestamp))), height, action,
+        status: failed ? "Failed" : "Confirmed", ...(!failed && amount > 0n ? { amount } : {}) });
+      if (rows.length === activityLimit) return rows;
+    }
+  }
+  return rows;
+}
+
 export async function recentActivity(chain: Chain, input: string, signal: AbortSignal,
   request: typeof fetch = fetch): Promise<Entry[]> {
   const address = publicId(chain, "address", input);
+  if (chain === "bnb") return bnbActivity(address, signal, request);
   let records: unknown;
   if (chain === "sepolia") {
     const read = reader(chains.sepolia.explorer + "/api/v2", providers.sepolia, signal, request);

@@ -15,7 +15,7 @@ export function checkedContact(chain: Chain, name: string, value: string): Conta
 
 export function addContact(chain: Chain, contacts: Contact[], name: string, value: string) {
   const contact = checkedContact(chain, name, value);
-  const key = (value: string) => chain === "sepolia" ? value.toLowerCase() : value;
+  const key = (value: string) => chain === "sepolia" || chain === "bnb" ? value.toLowerCase() : value;
   if (contacts.some(c => key(c.address) === key(contact.address))) throw new Error("This address is already saved.");
   if (contacts.some(c => c.name.toLowerCase() === contact.name.toLowerCase())) throw new Error("Choose another name on this network.");
   return [...contacts, contact];

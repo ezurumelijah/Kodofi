@@ -5,9 +5,13 @@ main .page-heading h1 { font-size: clamp(28px, 3vw, 36px); text-wrap: balance; }
 main h1:focus, #accounts-title:focus { outline: none; }
 .page-intro { margin: 0 0 24px; max-width: 82ch; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .network-label { margin: 0 0 12px; font-size: 17px; }
-#token-link, #portfolio-return, .back-link { width: fit-content; color: var(--green); min-height: 44px; gap: 6px; }
-#token-link { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 10px 16px; }
-#token-link:hover { text-decoration: none; border-color: var(--green); }
+#wallet-return, .back-link { width: fit-content; color: var(--green); min-height: 44px; gap: 6px; }
+#wallet-actions { display: flex; gap: 10px; margin: -5px 0 26px; }
+#wallet-actions a { min-height: 46px; padding: 10px 22px; border: 1px solid var(--line); border-radius: 13px; gap: 8px; font-size: 15px; background: white; color: var(--ink); }
+#wallet-actions #net-send { background: var(--ink); color: white; border-color: var(--ink); }
+#wallet-actions #net-send .icon { color: var(--lime); }
+#wallet-actions #net-receive { background: var(--lime); border-color: var(--lime); }
+#wallet-actions a:hover { text-decoration: none; box-shadow: 0 0 0 2px var(--green); }
 .back-link { margin-top: 18px; }
 #tokens .page-heading { margin-top: 8px; }
 #tokens .position-card { margin-top: 0; }
@@ -19,7 +23,7 @@ main h1:focus, #accounts-title:focus { outline: none; }
 #net-lookup:has(#net-value.placeholder) #net-reading { min-height: 100px; }
 
 .networks, .testnet-panels { display: grid; gap: 16px; }
-.networks { grid-template-columns: repeat(3, 1fr); margin-bottom: 20px; }
+.networks { grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: 20px; }
 .networks button { text-align: left; justify-content: flex-start; gap: 13px; font-size: 17px; letter-spacing: -.02em; background: white; padding: 19px 22px; border-radius: 17px; border: 1px solid var(--line); }
 .networks button:hover { background: #fafff6; }
 .networks small { display: block; margin-top: 3px; font-size: 13px; font-weight: 450; color: var(--muted); letter-spacing: normal; }
@@ -94,6 +98,8 @@ main h1:focus, #accounts-title:focus { outline: none; }
   #sepolia-review .row { flex-wrap: wrap; }
 }
 @media (min-width: 791px) and (max-width: 1080px) {
+  .networks button { padding: 15px 10px; font-size: 15px; gap: 7px; }
+  .networks .coin { width: 28px; height: 28px; }
   .views { gap: 18px; }
   .mast { gap: 24px; }
   .links { gap: 12px; }
@@ -104,10 +110,12 @@ main h1:focus, #accounts-title:focus { outline: none; }
   .views .icon { display: none; }
 }
 @media (max-width: 790px) {
+  #wallet-actions { gap: 7px; margin: 0 0 20px; }
+  #wallet-actions a { flex: 1 0 auto; padding: 10px 6px; font-size: 14px; gap: 5px; }
   .views { justify-content: space-between; gap: 8px; }
   .testnet-panels { grid-template-columns: minmax(0, 1fr); }
   .testnet-panels section { padding: 20px; border-radius: 18px; }
-  .networks { gap: 9px; margin-bottom: 15px; }
+  .networks { gap: 6px; margin-bottom: 15px; }
   .networks button { padding: 14px 4px; flex-direction: column; gap: 7px; text-align: center; border-radius: 14px; font-size: 14px; }
   .networks button::after { display: none; }
   .networks .coin { width: 30px; height: 30px; }
@@ -123,18 +131,21 @@ main h1:focus, #accounts-title:focus { outline: none; }
   main .page-heading h1 { font-size: clamp(22px, 6.4vw, 26px); }
   .page-intro { font-size: 14px; margin-bottom: 17px; }
   .network-label { font-size: 15px; margin-bottom: 9px; }
-  #token-link, #portfolio-return { font-size: 13px; padding: 8px 9px; min-height: 40px; }
-  #token-link .icon, #portfolio-return .icon { display: none; }
+  #wallet-return { font-size: 13px; padding: 8px 0; }
+  #wallet-return .icon { display: none; }
   .views .icon { display: none; }
   .links { gap: 7px; }
   .demo-badge { font-size: 11px; padding: 5px 8px; }
   footer.wrap { gap: 12px; }
 }
 @media (max-width: 380px) {
+  .networks button { padding: 11px 2px; font-size: 12px; }
+  .networks small { font-size: 11px; }
+  #wallet-actions a { font-size: 13px; padding: 9px 4px; gap: 3px; }
+  #wallet-actions .icon { width: 16px; height: 16px; }
   .testnet-panels section { padding: 15px; }
   .links .source { display: none; }
   main .page-heading h1 { font-size: 22px; }
-  #portfolio-return { padding-inline: 0; }
   #net-form .row { margin-top: 15px; }
   .net-result h2 { font-size: 16px; }
   #net-source { padding: 6px 9px; }

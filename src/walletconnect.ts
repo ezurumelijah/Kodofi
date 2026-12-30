@@ -1,13 +1,15 @@
 import { base58, base64 } from "@scure/base";
 import { getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
-import { chains, devnetGenesis, hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
+import { chains, devnetGenesis, hex, networkClient, object, publicId, evmIds, type EvmChain, sepoliaId } from "./testnets.ts";
 import { decodeUsdc } from "./usdc.ts";
 import type { Connection, Ethereum } from "./wallets.ts";
 
 export const network = "eip155:" + BigInt(sepoliaId);
-export const proposal = { optionalNamespaces: { eip155: {
-  chains: [network], methods: ["eth_sendTransaction"], events: ["chainChanged", "accountsChanged"],
-} } };
+const evmNetwork = (chain: EvmChain) => "eip155:" + BigInt(evmIds[chain]);
+const evmProposal = (chain: EvmChain) => ({ optionalNamespaces: { eip155: {
+  chains: [evmNetwork(chain)], methods: ["eth_sendTransaction"], events: ["chainChanged", "accountsChanged"],
+} } });
+export const proposal = evmProposal("sepolia");
 export const solanaNetwork = "solana:" + devnetGenesis.slice(0, 32);
 export const solanaProposal = { optionalNamespaces: { solana: {
   chains: [solanaNetwork], methods: ["solana_signTransaction"], events: ["chainChanged", "accountsChanged"],
@@ -51,7 +53,7 @@ export function pairingDetails(uri: string) {
 
 function permitted(chain: PairingChain, namespaces: Session["namespaces"]) {
   const solana = chain === "devnet";
-  const id = solana ? solanaNetwork : network;
+  const id = solana ? solanaNetwork : evmNetwork(chain);
   const ns = namespaces[id] ?? namespaces[solana ? "solana" : "eip155"];
   const prefix = id + ":";
   if (ns?.methods.includes(solana ? "solana_signTransaction" : "eth_sendTransaction")) {
@@ -64,16 +66,16 @@ function permitted(chain: PairingChain, namespaces: Session["namespaces"]) {
   throw new PairingError("Enable " + chains[chain].label + " in your wallet and approve a test account that supports transactions.");
 }
 
-function checkTransaction(params: unknown[], address: string) {
+function checkTransaction(params: unknown[], address: string, chain: EvmChain) {
   const tx = object(params[0]);
-  const token = decodeUsdc(tx.to, tx.data);
-  if (params.length !== 1 || tx.chainId !== sepoliaId || tx.from !== address || tx.type !== "0x2" ||
+  const token = chain === "sepolia" ? decodeUsdc(tx.to, tx.data) : undefined;
+  if (params.length !== 1 || tx.chainId !== evmIds[chain] || tx.from !== address || tx.type !== "0x2" ||
     typeof tx.to !== "string" || Object.keys(tx).length !== (token ? 9 : 8) ||
     hex(tx.gas) < 21000n || hex(tx.maxFeePerGas) < hex(tx.maxPriorityFeePerGas) ||
     (token ? token.value < 1n || hex(tx.value) !== 0n : "data" in tx || hex(tx.value) < 1n)) {
     throw new Error("Unsupported WalletConnect request.");
   }
-  const recipient = publicId("sepolia", "address", token?.to ?? tx.to);
+  const recipient = publicId(chain, "address", token?.to ?? tx.to);
   if (/^0x0{40}$/i.test(recipient) || recipient.toLowerCase() === address.toLowerCase()) throw new Error("Invalid recipient.");
 }
 
@@ -125,7 +127,7 @@ function pairedWallet(client: PairingClient, chain: PairingChain, initial: Sessi
     const { name, data } = params.event;
     const wrongChain = name === "chainChanged" && (chain === "devnet"
       ? data !== solanaNetwork && data !== solanaNetwork.slice(7)
-      : data !== sepoliaId && data !== Number(sepoliaId) && data !== String(Number(sepoliaId)));
+      : data !== evmIds[chain] && data !== Number(evmIds[chain]) && data !== String(Number(evmIds[chain])));
     const wrongAccount = name === "accountsChanged" && (!Array.isArray(data) || !same(data[0]));
     if (wrongChain || wrongAccount) finish(true);
   };
@@ -174,16 +176,16 @@ function pairedWallet(client: PairingClient, chain: PairingChain, initial: Sessi
     async request({ method, params = [] }) {
       active();
       if (method === "eth_accounts") return [address];
-      if (method === "eth_chainId") return sepoliaId;
+      if (method === "eth_chainId") return evmIds[chain];
       if (method === "eth_sendTransaction") {
-        checkTransaction(params, address);
-        return client.request({ topic, chainId: network, request: { method, params } });
+        checkTransaction(params, address, chain);
+        return client.request({ topic, chainId: evmNetwork(chain), request: { method, params } });
       }
       if (!["eth_getBalance", "eth_call", "eth_getCode", "eth_estimateGas", "eth_feeHistory", "eth_maxPriorityFeePerGas"].includes(method)) {
         throw new Error("Unsupported WalletConnect method.");
       }
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]);
-      const { rpc } = await networkClient("sepolia", signal, read);
+      const { rpc } = await networkClient(chain, signal, read);
       active();
       return rpc(method, params);
     },
@@ -194,7 +196,7 @@ function pairedWallet(client: PairingClient, chain: PairingChain, initial: Sessi
 export async function pair(client: PairingClient, chain: PairingChain, signal: AbortSignal, display: (uri: string, expires: number) => void,
   changed: () => void, read = fetch): Promise<Connection> {
   signal.throwIfAborted();
-  const { uri, approval } = await client.connect(chain === "devnet" ? solanaProposal : proposal);
+  const { uri, approval } = await client.connect(chain === "devnet" ? solanaProposal : evmProposal(chain));
   const result = approval();
   let details: ReturnType<typeof pairingDetails> | undefined;
   let closed = false;

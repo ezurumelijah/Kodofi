@@ -2,7 +2,7 @@ import { examples } from "./addresses.ts";
 import { feeLimits } from "./safety.ts";
 import { assetFor, parseAmount } from "./payments.ts";
 import { quantityText } from "./portfolio.ts";
-import { chains, hex, publicId, sepoliaId } from "./testnets.ts";
+import { chains, hex, publicId, evmIds, type EvmChain } from "./testnets.ts";
 import { AccountChanged, checkEthereum, WrongNetwork, type Ethereum } from "./wallets.ts";
 import { encodeUsdc, ethUsdc, usdc } from "./usdc.ts";
 
@@ -24,28 +24,28 @@ function requireTransfer(condition: unknown, message: string): asserts condition
   if (!condition) throw new TransferError(message);
 }
 
-function recipient(text: string, from: string) {
+function recipient(text: string, from: string, chain: EvmChain) {
   const to = text.trim();
   requireTransfer(/^0x[0-9a-fA-F]{40}$/.test(to), "Enter a 0x address with 40 hexadecimal digits.");
   try {
-    publicId("sepolia", "address", to);
+    publicId(chain, "address", to);
   } catch {
     throw new TransferError("Check the capitalization of the recipient address.");
   }
   requireTransfer(!/^0x0{40}$/.test(to), "Choose a recipient other than the zero address.");
   requireTransfer(!/^0x0{36}dead$/i.test(to), "This is a commonly used burn address. Choose another recipient.");
   requireTransfer(!same(from, to), "Enter a different recipient from the connected account.");
-  requireTransfer(!same(to, examples.ETH) && !same(to, chains.sepolia.address),
+  requireTransfer(!same(to, examples.ETH) && !same(to, chains.sepolia.address) && !same(to, chains.bnb.address),
     "Choose your own test recipient. Kodofi examples are for lookups and simulation.");
   return to;
 }
 
-async function verifySigner(provider: Ethereum, from: string, signal: AbortSignal) {
+async function verifySigner(provider: Ethereum, from: string, signal: AbortSignal, chain: EvmChain) {
   try {
-    await checkEthereum(provider, from, signal);
+    await checkEthereum(provider, from, signal, chain);
   } catch (error) {
     if (error instanceof AccountChanged) throw new TransferError("Account changed. Reconnect your wallet and review again.");
-    if (error instanceof WrongNetwork) throw new TransferError("Select Ethereum Sepolia and reconnect your wallet.");
+    if (error instanceof WrongNetwork) throw new TransferError("Select " + (chain === "sepolia" ? "Ethereum Sepolia" : chains.bnb.label) + " and reconnect your wallet.");
     throw error;
   }
 }
@@ -56,9 +56,12 @@ export type Quote = Awaited<ReturnType<typeof estimate>>;
 // Keep the exact reviewed transaction and its provider together. A quote can
 // prompt a wallet at most once, including when it rejects or loses the response.
 export async function estimate(provider: Ethereum, account: string, destination: string, amount: string,
-  signal: AbortSignal, token = false) {
-  const from = publicId("sepolia", "address", account);
-  const to = recipient(destination, from);
+  signal: AbortSignal, token = false, chain: EvmChain = "sepolia") {
+  requireTransfer(!token || chain === "sepolia", "Unsupported token network.");
+  const net = chains[chain];
+  const currency = net.label + " " + net.asset;
+  const from = publicId(chain, "address", account);
+  const to = recipient(destination, from, chain);
   let value: bigint;
   try {
     value = parseAmount(amount, assetFor(token ? "USDC" : "ETH"));
@@ -72,9 +75,9 @@ export async function estimate(provider: Ethereum, account: string, destination:
     : { from, to, value: encode(value) };
   const tokens = () => ethUsdc((_, params) => provider.request({ method: "eth_call", params }), from);
   const balance = async () => hex(await provider.request({ method: "eth_getBalance", params: [from, "pending"] }));
-  await verifySigner(provider, from, signal);
+  await verifySigner(provider, from, signal, chain);
   const available = await balance();
-  requireTransfer(available > native, "Insufficient Sepolia ETH for the amount and gas.");
+  requireTransfer(available > native, "Insufficient " + currency + " for the amount and gas.");
   const tokenBalance = token ? await tokens() : undefined;
   requireTransfer(tokenBalance === undefined || tokenBalance >= value, "Insufficient Sepolia USDC.");
   signal.throwIfAborted();
@@ -85,20 +88,20 @@ export async function estimate(provider: Ethereum, account: string, destination:
   ]);
   signal.throwIfAborted();
   const fees = (history as { baseFeePerGas?: unknown } | null)?.baseFeePerGas;
-  requireTransfer(Array.isArray(fees) && fees.length === 2, "Missing Sepolia base fee. Estimate again.");
+  requireTransfer(Array.isArray(fees) && fees.length === 2, "Missing network base fee. Estimate again.");
   const estimate = hex(gasResult);
   const gas = token ? (estimate * 12n + 9n) / 10n : estimate;
   const nextBase = hex(fees[1]);
   const priority = hex(priorityResult);
-  requireTransfer(estimate >= 21000n && nextBase > 0n, "Invalid gas estimate. Estimate again.");
+  requireTransfer(estimate >= 21000n && (nextBase > 0n || (chain === "bnb" && priority > 0n)), "Invalid gas estimate. Estimate again.");
   // Allow room for a base fee increase. These exact limits are sent to the
   // wallet for final review, which can still reject or edit the request.
   const maxPrice = 2n * nextBase + priority;
   const estimatedFee = estimate * (nextBase + priority);
   const maxFee = gas * maxPrice;
-  requireTransfer(maxFee <= feeLimits.sepolia, "Maximum fee exceeds Kodofi’s 0.01 test ETH limit.");
+  requireTransfer(maxFee <= feeLimits[chain], "Maximum fee exceeds Kodofi’s 0.01 test " + net.asset + " limit.");
   const total = native + maxFee;
-  requireTransfer(available >= total, "Insufficient Sepolia ETH for the amount and maximum fee.");
+  requireTransfer(available >= total, "Insufficient " + currency + " for the amount and maximum fee.");
   async function simulate() {
     signal.throwIfAborted();
     try {
@@ -111,7 +114,7 @@ export async function estimate(provider: Ethereum, account: string, destination:
         (token && !/^0x0{63}1$/.test(result))) throw new Error();
       return code;
     } catch {
-      throw new TransferError("Sepolia simulation failed or was unavailable. Check the recipient and estimate again.");
+      throw new TransferError(net.label + " simulation failed or was unavailable. Check the recipient and estimate again.");
     }
   }
   const code = await simulate();
@@ -124,17 +127,17 @@ export async function estimate(provider: Ethereum, account: string, destination:
     consumed = true;
     const fresh = () => requireTransfer(Date.now() < expires, "Estimate expired. Review a fresh estimate.");
     fresh();
-    await verifySigner(provider, from, signal);
+    await verifySigner(provider, from, signal, chain);
     requireTransfer(await balance() >= total, "Wallet balance changed. Review a fresh estimate.");
     if (token) requireTransfer(await tokens() >= value, "USDC balance changed. Review again.");
     requireTransfer(await simulate() === code, "Recipient code changed. Review again.");
-    await verifySigner(provider, from, signal);
+    await verifySigner(provider, from, signal, chain);
     fresh();
     signal.throwIfAborted();
     let hash: unknown;
     try {
       hash = await provider.request({ method: "eth_sendTransaction", params: [{
-        ...base, chainId: sepoliaId, type: "0x2", gas: encode(gas),
+        ...base, chainId: evmIds[chain], type: "0x2", gas: encode(gas),
         maxPriorityFeePerGas: encode(priority), maxFeePerGas: encode(maxPrice),
       }] });
     } catch (reason) {

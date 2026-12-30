@@ -1,5 +1,5 @@
-import { chains, type Chain } from "./testnets.ts";
-import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchToSepolia, watchSolana, WrongNetwork,
+import { chains, isEvm, type Chain } from "./testnets.ts";
+import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchEvmNetwork, watchSolana, WrongNetwork,
   type Choice, type Connection, type Providers } from "./wallets.ts";
 import { element, find, icon } from "./ui.ts";
 import { setupLocal } from "./local-ui.ts";
@@ -112,7 +112,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     const current = ++attempt;
     const gate = pending = new AbortController();
     const active = () => dialog.open && current === attempt && !gate.signal.aborted && !choices.hidden;
-    const eth = chain === "sepolia" ? choice.providers.ethereum : undefined;
+    const eth = isEvm(chain) ? choice.providers.ethereum : undefined;
     switchButton.hidden = true;
     busy(true);
     showMessage(switching ? "Confirm the network switch in your wallet."
@@ -127,8 +127,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
       showMessage("Still waiting. Open your wallet to resolve any pending request before retrying.");
     }, 60_000);
     try {
-      if (switching && eth) {
-        await switchToSepolia(eth);
+      if (switching && eth && isEvm(chain)) {
+        await switchEvmNetwork(eth, chain);
         if (!active()) return;
       }
       const session = await connect(chain, choice.providers, changed, gate.signal);
@@ -138,17 +138,18 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
     } catch (reason) {
       if (!active()) return;
       const code = (reason as { code?: unknown } | null)?.code;
-      if (reason instanceof WrongNetwork && eth && chain === "sepolia") {
+      if (reason instanceof WrongNetwork && eth && isEvm(chain)) {
+        switchButton.textContent = "Switch to " + net.label;
         switchButton.hidden = false;
         switchButton.onclick = () => void request(choice, true);
-        showMessage("This wallet is on another network. Switch to Sepolia here or select it in your wallet, then reconnect.");
+        showMessage("This wallet is on another network. Switch to " + net.label + " here or select it in your wallet, then reconnect.");
       } else if (devnet && reason instanceof WrongNetwork) showMessage("Select a Devnet account with transaction signing enabled, then reconnect.");
       else if (reason instanceof AccountChanged) showMessage("Wallet account changed. Select the account again to connect.");
       else if (code === 4001) showMessage("Request declined. Choose a wallet when ready.");
       else if (code === 4100) showMessage(switching
-        ? "Unlock " + choice.name + " and select Sepolia in the wallet, then tap the wallet name here to connect."
+        ? "Unlock " + choice.name + " and select " + net.label + " in the wallet, then tap the wallet name here to connect."
         : "Unlock " + choice.name + " and allow this site to connect, then try again.");
-      else if (code === 4902 && chain === "sepolia") showMessage("Enable test networks and select Sepolia in " + choice.name + ", then reconnect.");
+      else if (code === 4902 && isEvm(chain)) showMessage("Enable test networks and select " + net.label + " in " + choice.name + ", then reconnect.");
       else if (code === -32002) showMessage("A request is already open. Unlock your wallet and review its pending requests.");
       else showMessage("Open " + choice.name + ", select " + net.label + " and unlock the account. Check again to retry.");
     } finally {
@@ -183,7 +184,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   };
   dialog.showModal();
   list();
-  if (!activeWallet && (chain === "sepolia" || devnet)) {
+  if (!activeWallet && (isEvm(chain) || devnet)) {
     // The in-app webview can inject its provider after this dialog has opened.
     const rescan = () => {
       clearTimeout(discoveryTimer);

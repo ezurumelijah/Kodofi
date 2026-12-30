@@ -1,4 +1,4 @@
-import { chains, publicId, sepoliaId, type Chain } from "./testnets.ts";
+import { chains, publicId, evmIds, isEvm, type EvmChain, type Chain } from "./testnets.ts";
 import type { BitcoinSigner } from "./signet.ts";
 import { getWallets } from "@wallet-standard/app";
 import type { StandardConnectFeature, StandardEventsFeature } from "@wallet-standard/features";
@@ -45,7 +45,7 @@ export type Connection = {
   address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
   local?: LocalApproval; account?: number;
   walletName?: string;
-  paired?: { name: string; expiry: number; chain: "sepolia" | "devnet"; active(): boolean };
+  paired?: { name: string; expiry: number; chain: EvmChain | "devnet"; active(): boolean };
 };
 
 type StandardWallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
@@ -95,7 +95,7 @@ export function discoverEthereum(target: EventTarget, onNew?: () => void) {
 
 export function extensionChoices(chain: Chain, source: Providers, discover: ReturnType<typeof discoverEthereum>,
   announce = true): Choice[] {
-  if (chain === "sepolia") return discover(optional(() => source.ethereum), announce);
+  if (isEvm(chain)) return discover(optional(() => source.ethereum), announce);
   if (chain === "signet") return optional(() => source.unisat?.requestAccounts) ? [{ name: "UniSat", providers: source }] : [];
   const options: Choice[] = [];
   for (const standard of getWallets().get()) {
@@ -141,19 +141,19 @@ function matchesAccount(accounts: unknown, address: string) {
 
 // Recheck permission without opening a prompt. A mobile webview can suspend
 // event delivery while the user changes accounts in the native app.
-export async function checkEthereum(ethereum: Ethereum, address: string, signal?: AbortSignal) {
+export async function checkEthereum(ethereum: Ethereum, address: string, signal?: AbortSignal, chain: EvmChain = "sepolia") {
   signal?.throwIfAborted();
   const authorized = await ethereum.request({ method: "eth_accounts" });
   signal?.throwIfAborted();
   if (!matchesAccount(authorized, address)) throw new AccountChanged();
-  if (await ethereum.request({ method: "eth_chainId" }) !== sepoliaId) throw new WrongNetwork("Select Sepolia in your wallet.");
+  if (await ethereum.request({ method: "eth_chainId" }) !== evmIds[chain]) throw new WrongNetwork("Select " + chains[chain].label + " in your wallet.");
   signal?.throwIfAborted();
 }
 
-export async function switchToSepolia(ethereum: Ethereum) {
-  await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: sepoliaId }] });
-  if (await ethereum.request({ method: "eth_chainId" }) !== sepoliaId) {
-    throw new WrongNetwork("Select Sepolia in your wallet, then reconnect.");
+export async function switchEvmNetwork(ethereum: Ethereum, chain: EvmChain = "sepolia") {
+  await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: evmIds[chain] }] });
+  if (await ethereum.request({ method: "eth_chainId" }) !== evmIds[chain]) {
+    throw new WrongNetwork("Select " + chains[chain].label + " in your wallet, then reconnect.");
   }
 }
 
@@ -224,10 +224,10 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
   let ethereum: Ethereum | undefined;
   let events: string[];
   let account: string;
-  if (chain === "sepolia") {
+  if (isEvm(chain)) {
     const eth = providers.ethereum;
     if (!eth?.request) throw missing;
-    if (await eth.request({ method: "eth_chainId" }) !== sepoliaId) throw wrongChain;
+    if (await eth.request({ method: "eth_chainId" }) !== evmIds[chain]) throw wrongChain;
     signal?.throwIfAborted();
     account = first(await eth.request({ method: "eth_requestAccounts" }));
     signal?.throwIfAborted();
@@ -268,7 +268,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
   const subscriptions = events.map(event => {
     const listener = (value?: unknown) => {
       if (ethereum && event === "accountsChanged" && matchesAccount(value, address)) return;
-      if (ethereum && event === "chainChanged" && value === sepoliaId) return;
+      if (ethereum && event === "chainChanged" && isEvm(chain) && value === evmIds[chain]) return;
       invalidate();
     };
     return { event, listener };
@@ -291,7 +291,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
       if (!active) throw new AccountChanged();
       provider.on(event, listener);
     }
-    if (ethereum) await checkEthereum(ethereum, address, signal);
+    if (ethereum && isEvm(chain)) await checkEthereum(ethereum, address, signal, chain);
     if (!active) throw new AccountChanged();
     ready = true;
   } catch (error) {

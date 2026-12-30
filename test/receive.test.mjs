@@ -7,12 +7,13 @@ import { receiveAddress, receiveUri, watchStart, incomingSince } from "../src/re
 import { receivePixels, decodeRequest } from "../src/qr.ts";
 
 const accounts = {
+  bnb: "0x" + "8".repeat(40),
   sepolia: "0x" + "3".repeat(40),
   devnet: (await generateKeyPairSigner()).address,
   signet: "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn",
 };
 const genesis = {
-  sepolia: "0xaa36a7",
+  sepolia: "0xaa36a7", bnb: "0x61",
   devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
   signet: "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6",
 };
@@ -40,9 +41,9 @@ test("receive QRs decode to exact network requests, separate from demo QR import
     const uri = decode(pixels, size, size).data;
     assert.equal(uri, receiveUri(chain, account));
     const parsed = new URL(uri);
-    assert.equal(parsed.protocol, { sepolia: "ethereum:", devnet: "solana:", signet: "bitcoin:" }[chain]);
-    assert.equal(parsed.pathname, account + (chain === "sepolia" ? "@11155111" : ""));
-    if (chain !== "sepolia") assert.equal(parsed.searchParams.get("label"), chains[chain].label + " only");
+    assert.equal(parsed.protocol, { bnb: "ethereum:", sepolia: "ethereum:", devnet: "solana:", signet: "bitcoin:" }[chain]);
+    assert.equal(parsed.pathname, account + (chain === "sepolia" ? "@11155111" : chain === "bnb" ? "@97" : ""));
+    if (chain !== "sepolia" && chain !== "bnb") assert.equal(parsed.searchParams.get("label"), chains[chain].label + " only");
     assert.throws(() => decodeRequest(pixels, size, size));
   }
 });
@@ -59,7 +60,7 @@ test("reject example, wrong-network, zero and arbitrary QR destinations", () => 
 
 test("watching begins at a verified network block or slot without requesting account access", async () => {
   for (const chain of Object.keys(chains)) {
-    const { request, calls } = fixture([genesis[chain], { sepolia: "0xa", devnet: 10, signet: "10" }[chain]]);
+    const { request, calls } = fixture([genesis[chain], { bnb: "0xa", sepolia: "0xa", devnet: 10, signet: "10" }[chain]]);
     assert.equal(await watchStart(chain, signal, request), 10);
     assert.equal(calls.length, 2);
     assert(!JSON.stringify(calls).includes(accounts[chain]));

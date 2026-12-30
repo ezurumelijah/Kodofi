@@ -75,28 +75,19 @@
 #track-account:hover { background: #abec68; text-decoration: none; }
 #track-description { color: #d6ebdf; font-size: 13px; margin-top: 10px; line-height: 1.5; }
 
-#history .page-heading { display: flex; align-items: center; flex-direction: row; }
-#accounts-refresh, #history-refresh, .account-add { background: white; padding: 11px 15px; border: 1px solid var(--line); border-radius: 12px; }
-#accounts-refresh:hover, #history-refresh:hover, .account-add:hover { background: #eaf6e6; }
+#accounts-refresh, .account-add { background: white; padding: 11px 15px; border: 1px solid var(--line); border-radius: 12px; }
+#accounts-refresh:hover, .account-add:hover { background: #eaf6e6; }
 #watch-connected { color: var(--green); padding: 12px; width: 100%; margin-top: 10px; border-radius: 12px; background: #ebf6e4; }
 #watch-description { font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
-#history-welcome { padding: clamp(24px,4vw,52px); }
-#history-welcome h2 { font-size: clamp(24px,3vw,34px); }
-#history-welcome p { max-width: 520px; color: #d6ebdf; line-height: 1.6; margin: 14px 0 26px; }
-#history-welcome a { width: fit-content; background: var(--lime); color: var(--ink); padding: 13px 18px; border-radius: 12px; }
-#recent-activity .feed-heading { padding-bottom: 20px; }
-#recent-activity .feed-heading a, .accounts-meta a { color: var(--green); font-size: 14px; }
-#recent-note:not(:empty) { color: var(--muted); margin: 0 20px 20px; font-size: 14px; }
-#history-accounts { flex-wrap: wrap; margin-bottom: 20px; gap: 10px; }
-#history-accounts a { padding: 9px 14px; gap: 9px; border: 1px solid var(--line); background: white; color: var(--ink); border-radius: 22px; font-size: 14px; }
-#history-accounts .icon { width: 16px; transform: rotate(-45deg); }
-#history-accounts .coin { width: 24px; height: 24px; margin: 0; }
-@media (max-width: 480px) {
-  #history-accounts a { font-size: 12px; padding-inline: 10px; gap: 6px; }
-  #history-accounts .coin { width: 20px; height: 20px; }
-  #history-accounts .icon { margin-left: auto; }
-  #history-accounts a { width: 100%; }
-
+#account-feed { scroll-margin-top: 20px; }
+#feed-title:focus { outline: none; }
+#lookup-link, .coin-activity { min-height: 44px; color: var(--green); gap: 6px; }
+#lookup-link { margin-left: auto; }
+.coin-activity { justify-content: space-between; width: 100%; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.coin-activity:hover { text-decoration: underline; }
+@media (max-width: 580px) {
+  #lookup-link { margin: 0; order: 1; width: 100%; justify-content: flex-start; }
+  .followed-heading { gap: 2px; }
 }
 #balances { margin: 32px 0 22px; }
 .followed-heading { margin-bottom: 16px; flex-wrap: wrap; }
@@ -105,11 +96,7 @@
 #accounts-welcome p { max-width: 60ch; font-size: 15px; line-height: 1.5; color: var(--muted); }
 #accounts-examples { color: var(--green); min-height: 42px; flex-shrink: 0; }
 #accounts-examples:hover, .account-remove:hover, #feed-more:hover, #accounts-clear:hover { text-decoration: underline; }
-.history-lookup { margin-bottom: 22px; flex-wrap: wrap; }
-.history-lookup a { color: var(--green); min-height: 44px; }
-.history-lookup a:first-child { border: 1px solid var(--line); background: white; padding: 10px 16px; border-radius: 12px; }
-.history-lookup a:first-child:hover { border-color: var(--green); text-decoration: none; }
-#account-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-bottom: 22px; }
+#account-cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-bottom: 22px; }
 .account-card { padding: 22px 24px 16px; display: flex; flex-direction: column; }
 .account-card :is(p, span), #feed-note, .feed-bottom, .accounts-meta { font-size: 13px; color: var(--muted); line-height: 1.45; }
 .account-card h2 { font-size: 17px; }
@@ -153,6 +140,9 @@ button.feed-line:hover { background: #f3faef; }
   .mast { gap: 24px; }
   .views { gap: 16px; }
 }
+@media (min-width: 791px) and (max-width: 1100px) {
+  #account-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 @media (max-width: 1020px) {
   .account-card { padding: 16px; }
   .account-amount.precise { font-size: 15px; min-height: 1.75em; }
@@ -189,10 +179,6 @@ button.feed-line:hover { background: #f3faef; }
 }
 @media (max-width: 460px) {
 
-  #history .page-heading h1 { font-size: 23px; }
-  .history-lookup { gap: 4px; margin-bottom: 16px; }
-  #history-refresh { padding-inline: 10px; }
-  #history-refresh .icon { display: none; }
   #accounts-refresh { padding: 10px 8px; font-size: 12px; }
   .feed-action small { display: block; margin-left: 0; }
   .views { gap: 4px; }
@@ -200,6 +186,6 @@ button.feed-line:hover { background: #f3faef; }
 }
 @media (max-width: 355px) {
   #accounts-refresh .icon { display: none; }
-  .views a { font-size: 12px; }
+  .views a { font-size: 14px; }
   .feed-heading select { padding-inline: 5px; }
 }

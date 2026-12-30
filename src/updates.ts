@@ -22,7 +22,7 @@ function render() {
   clear.hidden = !updates.length;
   find("#updates-help").textContent = updates.length
     ? "Select a notification to check its transaction. This list clears when you reload."
-    : "Transfers you send or detect on Receive appear here. For activity on followed addresses, open History.";
+    : "Transfers you send or detect on Receive appear here. For activity by coin, open Wallet.";
   list.replaceChildren(...updates.map(({ chain, id, status, time, incoming }) => {
     const button = element("button", "update-entry");
     button.append(element("strong", "", chains[chain].label + (incoming ? " received" : " transfer") + " · " + status),

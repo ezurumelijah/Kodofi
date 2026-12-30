@@ -153,10 +153,10 @@ export function pairingChooser(chain: Chain, active: Connection | undefined, sel
         };
         status.textContent = chain === "devnet"
           ? "Scan or paste the pairing code in a wallet that supports Solana Devnet. Approve the account and return to this tab."
-          : "Scan with a WalletConnect wallet or open an app on this device. Approve Sepolia, then return to Kodofi.";
+          : "Scan with a WalletConnect wallet or open an app on this device. Approve " + label + ", then return to Kodofi.";
         find("#wc-caution").textContent = "Keep the code private. Approve only Kodofi on " + label + ". Pairing does not send funds.";
         find("#wc-apps").hidden = chain === "devnet";
-        if (chain === "sepolia") {
+        if (chain === "sepolia" || chain === "bnb") {
           meta.href = "metamask://wc?uri=" + encodeURIComponent(uri);
           trust.href = "trust://wc?uri=" + encodeURIComponent(uri);
         }

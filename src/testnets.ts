@@ -22,19 +22,30 @@ export const chains = {
     address: "tb1pvhu96rrd0f3kz8a5l7hdntrfj9vmmfk0tszf4arx2kujs6zz82dqxflggf",
     tx: "0fc137db6b6b483e27c1cac2e6dc446bedcdb86a7fc5ae851d45a9f569526e17",
   },
+  bnb: {
+    name: "BNB", label: "BSC Testnet", asset: "BNB", decimals: 18, wallet: "BNB Smart Chain wallet",
+    endpoint: "https://bsc-testnet-dataseed.bnbchain.org", service: "BNB Chain", explorer: "https://testnet.bscscan.com",
+    address: "0x0000000000000000000000000000000000001000",
+    tx: "0x243679508f52bb014692daea3910992ebfdb4116871171522827000aa0bd8d93",
+  },
 } as const;
 export type Chain = keyof typeof chains;
 export type Kind = "address" | "tx";
 export const sepoliaId = "0xaa36a7";
+export const evmIds = { sepolia: sepoliaId, bnb: "0x61" } as const;
+export type EvmChain = keyof typeof evmIds;
+export function isEvm(chain: Chain): chain is EvmChain {
+  return chain === "sepolia" || chain === "bnb";
+}
 export const devnetGenesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const signetGenesis = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
 export function validAccount(chain: Chain, text: string) {
-  return matchesNetwork(text, chain === "signet" ? "signet" : chains[chain].asset);
+  return matchesNetwork(text, chain === "signet" ? "signet" : isEvm(chain) ? "ETH" : "SOL");
 }
 
 function validTransaction(chain: Chain, text: string) {
-  if (chain === "sepolia") return /^0x[0-9a-fA-F]{64}$/.test(text);
+  if (isEvm(chain)) return /^0x[0-9a-fA-F]{64}$/.test(text);
   if (chain === "signet") return /^[0-9a-fA-F]{64}$/.test(text);
   return /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(text) && base58.decode(text).length === 64;
 }
@@ -60,6 +71,7 @@ export type DevnetReceipt = Readonly<{
 }>;
 
 export type SepoliaReceipt = Readonly<{
+  bnb?: true;
   token?: { to: string; value: bigint };
   hash: string; from: string; to: string | null; value: bigint; fee: bigint;
   gas: bigint; height: number; blockHash: string; confirmations: number; failed: boolean;
@@ -124,7 +136,7 @@ export async function networkClient(chain: Chain, signal: AbortSignal, request: 
     check(reply.id === 1 && reply.jsonrpc === "2.0" && "result" in reply);
     return reply.result;
   }
-  const identity = chain === "sepolia" ? await rpc("eth_chainId") === sepoliaId
+  const identity = isEvm(chain) ? await rpc("eth_chainId") === evmIds[chain]
     : chain === "devnet" ? await rpc("getGenesisHash") === devnetGenesis
     : (await (await read("/block-height/0"))!.text()).trim() === signetGenesis;
   if (!identity) throw new Error("Network identity did not match " + label + ". Lookup stopped.");
@@ -136,7 +148,7 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
   const id = publicId(chain, kind, input);
   const { rpc, read } = await networkClient(chain, signal, request);
 
-  if (chain === "sepolia") {
+  if (isEvm(chain)) {
     if (kind === "address") {
       return { kind, units: hex(await rpc("eth_getBalance", [id, "latest"])), basis: "Latest block" };
     }
@@ -156,12 +168,13 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     const tx = object(await rpc("eth_getTransactionByHash", [id]));
     check(tx.hash === receipt.transactionHash && tx.blockHash === receipt.blockHash &&
       typeof tx.blockHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(tx.blockHash) &&
-      tx.blockNumber === receipt.blockNumber && (tx.chainId == null || tx.chainId === sepoliaId));
+      tx.blockNumber === receipt.blockNumber && (tx.chainId == null || tx.chainId === evmIds[chain]));
     check(typeof tx.from === "string" && validAccount("sepolia", tx.from) && tx.from === receipt.from);
     check((tx.to === null || typeof tx.to === "string" && validAccount("sepolia", tx.to)) && tx.to === receipt.to);
     const gas = hex(receipt.gasUsed);
-    const token = hex(tx.value) === 0n ? decodeUsdc(tx.to, tx.input) : undefined;
+    const token = chain === "sepolia" && hex(tx.value) === 0n ? decodeUsdc(tx.to, tx.input) : undefined;
     const record: SepoliaReceipt = {
+      ...(chain === "bnb" ? { bnb: true as const } : {}),
       ...(token && (receipt.status === "0x0" || usdcEvent(receipt.logs, tx.from, token.to, token.value)) ? { token } : {}),
       hash: id.toLowerCase(), from: tx.from, to: tx.to, value: hex(tx.value),
       fee: gas * hex(receipt.effectiveGasPrice), gas, height, blockHash: tx.blockHash,

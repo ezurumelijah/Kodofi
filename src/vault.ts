@@ -9,7 +9,7 @@ const format = "kodofi-testnet-v1";
 const encoder = new TextEncoder();
 const additionalData = encoder.encode(format);
 export const backupLimit = 1024;
-export type Addresses = Readonly<Record<Chain, string>>;
+export type Addresses = Readonly<Record<Exclude<Chain, "bnb">, string>>;
 
 export class VaultError extends Error {}
 

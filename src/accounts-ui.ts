@@ -21,7 +21,6 @@ const statusFilter = find<HTMLSelectElement>("#feed-status");
 const cards = find("#account-cards");
 const refresh = find<HTMLButtonElement>("#accounts-refresh");
 const more = find<HTMLButtonElement>("#feed-more");
-const historyRefresh = find<HTMLButtonElement>("#history-refresh");
 let checkedAddress: Required<Selection> | undefined;
 let connected: Selection | undefined;
 let checked: Date | undefined;
@@ -49,13 +48,14 @@ function offer(track: HTMLButtonElement, description: HTMLElement, selection?: S
   if (!selection) return;
   const { chain, address } = selection;
   const previous = accounts.get(chain);
-  const same = previous && (chain === "sepolia" ? previous.address.toLowerCase() === address.toLowerCase()
+  const same = previous && (chain === "sepolia" || chain === "bnb" ? previous.address.toLowerCase() === address.toLowerCase()
     : previous.address === address);
   track.textContent = same ? "View followed account" : previous ? "Replace followed address" : "Follow this address";
   description.textContent = (previous && !same ? "Replaces " + short(previous.address) + ". " : "")
-    + "Show balances and history for " + short(address) + " using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + " in this tab.";
+    + "Show balances and activity for " + short(address) + " using " + [...new Set([chains[chain].service, providers[chain]])].join(" and ") + " in this tab.";
   track.onclick = () => {
     resetFilters();
+    networkFilter.value = chain;
     if (same) renderFeed();
     if (!same) watch(selection, selection.balance ? checked : undefined);
     const heading = find("#accounts-title");
@@ -156,6 +156,17 @@ function renderCard(chain: Chain) {
   bottom.append(link, element("span", "", address === net.address ? "Example" : "Watch only"));
   card.append(value, element("p", "", checked && balance ? "Checked " + checked.toLocaleTimeString()
     : balanceError ?? "Reading balance…"), bottom);
+  const activity = element("button", "coin-activity", net.asset + " activity");
+  activity.append(icon("arrow"));
+  activity.setAttribute("aria-controls", "account-feed");
+  activity.onclick = () => {
+    resetFilters();
+    networkFilter.value = chain;
+    renderFeed();
+    find("#feed-title").focus({ preventScroll: true });
+    find("#account-feed").scrollIntoView({ block: "start" });
+  };
+  card.append(activity);
   if (activityError) card.append(element("p", "account-issue", activityError));
   return card;
 }
@@ -184,6 +195,8 @@ function renderEntry(entry: Entry) {
 
 function renderFeed() {
   const selected = [...accounts.values()].filter(a => !networkFilter.value || networkFilter.value === a.chain);
+  const coin = networkFilter.value as Chain | "";
+  find("#feed-title").textContent = coin ? chains[coin].asset + " activity" : "Activity";
   const all = searchActivity(selected.flatMap(a => a.entries ?? []), search.value).filter(e => !statusFilter.value || statusFilter.value === e.status)
     .sort(newestFirst);
   download.disabled = !all.length;
@@ -201,6 +214,7 @@ function renderFeed() {
   if (issues.length) notes.push("Activity unavailable for " + issues.join(", ") + ".");
   if (shown.length) notes.push("Up to " + activityLimit + " recent transactions per account. Select a row to check its network record.");
   else if (!loading && !issues.length) notes.push(statusFilter.value || search.value ? "No recent transactions match this filter." : "No recent activity returned.");
+  if (selected.some(a => a.chain === "bnb")) notes.push("BNB covers the last 32 blocks. Open the address on BscScan for older activity.");
   find("#feed-note").textContent = notes.join(" ");
 }
 
@@ -208,35 +222,19 @@ function render() {
   const empty = accounts.size === 0;
   const followed = [...accounts.values()];
   updateOffers();
-  find("#accounts-content").hidden = find("#history-content").hidden = empty;
-  refresh.hidden = historyRefresh.hidden = empty;
-  find("#accounts-welcome").hidden = find("#history-welcome").hidden = !empty;
-  find("#manage-addresses").hidden = empty;
-  refresh.disabled = historyRefresh.disabled = followed.some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
+  find("#accounts-content").hidden = empty;
+  refresh.hidden = empty;
+  find("#accounts-welcome").hidden = !empty;
+  refresh.disabled = followed.some(a => (!a.balance && !a.balanceError) || (!a.entries && !a.activityError));
   for (const option of networkFilter.options) option.disabled = !!option.value && !accounts.has(option.value as Chain);
   cards.replaceChildren(...(empty ? [] : networks.map(renderCard)));
-  find("#history-accounts").replaceChildren(...followed.map(({ chain, address }) => {
-    const net = chains[chain];
-    const chip = element("a", "flex", net.label + " · " + short(address) + (address === net.address ? " · Example" : ""));
-    chip.prepend(icon(net.asset, "coin"));
-    chip.append(icon("arrow"));
-    chip.title = address;
-    chip.href = explorerLink(chain, "address", address);
-    chip.target = "_blank";
-    chip.rel = "noopener noreferrer";
-    return chip;
-  }));
-  const latest = followed.flatMap(a => a.entries ?? []).sort(newestFirst).slice(0, 3);
-  find("#recent-entries").replaceChildren(...latest.map(renderEntry));
-  find("#recent-note").textContent = followed.some(a => !a.entries && !a.activityError) ? "Loading activity…" :
-    followed.some(a => a.activityError) ? "Some activity is unavailable." : latest.length ? "" : "No recent transactions found.";
   renderFeed();
   scheduleRefresh();
 }
 
 function scheduleRefresh() {
   clearTimeout(timer);
-  if (!accounts.size || document.hidden || !["#wallet", "#history"].includes(currentPage)) return;
+  if (!accounts.size || document.hidden || currentPage !== "#wallet") return;
   const earliest = Math.min(...[...accounts.values()].map(a => a.requested));
   timer = window.setTimeout(() => {
     if (document.hidden) return;
@@ -264,7 +262,7 @@ export function setupAccounts(open: typeof openWallet) {
   find("#accounts-examples").onclick = () => {
     for (const chain of networks) watch({ chain, address: chains[chain].address });
   };
-  refresh.onclick = historyRefresh.onclick = () => {
+  refresh.onclick = () => {
     for (const { chain, address } of accounts.values()) watch({ chain, address });
   };
   find("#accounts-clear").onclick = clearAccounts;

@@ -17,8 +17,9 @@ test("encrypted backup restores three independent test addresses", async () => {
   assert.notEqual(JSON.parse(backup).salt, JSON.parse(second.backup).salt);
   assert.notEqual(JSON.parse(backup).iv, JSON.parse(second.backup).iv);
   assert.deepEqual(await unlockVault(backup, password), accounts);
-  for (const chain of Object.keys(chains)) {
-    assert.ok(validAccount(chain, accounts[chain]));
+  for (const network of Object.keys(chains)) {
+    const chain = network === "bnb" ? "sepolia" : network;
+    assert.ok(validAccount(network, accounts[chain]));
     assert.ok(!backup.includes(accounts[chain]));
     assert.notEqual(accounts[chain], second.accounts[chain]);
   }

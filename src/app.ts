@@ -6,13 +6,13 @@ import "./tokens-ui.ts";
 
 if (location.protocol === "file:") find("#download").remove();
 
-type Route = WalletView | "#history" | "#prices" | "#tokens";
+type Route = WalletView | "#prices" | "#tokens";
 const pages: Record<Route, string> = {
   "#wallet": "#testnets", "#send": "#testnets", "#receive": "#testnets",
-  "#transaction": "#testnets", "#history": "#history", "#prices": "#markets", "#tokens": "#tokens",
+  "#transaction": "#testnets", "#prices": "#markets", "#tokens": "#tokens",
 };
 const aliases: Record<string, Route> = {
-  "#testnets": "#wallet", "#balances": "#wallet", "#portfolio": "#wallet", "#overview": "#wallet", "#markets": "#prices",
+  "#history": "#wallet", "#testnets": "#wallet", "#balances": "#wallet", "#portfolio": "#wallet", "#overview": "#wallet", "#markets": "#prices",
 };
 let previous: Route | undefined;
 
@@ -25,14 +25,14 @@ function navigate(request?: RecordRequest) {
   }
   const page = find(pages[route]);
   for (const main of document.querySelectorAll("main")) main.hidden = main !== page;
-  if (route === "#history" || route === "#prices" || route === "#tokens") {
+  if (route === "#prices" || route === "#tokens") {
     leaveTestnets();
   } else {
-    showWalletView(route, request, previous);
+    showWalletView(route, request);
   }
   showMarkets(route === "#prices");
   showAccounts(route);
-  const active = route === "#tokens" ? "#wallet" : route === "#transaction" ? "#history" : route;
+  const active = route === "#prices" ? route : "#wallet";
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -42,7 +42,8 @@ function navigate(request?: RecordRequest) {
   document.title = "Kodofi · " + title.textContent;
   if (previous) title.focus({ preventScroll: true });
   previous = route;
-  window.scrollTo(0, 0);
+  if (hash === "#history") find("#balances").scrollIntoView();
+  else window.scrollTo(0, 0);
 }
 
 // Change the screen immediately, including its active tab and signing state.

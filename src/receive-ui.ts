@@ -25,6 +25,7 @@ const retries = 24;
 function monitor(chain: Chain, account: string, signal: AbortSignal, open: (id: string) => void) {
   const net = chains[chain];
   const unit = chain === "devnet" ? "slot" : "block";
+  const pollDelay = chain === "bnb" ? 8_000 : interval;
   let anchor: number | undefined;
   let cycle: AbortController | undefined;
   let timer: number | undefined;
@@ -89,13 +90,13 @@ function monitor(chain: Chain, account: string, signal: AbortSignal, open: (id: 
       status.textContent += " Automatic checks paused.";
       return;
     }
-    status.textContent += " Checking every 15 seconds.";
+    status.textContent += " Checking every " + pollDelay / 1000 + " seconds.";
     watch.disabled = false;
     watch.textContent = "Check now";
-    timer = window.setTimeout(() => void check(current), interval);
+    timer = window.setTimeout(() => void check(current), pollDelay);
   }
 
-  status.textContent = "Start before sending. Kodofi checks up to 10 recent transactions every 15 seconds while this view is open.";
+  status.textContent = "Start before sending. Kodofi checks up to 10 recent transactions every " + pollDelay / 1000 + " seconds while this view is open.";
   watch.textContent = "Watch for transfers";
   watch.onclick = async () => {
     if (signal.aborted || watch.disabled) return;
@@ -114,7 +115,7 @@ function monitor(chain: Chain, account: string, signal: AbortSignal, open: (id: 
       status.textContent = "Watching after " + unit + " " + start.toLocaleString("en-US") + ". Checking every 15 seconds.";
       watch.textContent = "Check now";
       watch.disabled = false;
-      timer = window.setTimeout(() => void check(current), interval);
+      timer = window.setTimeout(() => void check(current), pollDelay);
     } catch {
       if (current.aborted) return;
       pause();
@@ -145,15 +146,16 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
   find("#receive-intro").textContent = connection
     ? "Match the full address with your wallet before sharing it. " + (chain === "signet"
       ? "Checks show confirmed net credits to this address." : "Checks cover direct " + net.asset + " transfers only.")
-    : "Connect a Kodofi test wallet or " + (chain === "sepolia" ? "an Ethereum wallet" : net.wallet) + " on " + net.label +
+    : "Connect a Kodofi test wallet or " + (chain === "sepolia" ? "an Ethereum wallet" : chain === "bnb" ? "a BNB Smart Chain wallet" : net.wallet) + " on " + net.label +
       " to share a public receive address. No signature is requested.";
   find("#receive-warning").textContent = "Use " + label + " only. Verify the network in the sending wallet. " +
-    (chain === "sepolia" ? "Never send mainnet funds." : "This QR cannot enforce " + net.label + ".");
-  if (chain !== "signet" && connection) {
+    (chain === "sepolia" || chain === "bnb" ? "Never send mainnet funds." : "This QR cannot enforce " + net.label + ".");
+  if ((chain === "sepolia" || chain === "devnet") && connection) {
     find("#receive-warning").textContent += " For test USDC, copy the wallet address. The QR and incoming checks are for " + net.asset + " only.";
   }
   const sources = chain === "sepolia" ? "Blockscout and PublicNode" : providers[chain];
   find("#net-privacy").textContent = "Kodofi generates the QR on this device. Watching checks public activity with " + sources + ".";
+  if (chain === "bnb") find("#net-privacy").textContent += " Only the last 32 blocks are checked. Verify older transfers on BscScan.";
   if (!connection) return;
   let id: string;
   try {

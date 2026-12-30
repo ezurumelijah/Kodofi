@@ -43,6 +43,7 @@ function rows(list: HTMLElement, entries: string[][]) {
   }));
 }
 
+const bnbText = (amount: bigint) => quantityText(amount, 18) + " BNB";
 const solText = (amount: bigint) => quantityText(amount, 9) + " SOL";
 
 export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?: Transfer) {
@@ -71,6 +72,8 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
     return;
   }
   const { from, hash, failed, gas, fee, height, confirmations, blockHash, token } = receipt;
+  const nativeText = receipt.bnb ? bnbText : ethText;
+  const network = receipt.bnb ? "bnb" : "sepolia";
   const to = token?.to ?? receipt.to;
   const value = token?.value ?? receipt.value;
   if (expected && (!!expected.token !== !!token || expected.from.toLowerCase() !== from.toLowerCase() ||
@@ -80,21 +83,21 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   }
   const details = [
     ["From", from], ["To", to ?? "Contract creation"],
-    [failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : ethText(value)],
-    ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", ethText(fee)],
+    [failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : nativeText(value)],
+    ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", nativeText(fee)],
   ];
   rows(receiptFacts, details);
   save.hidden = false;
   save.onclick = () => {
     const lines = [
-      "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
-      "Test " + (token ? "USDC" : "ETH") + " only. No mainnet payment.",
+      receipt.bnb ? "KODOFI   /   BNB SMART CHAIN TESTNET   /   RECEIPT" : "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
+      "Test " + (token ? "USDC" : chains[network].asset) + " only. No mainnet payment.",
       "Execution  " + (failed ? "Failed. Value reverted. Gas charged." : "Successful"),
       "Transaction  " + hash, "Block  " + height, "Block hash  " + blockHash,
       "Confirmations at lookup  " + confirmations, ...details.map(pair => pair.join("  ")),
-      "Actual fee in wei  " + fee, explorerLink("sepolia", "tx", hash), "",
+      "Actual fee in wei  " + fee, explorerLink(network, "tx", hash), "",
     ];
-    downloadText("Kodofi-Sepolia-" + hash.slice(2, 12) + ".txt", lines.join("\n"));
+    downloadText("Kodofi-" + (receipt.bnb ? "BNB" : "Sepolia") + "-" + hash.slice(2, 12) + ".txt", lines.join("\n"));
   };
 }
 
@@ -127,7 +130,7 @@ function compose(message?: string) {
     ? "Check the full recipient address. Signing sends a public testnet transaction from this browser."
     : bitcoin ? "Signet shares address formats with other test networks. Verify the network before sending."
     : solana ? "Use a test account. After you approve, Kodofi verifies and submits your signed transfer to Devnet."
-    : "Use a test account. Your wallet will ask you to approve a public Sepolia transaction.";
+    : "Use a test account. Your wallet will ask you to approve a public " + net.label + " transaction.";
   approve.textContent = connected?.local ? "Sign & send test " + symbol
     : connected?.walletName ? "Continue to " + connected.walletName : "Continue to wallet";
   const ready = bitcoin ? !!connected?.bitcoin : solana ? !!connected?.solana : !!connected?.ethereum;
@@ -142,7 +145,7 @@ function compose(message?: string) {
     : bitcoin ? "Use a Kodofi test wallet to sign on Signet. UniSat supports receiving and lookups only."
     : solana && connected ? "This wallet is read only. Reconnect with a wallet that supports signing on Solana Devnet."
     : solana ? "Connect a Kodofi test wallet or a Solana Devnet wallet to estimate fees."
-    : "Connect a Kodofi test wallet or Ethereum wallet on Sepolia to estimate gas.");
+    : "Connect a Kodofi test wallet or compatible wallet on " + net.label + " to estimate gas.");
 }
 
 asset.onchange = () => {
@@ -164,13 +167,13 @@ export function resetSend(visible: boolean, session: Connection | null, track: t
   const net = chains[chain];
   asset.value = "native";
   find("#native-asset").textContent = net.asset;
-  find("#send-asset-wrap").hidden = chain === "signet";
+  find("#send-asset-wrap").hidden = chain === "signet" || chain === "bnb";
   connected = visible ? session : null;
   submitted = track;
   form.hidden = review.hidden = !visible;
   recipient.placeholder = solana ? "Solana public address" : chain === "signet" ? "tb1…, m…, n… or 2…" : "0x…";
   find("#sepolia-review .test-chip").textContent = net.name + " " + net.label;
-  estimateButton.textContent = chain === "sepolia" ? "Estimate gas & review" : "Estimate fee & review";
+  estimateButton.textContent = chain === "sepolia" || chain === "bnb" ? "Estimate gas & review" : "Estimate fee & review";
   find("#sepolia-account").hidden = !connected;
   find("#sepolia-from").textContent = connected?.address ?? "";
   recipient.value = amount.value = "";
@@ -209,13 +212,13 @@ form.onsubmit = async event => {
   edit.hidden = false;
   value.textContent = "Estimating fee…";
   guide.textContent = chain === "signet" ? "Verifying confirmed Signet outputs and change."
-    : solana ? "Checking Devnet accounts, rent and network fees." : "Checking your Sepolia account, gas and fee limits.";
+    : solana ? "Checking Devnet accounts, rent and network fees." : "Checking your " + chains[chain].label + " account, gas and fee limits.";
   timer = window.setTimeout(() => compose("Estimation timed out. Check your wallet and try again."), 30000);
   try {
     const result = chain === "signet"
       ? await estimateBtc(connected.bitcoin!, connected.address, recipient.value, amount.value, signal)
       : solana ? await estimateSol(connected.solana!, connected.address, recipient.value, amount.value, signal, fetch, token)
-      : await estimate(connected.ethereum!, connected.address, recipient.value, amount.value, signal, token);
+      : await estimate(connected.ethereum!, connected.address, recipient.value, amount.value, signal, token, chain === "bnb" ? "bnb" : "sepolia");
     if (signal.aborted) return;
     quote = result;
     const { transfer, available, total, expires } = result;
@@ -232,7 +235,7 @@ form.onsubmit = async event => {
     find("#review-warnings").replaceChildren(...warnings.map(w => element("li", "", w)));
     needsConfirmation = warnings.length > 0;
     find("#risk-confirm").hidden = !needsConfirmation;
-    const format = chain === "signet" ? btcText : solana ? solText : ethText;
+    const format = chain === "signet" ? btcText : solana ? solText : chain === "bnb" ? bnbText : ethText;
     value.textContent = token ? usdcText(transfer.value) : format(transfer.value);
     approval.hidden = !connected.local;
     guide.textContent = connected.local
@@ -253,8 +256,8 @@ form.onsubmit = async event => {
         [token ? "SOL cost" : "Total", solText(total)],
         ["Valid through block", result.lastValidBlockHeight.toLocaleString("en-US")],
       ] : [
-        ["Gas limit", result.gas.toLocaleString("en-US")], ["Estimated fee", ethText(result.estimatedFee)],
-        ["Maximum fee", ethText(result.maxFee)], ...(token ? [] : [["Maximum total", ethText(total)]]),
+        ["Gas limit", result.gas.toLocaleString("en-US")], ["Estimated fee", format(result.estimatedFee)],
+        ["Maximum fee", format(result.maxFee)], ...(token ? [] : [["Maximum total", format(total)]]),
       ]),
     ]);
     clearTimeout(timer);

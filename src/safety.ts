@@ -2,11 +2,11 @@ import type { Chain } from "./testnets.ts";
 import type { Contact } from "./contacts.ts";
 
 // Absolute limits in testnet base units, independent of the amount or wallet balance.
-export const feeLimits = { sepolia: 10_000_000_000_000_000n, devnet: 500_000n, signet: 2_000n } as const;
+export const feeLimits = { sepolia: 10_000_000_000_000_000n, bnb: 10_000_000_000_000_000n, devnet: 500_000n, signet: 2_000n } as const;
 
 export function recipientStatus(chain: Chain, address: string, sender: string, contacts: Contact[]) {
   function key(s: string) {
-    return chain === "sepolia" ? s.slice(2).toLowerCase()
+    return chain === "sepolia" || chain === "bnb" ? s.slice(2).toLowerCase()
       : chain === "signet" && /^tb1/i.test(s) ? s.slice(3).toLowerCase() : s;
   }
   const target = key(address);

@@ -4,6 +4,7 @@ import { activityLimit, newestFirst, recentActivity } from "../src/activity.ts";
 import { chains } from "../src/testnets.ts";
 
 const genesis = {
+  bnb: "0x61",
   sepolia: { hash: "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9" },
   devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
   signet: "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6",
@@ -22,6 +23,12 @@ function fixture(chain, records, identity = genesis[chain], address = chains[cha
     calls.push(body || url);
     const result = calls.length === 1 ? identity : chain === "sepolia" ? { items: records } : records;
     if (result instanceof Response) return result;
+    if (chain === "bnb") {
+      assert.equal(url, chains.bnb.endpoint);
+      if (Array.isArray(body)) return Response.json(body.map(({ id, params }) => ({ id, jsonrpc: "2.0",
+        result: { number: params[0], transactions: records } })));
+      return Response.json({ jsonrpc: "2.0", id: 1, result: calls.length === 1 ? identity : "0x2f" });
+    }
     if (chain === "devnet") {
       assert.equal(url, chains.devnet.endpoint);
       return Response.json({ jsonrpc: "2.0", id: 1, result });

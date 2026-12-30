@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { AccountChanged, connect, connectionMessage, discoverEthereum, extensionChoices, switchToSepolia, watchSolana } from "../src/wallets.ts";
+import { AccountChanged, connect, connectionMessage, discoverEthereum, extensionChoices, switchEvmNetwork, watchSolana } from "../src/wallets.ts";
 import { getWallets } from "@wallet-standard/app";
 import { chains, sepoliaId } from "../src/testnets.ts";
 
@@ -188,7 +188,7 @@ test("EIP-6963 discovers multiple providers without asking for accounts and igno
 test("explicit Sepolia switching verifies the new chain and never sends a transfer", async () => {
   const calls = [];
   const eth = { request: async args => { calls.push(args); return args.method === "eth_chainId" ? sepoliaId : null; } };
-  await switchToSepolia(eth);
+  await switchEvmNetwork(eth);
   assert.deepEqual(calls, [{ method: "wallet_switchEthereumChain", params: [{ chainId: sepoliaId }] }, { method: "eth_chainId" }]);
-  await assert.rejects(switchToSepolia({ request: async () => "0x1" }), /Select Sepolia/);
+  await assert.rejects(switchEvmNetwork({ request: async () => "0x1" }), /Select Sepolia/);
 });
