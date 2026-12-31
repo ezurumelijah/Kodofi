@@ -12,7 +12,8 @@ const form = find<HTMLFormElement>("#swap-form");
 const amount = find<HTMLInputElement>("#swap-amount");
 const flip = find<HTMLButtonElement>("#swap-reverse");
 const example = find<HTMLButtonElement>("#swap-example");
-const submit = find<HTMLButtonElement>("#swap-quote");
+const refreshButton = find<HTMLButtonElement>("#swap-quote");
+const hint = find("#swap-hint");
 const panel = find("#swap-panel");
 const title = find("#swap-title");
 const status = find("#swap-status");
@@ -38,30 +39,41 @@ function display(value: bigint, symbol: string) {
 function rows(entries: string[][]) {
   facts.hidden = entries.length === 0;
   facts.replaceChildren(...entries.map(([key, text]) => {
-    const row = element("div");
+    const row = element("div", text?.startsWith("0x") ? "address" : "");
     row.append(element("dt", "", key), element("dd", "", text));
     return row;
   }));
 }
 
 function buttons(locked: boolean) {
-  amount.readOnly = flip.disabled = example.disabled = submit.disabled = locked;
+  amount.readOnly = flip.disabled = example.disabled = refreshButton.disabled = locked;
 }
 
-function action(label?: string, click?: () => void) {
+function action(label?: string, click?: () => void, besideEstimate = false) {
+  // Keep review beside the estimate and confirmation below the full trade details.
+  if (besideEstimate) form.append(next);
+  else if (label) panel.insertBefore(next, explorer);
   next.hidden = !label;
   next.textContent = label ?? "";
   next.disabled = false;
   next.onclick = click ?? null;
 }
 
-function begin(message = "Enter an amount to compare live pool quotes. You can check rates without connecting a wallet.") {
+function note(message: string, warning = false) {
+  hint.textContent = message;
+  hint.classList.toggle("warning", warning);
+}
+
+function begin(message = "Enter an amount to see a live estimate. You can check rates without connecting a wallet.") {
   cycle.abort();
   cycle = new AbortController();
   clearTimeout(timer);
   quote = review = undefined;
   buttons(awaitingWallet);
-  submit.textContent = "Get quote";
+  refreshButton.disabled = awaitingWallet || !amount.value.trim();
+  note("");
+  output.classList.remove("long-amount");
+  output.removeAttribute("aria-busy");
   password.value = "";
   accepted.checked = false;
   verify.hidden = explorer.hidden = true;
@@ -85,8 +97,10 @@ function showPanel() {
 
 function showQuote(q: SwapQuote) {
   output.textContent = display(q.expected, q.output);
+  output.classList.toggle("long-amount", output.textContent.length > 13);
   title.textContent = output.textContent + " " + q.output;
-  submit.textContent = "Refresh quote";
+  output.removeAttribute("aria-busy");
+  note("Minimum received · " + display(q.minimum, q.output) + " " + q.output);
   rows([
     ["You pay", display(q.amount, q.input) + " " + q.input],
     ["Minimum received", display(q.minimum, q.output) + " " + q.output],
@@ -96,8 +110,8 @@ function showQuote(q: SwapQuote) {
   ]);
   status.textContent = "Best output from " + q.pools + (q.pools === 1 ? " pool." : " pools.") +
     (connected ? " Check fees and permissions before signing." : " Connect a Sepolia wallet to review the trade.");
-  if (connected) action("Review swap", prepare);
-  else action("Connect wallet to review", () => find<HTMLButtonElement>("#net-connect").click());
+  if (connected) action("Review swap", prepare, true);
+  else action("Connect wallet to review", () => find<HTMLButtonElement>("#net-connect").click(), true);
 }
 
 function problem(reason: unknown, fallback: string) {
@@ -105,24 +119,35 @@ function problem(reason: unknown, fallback: string) {
   return fallback;
 }
 
+function expire() {
+  const message = "Quote expired. Refresh to see the latest estimate.";
+  begin(message);
+  note(message, true);
+}
+
 async function refresh() {
-  if (awaitingWallet || submit.disabled) return;
+  if (awaitingWallet || refreshButton.disabled) return;
   const signal = begin();
-  submit.disabled = true;
-  submit.textContent = "Checking pools…";
+  refreshButton.disabled = true;
+  output.setAttribute("aria-busy", "true");
+  output.textContent = "Quoting…";
   status.textContent = "Comparing Uniswap v3 pools on Sepolia…";
   try {
-    const q = await quoteSwap(input, amount.value, AbortSignal.any([signal, AbortSignal.timeout(18_000)]));
+    const text = amount.value.trim().replace(/^\.(?=\d)/, "0.");
+    const q = await quoteSwap(input, text, AbortSignal.any([signal, AbortSignal.timeout(18_000)]));
     if (signal.aborted) return;
+    if (Date.now() >= q.expires) { expire(); return; }
     quote = q;
-    submit.disabled = false;
+    refreshButton.disabled = false;
     showQuote(q);
-    timer = window.setTimeout(() => begin("Quote expired. Get a new quote to check the current rate."), q.expires - Date.now());
+    timer = window.setTimeout(expire, q.expires - Date.now());
   } catch (error) {
     if (signal.aborted) return;
-    begin(error instanceof Error && error.name !== "TimeoutError" ? error.message : "Quote unavailable. Please retry.");
+    const message = error instanceof Error && error.name === "Error"
+      ? error.message : "Could not load a Sepolia quote. Check your connection and refresh.";
+    begin(message);
+    note(message, true);
   }
-  showPanel();
 }
 
 async function prepare() {
@@ -130,11 +155,13 @@ async function prepare() {
   const { signal } = cycle;
   const q = quote;
   action();
-  submit.disabled = true;
+  refreshButton.disabled = true;
+  note("Checking your balance, fees and trade…");
   status.textContent = "Checking balances, permissions, gas and the transaction simulation…";
   try {
     const result = await reviewSwap(connected.ethereum, connected.address, q, signal);
     if (signal.aborted) return;
+    note("");
     review = result;
     const { step, tx, maxFee, deadline, granted } = result;
     const trade = step === "swap";
@@ -158,12 +185,19 @@ async function prepare() {
     verify.hidden = false;
     find("#swap-local").hidden = !connected.local;
     find("#swap-agreement").textContent = trade ? "I checked the amounts, network and fee." : "I checked the spender, allowance and fee.";
-    submit.disabled = false;
+    refreshButton.disabled = false;
     action(connected.local ? trade ? "Sign & swap" : "Sign USDC permission" : "Continue to wallet", confirm);
     next.disabled = true;
   } catch (error) {
     if (signal.aborted) return;
-    begin(problem(error, "Could not verify your Sepolia account or simulate this step. Check your wallet and refresh the quote."));
+    if (Date.now() >= q.expires) { expire(); return; }
+    refreshButton.disabled = false;
+    showQuote(q);
+    const message = problem(error, "Could not review this trade. Refresh the quote and try again.");
+    note(message, true);
+    status.textContent = "Review stopped before signing. " + message;
+    next.textContent = "Retry review";
+    return;
   }
   showPanel();
 }
@@ -201,7 +235,12 @@ async function confirm() {
   }
   if (hash) notify(hash, uncertain);
   if (signal.aborted) return;
-  if (!hash) { begin(status.textContent!); return; }
+  if (!hash) {
+    const message = status.textContent!;
+    begin(message);
+    note(message, true);
+    return;
+  }
   explorer.href = explorerLink("sepolia", "tx", hash);
   explorer.hidden = false;
   output.textContent = "—";
@@ -231,8 +270,7 @@ async function track(current: SwapReview, hash: string, signal: AbortSignal, att
       trade ? "The transaction matches your review. See the final amounts on Blockscout." :
       "Request a fresh quote and review the next step. No trade is submitted automatically.";
     buttons(false);
-    submit.textContent = trade || failed ? "Get new quote" : "Get quote for next step";
-    if (trade && !failed) amount.value = "";
+    if (trade && !failed) { amount.value = ""; refreshButton.disabled = true; }
   } catch (error) {
     if (signal.aborted) return;
     status.textContent = problem(error, "Receipt unavailable. Check the explorer before retrying.");
@@ -260,10 +298,15 @@ export function resetSwap(visible: boolean, session: Connection | null) {
 
 accepted.onchange = () => { next.disabled = !accepted.checked; };
 form.onsubmit = e => { e.preventDefault(); void refresh(); };
-amount.oninput = () => begin();
+amount.oninput = () => {
+  begin();
+  const value = amount.value.trim();
+  if (awaitingWallet || !value || /^0*\.?0*$/.test(value)) { refreshButton.disabled = true; return; }
+  timer = window.setTimeout(() => void refresh(), 400);
+};
 flip.onclick = () => { input = input === "ETH" ? "USDC" : "ETH"; amount.value = ""; begin(); amount.focus(); };
 example.onclick = () => { amount.value = input === "ETH" ? "0.001" : "1"; begin(); void refresh(); };
 document.addEventListener("visibilitychange", () => {
   password.value = "";
-  if (quote && Date.now() >= quote.expires) begin("Quote expired. Get a new quote.");
+  if (quote && Date.now() >= quote.expires) expire();
 });

@@ -68,7 +68,7 @@ test("WalletConnect forwards only the reviewed Sepolia swap once, rejecting copi
   const { signal } = f.controller;
   const wallet = await f.start();
   const quote = await quoteSwap("ETH", "0.001", signal, f.read);
-  const review = await reviewSwap(wallet.ethereum, from, quote, signal);
+  const review = await reviewSwap(wallet.ethereum, from, quote, signal, f.read);
   const send = tx => wallet.ethereum.request({ method: "eth_sendTransaction", params: [tx] });
   await assert.rejects(send(Object.freeze({ ...review.tx })), /Unsupported/);
   assert.equal(f.state.requests.length, 0);

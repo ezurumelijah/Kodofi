@@ -63,7 +63,7 @@ function setup() {
   };
   const quote = (input = "ETH") => quoteSwap(input, input === "ETH" ? "0.001" : "1", signal, rpc);
   const provider = { request };
-  const review = async input => reviewSwap(provider, owner, await quote(input), signal);
+  const review = async input => reviewSwap(provider, owner, await quote(input), signal, rpc);
   return { state, provider, quote, review, rpc };
 }
 
@@ -82,6 +82,68 @@ test("quotes compare four pools at one block, use exact units and require Sepoli
   state.chain = "0x1";
   await assert.rejects(quote(), /identity/);
   assert.equal(state.calls.at(-1), "eth_chainId");
+});
+
+test("a signing-only extension can review 0.01 ETH with 0.05 ETH, using Sepolia reads at review and submission", async () => {
+  const { provider, state, rpc } = setup();
+  state.balance = "0xb1a2bc2ec50000";
+  const extension = [];
+  const signingOnly = { request(options) {
+    extension.push(options.method);
+    assert.ok(["eth_accounts", "eth_chainId", "eth_sendTransaction"].includes(options.method));
+    return provider.request(options);
+  } };
+  const reads = [];
+  const read = (url, options) => {
+    const { method } = JSON.parse(options.body);
+    assert.ok(!/send|accounts|sign/i.test(method));
+    reads.push(method);
+    return rpc(url, options);
+  };
+  const q = await quoteSwap("ETH", "0.01", signal, rpc);
+  const r = await reviewSwap(signingOnly, owner, q, signal, read);
+  assert.equal(BigInt(r.tx.value), 10n ** 16n);
+  assert.equal(extension.includes("eth_sendTransaction"), false);
+  assert.equal(reads[0], "eth_chainId");
+  reads.length = 0;
+  await r.submit();
+  assert.deepEqual(reads, ["eth_chainId", "eth_getBalance", "eth_call"]);
+  assert.equal(extension.at(-1), "eth_sendTransaction");
+  assert.equal(state.sends.length, 1);
+});
+
+test("wrong network, failed reads and simulation errors stop before the wallet prompt", async () => {
+  for (const [failure, message] of [["eth_chainId", /verify Sepolia/], ["eth_getBalance", /ETH balance/],
+    ["eth_estimateGas", /network fee/], ["eth_feeHistory", /network fee/], ["eth_call", /simulation failed/]]) {
+    const { provider, state, rpc, quote } = setup();
+    const q = await quote();
+    const methods = [];
+    const read = (url, options) => {
+      const { method } = JSON.parse(options.body);
+      methods.push(method);
+      if (method !== failure) return rpc(url, options);
+      if (failure === "eth_chainId") return Response.json({ id: 1, jsonrpc: "2.0", result: "0x1" });
+      throw new Error("untrusted provider message");
+    };
+    await assert.rejects(reviewSwap(provider, owner, q, signal, read), message);
+    if (failure === "eth_chainId") assert.deepEqual(methods, ["eth_chainId"]);
+    assert.equal(state.sends.length, 0);
+  }
+});
+
+test("signer and public endpoint must both stay on Sepolia before a swap can be submitted", async () => {
+  for (const change of ["wallet", "node", "account"]) {
+    const { provider, state, rpc, quote } = setup();
+    let changed = false;
+    const read = (url, options) => changed && change === "node"
+      ? Response.json({ id: 1, jsonrpc: "2.0", result: "0x1" }) : rpc(url, options);
+    const review = await reviewSwap(provider, owner, await quote(), signal, read);
+    changed = true;
+    if (change === "account") state.address = router;
+    if (change === "wallet") state.chain = "0x1";
+    await assert.rejects(review.submit(), /Select Ethereum Sepolia|Account changed|verify Sepolia/);
+    assert.equal(state.sends.length, 0);
+  }
 });
 
 test("ETH swap fixes recipient, minimum, refund and deadline and submits only once", async () => {
@@ -151,11 +213,11 @@ test("changes to allowance, simulation, balance, account or chain prevent wallet
 
 test("forged, expired, cancelled and declined reviews cannot submit again", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const { provider, quote, state, review } = setup();
+  const { provider, quote, state, review, rpc } = setup();
   const q = await quote();
-  await assert.rejects(reviewSwap(provider, owner, { ...q, minimum: 0n }, signal), /expired/);
+  await assert.rejects(reviewSwap(provider, owner, { ...q, minimum: 0n }, signal, rpc), /expired/);
   const stop = new AbortController();
-  const r = await reviewSwap(provider, owner, q, stop.signal);
+  const r = await reviewSwap(provider, owner, q, stop.signal, rpc);
   stop.abort();
   await assert.rejects(r.submit(), { name: "AbortError" });
   const old = await review();
@@ -175,7 +237,7 @@ test("a disposable local account signs only the exact reviewed call with broadca
   const { accounts, backup } = await createVault(password);
   const wallet = localConnection("sepolia", accounts, backup, () => {}, rpc);
   const q = await quote();
-  const r = await reviewSwap(wallet.ethereum, wallet.address, q, signal);
+  const r = await reviewSwap(wallet.ethereum, wallet.address, q, signal, rpc);
   const approve = submit => wallet.local.approve(password, signal, q.expires, submit);
   await assert.rejects(approve(() => wallet.ethereum.request({ method: "eth_sendTransaction", params: [{ ...r.tx }] })));
   assert.equal(state.signed.length, 0);

@@ -475,6 +475,112 @@ test("wallet navigation explains each task, keeps the signer on its network and 
     ["eth_requestAccounts"]);
 });
 
+test("Swap automatically quotes the latest amount in either direction and cancels stale or invalid drafts", async t => {
+  const p = await phone(t, android, 320);
+  const quotes = [];
+  const held = [];
+  const pending = Promise.withResolvers();
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    let result = { eth_chainId: "0xaa36a7", eth_blockNumber: "0x23" }[method];
+    const reply = () => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
+    if (method === "eth_call") {
+      const amount = BigInt("0x" + params[0].data.slice(138, 202));
+      quotes.push(amount);
+      const out = amount === 10n ** 16n ? 331216574n : amount === 1000000n ? 44112233445566n : 123n;
+      result = "0x" + [out, 1, 2, 3].map(v => v.toString(16).padStart(64, "0")).join("");
+      if (amount === 10n ** 15n) {
+        held.push(reply);
+        if (held.length === 4) pending.resolve();
+        return;
+      }
+    }
+    return reply();
+  });
+  await p.goto(site + "#swap");
+  await p.fill("#swap-amount", "0.001");
+  await Promise.race([pending.promise, new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+  assert.equal(held.length, 4);
+  await p.fill("#swap-amount", ".0");
+  await p.fill("#swap-amount", ".01");
+  await p.waitForSelector("#swap-form #swap-proceed");
+  await Promise.all(held.map(reply => reply()));
+  assert.equal(await p.innerText("#swap-out-amount"), "331.216574");
+  assert.equal(await p.innerText("#swap-out"), "USDC");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "swap-amount");
+  assert.equal(await p.evaluate(() => scrollY), 0);
+  assert.deepEqual([...new Set(quotes)], [10n ** 15n, 10n ** 16n]);
+  await p.tap("#swap-reverse");
+  assert(await p.isHidden("#swap-proceed"));
+  assert.equal(await p.innerText("#swap-out-amount"), "—");
+  await p.fill("#swap-amount", "1");
+  await p.waitForSelector("#swap-proceed");
+  assert.equal(await p.innerText("#swap-out-amount"), "0.000044112233445566");
+  assert.equal(await p.innerText("#swap-out"), "ETH");
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.fill("#swap-amount", "1.0000001");
+  await p.waitForSelector("#swap-hint.warning");
+  assert.match(await p.innerText("#swap-hint"), /decimal/);
+  assert.equal(await p.innerText("#swap-out-amount"), "—");
+  assert.equal(quotes.length, 12);
+  await p.fill("#swap-amount", "5");
+  await p.fill("#swap-amount", "");
+  assert(await p.isHidden("#swap-proceed"));
+  assert(await p.isDisabled("#swap-quote"));
+});
+
+test("desktop MetaMask review keeps the automatic estimate after a fee error and retries without signing", async t => {
+  const p = await phone(t, "desktop", 1134);
+  await p.clock.install();
+  await p.addInitScript(inject, { address });
+  let fail = true;
+  const words = (...values) => "0x" + values.map(n => n.toString(16).padStart(64, "0")).join("");
+  const reads = [];
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    reads.push(method);
+    if (fail && method === "eth_estimateGas") return r.abort();
+    const result = { eth_chainId: "0xaa36a7", eth_getBalance: "0xb1a2bc2ec50000", eth_blockNumber: "0x23",
+      eth_estimateGas: "0x186a0", eth_feeHistory: { baseFeePerGas: ["0x1", "0x2"] }, eth_maxPriorityFeePerGas: "0x1",
+      eth_call: params[0]?.gas ? words(32, 2, 64, 128, 32, 330000000, 0) : words(330000000, 100, 10, 200000) }[method];
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
+  });
+  await p.goto(site + "#swap");
+  await p.click("#net-connect");
+  await p.click(".extension-option");
+  await p.waitForSelector("#swap-owner");
+  await p.fill("#swap-amount", "0.01");
+  await p.waitForSelector("#swap-proceed");
+  assert.equal(await p.innerText("#swap-out-amount"), "330");
+  assert.deepEqual(reads, ["eth_chainId", "eth_blockNumber", ...Array(4).fill("eth_call")]);
+  await p.click("#swap-proceed");
+  await p.waitForSelector("#swap-hint.warning");
+  assert.match(await p.innerText("#swap-hint"), /network fee/);
+  assert.equal(await p.innerText("#swap-out-amount"), "330");
+  assert.equal(await p.innerText("#swap-proceed"), "Retry review");
+  assert(await p.isHidden("#swap-verify"));
+  fail = false;
+  await p.click("#swap-proceed");
+  await p.waitForSelector("#swap-accept");
+  assert.equal(await p.innerText("#swap-proceed"), "Continue to wallet");
+  assert(await p.isDisabled("#swap-proceed"));
+  assert.equal(await p.innerText("#swap-out-amount"), "330");
+  assert.match(await p.innerText("#swap-status"), /Simulation passed/);
+  assert.deepEqual(await p.evaluate(() => wallet.calls.filter(m => !["eth_requestAccounts", "eth_accounts", "eth_chainId"].includes(m))), []);
+  await p.check("#swap-accept");
+  await p.click("#swap-quote");
+  await p.waitForSelector("#swap-form #swap-proceed");
+  assert(await p.isHidden("#swap-verify"));
+  assert(!await p.isChecked("#swap-accept"));
+  assert.equal(await p.innerText("#swap-proceed"), "Review swap");
+  await p.clock.fastForward(61_000);
+  assert(await p.isHidden("#swap-proceed"));
+  assert.match(await p.innerText("#swap-hint"), /expired/);
+  assert.equal(await p.innerText("#swap-out-amount"), "—");
+  assert.equal(await p.inputValue("#swap-amount"), "0.01");
+  assert(await p.isEnabled("#swap-quote"));
+});
+
 test("Swap previews quotes before connecting, clears edited reviews and waits for a verified receipt", async t => {
   const p = await phone(t, android, 320);
   await offlineWallet(p);
@@ -484,9 +590,11 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   await p.addInitScript(inject, { address });
   let tx;
   await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
-    const { method } = r.request().postDataJSON();
+    const { method, params } = r.request().postDataJSON();
     const shared = { from: address, to: tx?.to, blockHash, blockNumber: "0x25" };
-    const result = { eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_blockNumber: "0x23", eth_call: words(1200000, 100, 10, 200000),
+    const result = { eth_chainId: "0xaa36a7", eth_getBalance: "0xb1a2bc2ec50000", eth_blockNumber: "0x23",
+      eth_estimateGas: "0x186a0", eth_feeHistory: { baseFeePerGas: ["0x1", "0x2"] }, eth_maxPriorityFeePerGas: "0x1",
+      eth_call: params[0]?.gas ? words(32, 2, 64, 128, 32, 1200000, 0) : words(1200000, 100, 10, 200000),
       eth_getTransactionReceipt: { ...shared, transactionHash: id, status: "0x1" },
       eth_getTransactionByHash: { ...shared, hash: id, input: tx?.data, value: tx?.value, chainId: "0xaa36a7" } }[method];
     assert.ok(result);
@@ -509,14 +617,13 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   await p.tap("#swap-proceed");
   await p.tap(".extension-option");
   await p.waitForSelector("#swap-owner");
-  await p.evaluate(simulation => {
+  await p.evaluate(() => {
     const original = ethereum.request;
     ethereum.request = async request => {
-      if (request.method === "eth_call") return simulation;
       if (request.method === "eth_sendTransaction") window.tx = request.params[0];
       return original(request);
     };
-  }, words(32, 2, 64, 128, 32, 1200000, 0));
+  });
   await p.tap("#swap-proceed");
   await p.waitForSelector("#swap-accept");
   assert(await p.isDisabled("#swap-proceed"));
@@ -525,7 +632,6 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   await p.fill("#swap-amount", "0.01");
   assert(await p.isHidden("#swap-proceed"));
   assert(!await p.isChecked("#swap-accept"));
-  await p.tap("#swap-quote");
   await p.tap("#swap-proceed");
   await p.check("#swap-accept");
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -219,7 +219,7 @@ function reset(keepWallet = false, preserveFeed = false) {
       + " or create a Kodofi test wallet.";
   const identifier = chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = action === "swap"
-    ? "Quotes use public Sepolia pools. Reviewing a trade shares your address and transaction with your wallet or PublicNode. Use test funds only."
+    ? "PublicNode checks Sepolia pool prices as you type. Review shares your address and trade details with PublicNode. Only your wallet can approve a trade."
     : sending
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
       : chain === "devnet"

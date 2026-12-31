@@ -40,7 +40,7 @@ function recipient(text: string, from: string, chain: EvmChain) {
   return to;
 }
 
-async function verifySigner(provider: Ethereum, from: string, signal: AbortSignal, chain: EvmChain) {
+export async function verifySigner(provider: Ethereum, from: string, signal: AbortSignal, chain: EvmChain) {
   try {
     await checkEthereum(provider, from, signal, chain);
   } catch (error) {
@@ -50,7 +50,7 @@ async function verifySigner(provider: Ethereum, from: string, signal: AbortSigna
   }
 }
 
-export async function estimateFees(provider: Ethereum, base: { from: string; to: string; value: string; data?: string },
+export async function estimateFees(provider: Pick<Ethereum, "request">, base: { from: string; to: string; value: string; data?: string },
   chain: EvmChain, buffer: boolean, signal: AbortSignal) {
   const [gasResult, history, priorityResult] = await Promise.all([
     provider.request({ method: "eth_estimateGas", params: [{ ...base }] }),

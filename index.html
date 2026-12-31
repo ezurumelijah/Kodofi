@@ -200,10 +200,15 @@
           </div>
           <button type="button" id="swap-reverse" aria-label="Reverse swap direction"><svg class="icon" aria-hidden="true"><use href="#swap-icon"/></svg></button>
           <div class="swap-box">
-            <span>Estimated receive</span>
-            <div class="row"><output id="swap-out-amount" for="swap-amount">—</output><span class="swap-coin" id="swap-out"></span></div>
+            <div class="row">
+              <label for="swap-out-amount">Estimated receive</label>
+              <button type="submit" id="swap-quote" aria-label="Refresh quote" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#restart"/></svg><span>Refresh</span>
+              </button>
+            </div>
+            <div class="row"><output id="swap-out-amount" for="swap-amount" aria-describedby="swap-out">—</output><span class="swap-coin" id="swap-out"></span></div>
           </div>
-          <button type="submit" class="primary" id="swap-quote">Get quote</button>
+          <p id="swap-hint"></p>
         </form>
         <form id="net-form" autocomplete="off">
           <div class="row">
@@ -274,7 +279,7 @@
             <input id="swap-password" type="password" maxlength="256" autocomplete="off">
           </div>
         </div>
-        <button class="primary" id="swap-proceed" hidden>Review swap</button>
+        <button type="button" class="primary" id="swap-proceed" hidden>Review swap</button>
         <a id="swap-explorer" target="_blank" rel="noopener noreferrer" hidden>View on Blockscout <svg class="icon up"><use href="#arrow"/></svg></a>
         <div id="swap-provider">Uniswap v3 · 0.5% slippage limit</div>
       </section>
