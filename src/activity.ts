@@ -67,7 +67,7 @@ export async function swapActivity(rows: Entry[], address: string, signal: Abort
   if (!rows.some(row => row.swapContract)) return rows;
   const owner = publicId("sepolia", "address", address).toLowerCase();
   const { rpc } = await networkClient("sepolia", signal, request);
-  return Promise.all(rows.map(async (row): Promise<Entry> => {
+  const enrich = async (row: Entry): Promise<Entry> => {
     if (!row.swapContract || row.chain !== "sepolia" || row.status !== "Confirmed") return row;
     try {
       const receipt = object(await rpc("eth_getTransactionReceipt", [row.id]));
@@ -82,7 +82,14 @@ export async function swapActivity(rows: Entry[], address: string, signal: Abort
       if (details.usdcReceived || details.reverseSwap) return { ...row, action: "Swap", ...details };
     } catch { /* Leave the original ETH record available for inspection. */ }
     return row;
-  }));
+  };
+  // Bound parallel receipt reads on pages with many contract interactions.
+  const results: Entry[] = [];
+  for (let i = 0; i < rows.length; i += 5) {
+    if (signal.aborted) return results.concat(rows.slice(i));
+    results.push(...await Promise.all(rows.slice(i, i + 5).map(enrich)));
+  }
+  return results;
 }
 
 function solana(data: unknown): Entry {
@@ -128,9 +135,13 @@ function bitcoin(data: unknown, address: string): Entry {
 
 // The BSC public RPC has no address index. Read a bounded window of blocks,
 // then verify the matching transactions against their receipts.
-async function bnbActivity(address: string, signal: AbortSignal, request: typeof fetch): Promise<Entry[]> {
+type Blocks = { chain: "bnb"; height: number; skip: number; blockHash?: string };
+export type Cursor = Blocks | { chain: "sepolia"; params: string } | { chain: "devnet" | "signet"; before: string };
+export type ActivityPage = { rows: Entry[]; next?: Cursor };
+
+async function bnbActivity(address: string, signal: AbortSignal, request: typeof fetch, cursor?: Blocks): Promise<ActivityPage> {
   const { rpc, read } = await networkClient("bnb", signal, request);
-  const tip = count(Number(hex(await rpc("eth_blockNumber"))));
+  const tip = cursor?.height ?? count(Number(hex(await rpc("eth_blockNumber"))));
   const owner = address.toLowerCase();
   const heights = Array.from({ length: Math.min(32, tip + 1) }, (_, i) => tip - i);
   const batch = heights.map((n, i) => ({ jsonrpc: "2.0", id: i + 1, method: "eth_getBlockByNumber",
@@ -143,7 +154,9 @@ async function bnbActivity(address: string, signal: AbortSignal, request: typeof
     check(reply?.jsonrpc === "2.0" && !reply.error);
     const block = object(reply.result);
     check(hex(block.number) === BigInt(height) && Array.isArray(block.transactions));
-    for (const tx of block.transactions) {
+    if (i === 0 && cursor?.blockHash) check(cursor.blockHash === block.hash);
+    for (let index = i === 0 ? cursor?.skip ?? 0 : 0; index < block.transactions.length; index++) {
+      const tx = block.transactions[index];
       if (tx.from?.toLowerCase() !== owner && tx.to?.toLowerCase() !== owner) continue;
       const id = identifier("bnb", tx.hash);
       const receipt = object(await rpc("eth_getTransactionReceipt", [id]));
@@ -155,37 +168,80 @@ async function bnbActivity(address: string, signal: AbortSignal, request: typeof
         tx.from.toLowerCase() === owner ? "Sent" : "Received";
       rows.push({ chain: "bnb", id, time: timestamp(Number(hex(block.timestamp))), height, action,
         status: failed ? "Failed" : "Confirmed", ...(!failed && amount > 0n ? { amount } : {}) });
-      if (rows.length === activityLimit) return rows;
+      if (rows.length === activityLimit) {
+        if (index + 1 < block.transactions.length) {
+          check(typeof block.hash === "string" && /^0x[a-f0-9]{64}$/i.test(block.hash));
+          return { rows, next: { chain: "bnb", height, skip: index + 1, blockHash: block.hash } };
+        }
+        return height ? { rows, next: { chain: "bnb", height: height - 1, skip: 0 } } : { rows };
+      }
     }
   }
-  return rows;
+  return tip >= 32 ? { rows, next: { chain: "bnb", height: tip - 32, skip: 0 } } : { rows };
 }
 
-export async function recentActivity(chain: Chain, input: string, signal: AbortSignal,
-  request: typeof fetch = fetch): Promise<Entry[]> {
+// Keep Blockscout's pagination on the fixed address endpoint. Accept only
+// documented cursor fields, never a URL or arbitrary provider query options.
+function nextParams(raw: unknown) {
+  if (!raw || typeof raw !== "object") return;
+  const fields = object(raw);
+  const params = new URLSearchParams();
+  for (const key of ["block_number", "index", "items_count", "fee", "value", "hash", "inserted_at"]) {
+    const value = fields[key];
+    if (value == null || !["string", "number"].includes(typeof value)) continue;
+    const text = String(value);
+    if (key === "hash" ? /^0x[0-9a-f]{64}$/i.test(text) :
+      key === "inserted_at" ? /^[0-9T:.Z+-]{10,40}$/.test(text) : /^[0-9]{1,78}$/.test(text)) params.set(key, text);
+  }
+  if (params.has("block_number") && params.has("index")) return params.toString();
+}
+
+export async function activityPage(chain: Chain, input: string, signal: AbortSignal, cursor?: Cursor,
+  request: typeof fetch = fetch, monitor = false): Promise<ActivityPage> {
   const address = publicId(chain, "address", input);
-  if (chain === "bnb") return bnbActivity(address, signal, request);
+  check(!cursor || cursor.chain === chain);
+  if (chain === "bnb") return bnbActivity(address, signal, request, cursor?.chain === "bnb" ? cursor : undefined);
   let records: unknown;
+  let next: Cursor | undefined;
   if (chain === "sepolia") {
     const read = reader(chains.sepolia.explorer + "/api/v2", providers.sepolia, signal, request);
     const genesis = object(await (await read("/blocks/0"))!.json());
     if (genesis.hash !== sepoliaGenesis) throw new Error("Blockscout network did not match Sepolia.");
-    records = object(await (await read("/addresses/" + address + "/transactions"))!.json()).items;
+    const params = cursor?.chain === "sepolia" ? cursor.params : "";
+    const path = "/addresses/" + address + "/transactions" + (params ? "?" + params : "");
+    const result = object(await (await read(path))!.json());
+    records = result.items;
+    const following = nextParams(result.next_page_params);
+    if (following && following !== params) next = { chain, params: following };
   } else {
     const { rpc, read } = await networkClient(chain, signal, request);
+    const before = cursor && "before" in cursor ? publicId(chain, "tx", cursor.before) : undefined;
     records = chain === "devnet"
-      ? await rpc("getSignaturesForAddress", [address, { commitment: "confirmed", limit: activityLimit }])
-      : await (await read("/address/" + address + "/txs"))!.json();
+      ? await rpc("getSignaturesForAddress", [address, { commitment: "confirmed", limit: activityLimit, ...(before ? { before } : {}) }])
+      : await (await read("/address/" + address + "/txs" + (before ? "/chain/" + before : "")))!.json();
   }
   signal.throwIfAborted();
   check(Array.isArray(records));
+  const limit = chain === "sepolia" ? 50 : chain === "signet" ? 75 : activityLimit;
+  if (!monitor) check(records.length <= limit);
   const unique = new Map<string, Entry>();
-  for (const record of records.slice(0, activityLimit)) {
+  for (const record of records.slice(0, monitor ? activityLimit : limit)) {
     const entry = chain === "sepolia" ? ethereum(record, address)
       : chain === "devnet" ? solana(record) : bitcoin(record, address);
     if (!unique.has(entry.id)) unique.set(entry.id, entry);
   }
-  return [...unique.values()];
+  const rows = [...unique.values()];
+  const confirmed = rows.filter(row => row.status === "Confirmed");
+  if (chain === "devnet" && records.length === activityLimit || chain === "signet" && confirmed.length >= 25) {
+    const before = (chain === "devnet" ? rows : confirmed).at(-1)?.id;
+    if (before && !(cursor && "before" in cursor && cursor.before === before)) next = { chain, before };
+  }
+  return next ? { rows, next } : { rows };
+}
+
+export async function recentActivity(chain: Chain, input: string, signal: AbortSignal,
+  request: typeof fetch = fetch): Promise<Entry[]> {
+  return (await activityPage(chain, input, signal, undefined, request, true)).rows;
 }
 
 export function newestFirst(a: Entry, b: Entry) {

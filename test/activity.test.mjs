@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activityLimit, newestFirst, recentActivity } from "../src/activity.ts";
+import { activityPage, activityLimit, newestFirst, recentActivity } from "../src/activity.ts";
 import { chains } from "../src/testnets.ts";
 
 const genesis = {
@@ -137,4 +137,74 @@ test("cap history per network and place pending records first and unknown times 
     { status: "Pending", time: null }, { status: "Failed", time: 30 },
   ];
   assert.deepEqual(entries.sort(newestFirst).map(e => e.status), ["Pending", "Failed", "Confirmed", "Finalized"]);
+});
+
+test("Sepolia pages use validated Blockscout cursors and keep all 50 rows while Receive stays bounded", async () => {
+  const signal = new AbortController().signal;
+  const items = Array.from({ length: 50 }, (_, i) => ({ ...eth, hash: "0x" + i.toString(16).padStart(64, "0") }));
+  const urls = [];
+  const fetchPage = async url => {
+    urls.push(url);
+    if (url.endsWith("/blocks/0")) return Response.json(genesis.sepolia);
+    return Response.json({ items, next_page_params: { index: 0, block_number: 42, value: "10000",
+      fee: "123", hash: items.at(-1).hash, filter: "fake", url: "https://invalid.test" } });
+  };
+  const page = cursor => activityPage("sepolia", from.hash, signal, cursor, fetchPage);
+  const first = await page();
+  assert.equal(first.rows.length, 50);
+  assert.equal((await page(first.next)).next, undefined);
+  assert.equal(urls.length, 4);
+  assert.equal(urls[2], urls[0]);
+  assert.equal(urls[3], urls[1] + "?block_number=42&index=0&fee=123&value=10000&hash=" + items.at(-1).hash);
+  await assert.rejects(page({ chain: "signet", before: btc.txid }));
+  assert.equal(urls.length, 4);
+});
+
+test("Solana and Signet continue from the last signature or last confirmed transaction", async () => {
+  const signal = new AbortController().signal;
+  const solRows = Array.from({ length: 10 }, () => sol);
+  const solRequest = async (_, opts) => {
+    const { method, params } = JSON.parse(opts.body);
+    const result = method === "getGenesisHash" ? genesis.devnet : params[1].before ? [] : solRows;
+    if (params[1]?.before) assert.equal(params[1].before, sol.signature);
+    return Response.json({ jsonrpc: "2.0", id: 1, result });
+  };
+  const first = await activityPage("devnet", chains.devnet.address, signal, undefined, solRequest);
+  assert.equal(first.next.before, sol.signature);
+  assert.deepEqual(await activityPage("devnet", chains.devnet.address, signal, first.next, solRequest), { rows: [] });
+  const confirmed = Array.from({ length: 25 }, (_, i) => ({ ...btc, txid: i.toString(16).padStart(64, "0") }));
+  const signetRequest = async url => {
+    if (url.endsWith("/block-height/0")) return new Response(genesis.signet);
+    if (url.endsWith("/txs")) return Response.json([...confirmed, { ...btc, status: { confirmed: false } }]);
+    assert(url.endsWith("/txs/chain/" + confirmed.at(-1).txid));
+    return Response.json([]);
+  };
+  const next = (await activityPage("signet", chains.signet.address, signal, undefined, signetRequest)).next;
+  assert.equal(next.before, confirmed.at(-1).txid);
+  assert.deepEqual(await activityPage("signet", chains.signet.address, signal, next, signetRequest), { rows: [] });
+});
+
+test("BNB pagination resumes mid-block without skipping transfers and detects a changed block", async () => {
+  const signal = new AbortController().signal;
+  let hash = eth.hash;
+  const txs = Array.from({ length: 11 }, (_, i) => ({ from: from.hash, to: to.hash, blockNumber: "0x32",
+    blockHash: hash, hash: "0x" + i.toString(16).padStart(64, "0"), value: "0x1" }));
+  const request = async (_, opts) => {
+    const data = JSON.parse(opts.body);
+    if (Array.isArray(data)) return Response.json(data.map(({ id, params: [number] }) => ({
+      id, jsonrpc: "2.0", result: { number, hash, timestamp: "0x1", transactions: number === "0x32" ? txs : [] },
+    })));
+    const result = data.method === "eth_chainId" ? genesis.bnb : data.method === "eth_blockNumber" ? "0x32" :
+      { blockHash: hash, blockNumber: "0x32", transactionHash: data.params[0], status: "0x1" };
+    return Response.json({ jsonrpc: "2.0", id: 1, result });
+  };
+  const page = cursor => activityPage("bnb", from.hash, signal, cursor, request);
+  const first = await page();
+  assert.equal(first.rows.length, 10);
+  const second = await page(first.next);
+  assert.deepEqual(second.rows.map(row => row.id), [txs[10].hash]);
+  assert.equal(second.next.height, 18);
+  assert.deepEqual(await page(second.next), { rows: [] });
+  hash = txs[0].hash;
+  await assert.rejects(page(first.next), /history/);
 });

@@ -1,4 +1,4 @@
-import { activityLimit, newestFirst, providers, recentActivity, swapActivity, type Entry } from "./activity.ts";
+import { activityPage, newestFirst, providers, swapActivity, type Cursor, type Entry } from "./activity.ts";
 import { usdcText } from "./usdc.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, networkName, type Chain } from "./testnets.ts";
@@ -18,6 +18,9 @@ let current: { chain: Chain; address: string; source: string } | undefined;
 let pending: AbortController | undefined;
 let entries: Entry[] = [];
 let issue = "";
+let cursor: Cursor | undefined;
+let loadingOlder = false;
+let expanded = false;
 
 function short(id: string) {
   return id.slice(0, 7) + "…" + id.slice(-5);
@@ -50,33 +53,43 @@ function renderEntry(entry: Entry) {
   return row;
 }
 
+function matches() {
+  return searchActivity(entries, search.value).filter(e => !statusFilter.value || statusFilter.value === e.status);
+}
+
 function renderFeed() {
-  const all = searchActivity(entries, search.value).filter(e => !statusFilter.value || statusFilter.value === e.status);
+  const all = matches();
   download.disabled = !all.length;
   download.onclick = all.length ? () => downloadText("Kodofi-testnet-history.csv", exportActivity(all), "text/csv") : null;
   const shown = all.slice(0, visible);
   find("#feed-entries").replaceChildren(...shown.map(renderEntry));
   find(".feed-columns").hidden = !shown.length;
-  find(".feed-bottom").hidden = !shown.length;
-  more.hidden = all.length <= visible;
+  const local = all.length > visible;
+  find(".feed-bottom").hidden = !shown.length && !cursor;
+  more.hidden = !local && !cursor;
+  more.disabled = !!pending && !local;
+  more.textContent = local ? "Show more" : loadingOlder ? "Loading…" : cursor?.chain === "bnb" ? "Scan older blocks" : "Load older";
   find("#feed-count").textContent = "Showing " + shown.length + " of " + all.length;
   let note = issue;
-  if (pending) note = entries.length ? "Refreshing activity…" : "Loading activity…";
-  if (!note && shown.length) note = "Up to " + activityLimit + " recent transactions.";
-  if (!note) note = statusFilter.value || search.value ? "No transactions match this filter." : "No recent transactions on this network.";
-  if (current?.chain === "bnb") note += " BNB covers the last 32 blocks. See BscScan for older activity.";
+  if (pending) note = loadingOlder ? "Loading older activity…" : entries.length ? "Refreshing activity…" : "Loading activity…";
+  if (!note && shown.length) note = entries.length + (entries.length === 1 ? " transaction loaded." : " transactions loaded.");
+  if (!note) note = statusFilter.value || search.value ? "No matches in loaded activity." : "No recent transactions on this network.";
+  if (current?.chain === "bnb") note += " Each scan checks up to 32 blocks. See BscScan for full history.";
   find("#feed-note").textContent = current ? note : "";
 }
 
 export function pauseActivity() {
   pending?.abort();
   pending = undefined;
+  loadingOlder = false;
 }
 
 export function clearActivity() {
   pauseActivity();
   current = undefined;
   entries = [];
+  cursor = undefined;
+  expanded = false;
   issue = "";
   statusFilter.value = search.value = "";
   visible = pageSize;
@@ -94,9 +107,9 @@ export function activityAddress() {
 // A response from an old network, account or lookup must never replace it.
 export async function loadActivity(chain: Chain, address: string, source: string) {
   if (current?.chain !== chain || current.address !== address || current.source !== source) clearActivity();
+  if (loadingOlder) return;
   pauseActivity();
   current = { chain, address, source };
-  const request = pending = new AbortController();
   const net = chains[chain];
   find("#feed-title").textContent = net.asset + " activity";
   find("#activity-owner").textContent = source + " · " + short(address) + " · " + networkName(chain);
@@ -104,25 +117,61 @@ export async function loadActivity(chain: Chain, address: string, source: string
   explorer.href = explorerLink(chain, "address", address);
   find("#view-activity span").textContent = "View " + net.asset + " activity";
   find("#accounts-content").hidden = shortcut.hidden = false;
+  await fetchPage();
+}
+
+// Keep a contiguous history across refreshes. If a busy account no longer
+// overlaps the loaded window, restart from its current head rather than skip rows.
+function mergePage(rows: Entry[], next: Cursor | undefined, older: boolean) {
+  if (older) {
+    const seen = new Set(entries.map(row => row.id));
+    entries.push(...rows.filter(row => !seen.has(row.id)));
+    visible += pageSize;
+    cursor = next;
+    expanded = true;
+  } else {
+    const last = rows.at(-1);
+    const boundary = last ? entries.findIndex(e => e.id === last.id) : -1;
+    if (expanded && boundary >= 0 && last && last.height !== null && entries[boundary]?.height === last.height) {
+      const fresh = new Set(rows.map(row => row.id));
+      entries = rows.concat(entries.slice(boundary + 1).filter(e => !fresh.has(e.id) && e.status !== "Pending"));
+    } else {
+      if (expanded) issue = "Recent activity changed. Load older history again to avoid gaps.";
+      expanded = false;
+      entries = rows;
+      cursor = next;
+    }
+  }
+  entries.sort(newestFirst);
+}
+
+async function fetchPage(older = false) {
+  if (!current || pending || (older && !cursor)) return;
+  const { chain, address } = current;
+  const request = pending = new AbortController();
+  loadingOlder = older;
   issue = "";
   renderFeed();
   try {
-    const rows = await recentActivity(chain, address, AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
+    const page = await activityPage(chain, address, signal, older ? cursor : undefined);
     if (pending !== request) return;
-    entries = rows.sort(newestFirst);
-    if (rows.some(row => row.swapContract)) {
+    mergePage(page.rows, page.next, older);
+    if (page.rows.some(row => row.swapContract)) {
       renderFeed();
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6000)]);
-      const enriched = await swapActivity(rows, address, signal).catch(() => rows);
-      if (pending === request) entries = enriched;
+      const receipts = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+      const enriched = await swapActivity(page.rows, address, receipts).catch(() => page.rows);
+      const byId = new Map(enriched.map(row => [row.id, row]));
+      if (pending === request) entries = entries.map(row => byId.get(row.id) ?? row);
     }
   } catch {
     if (pending !== request) return;
-    entries = [];
-    issue = "Activity unavailable. Refresh or open the full history.";
+    issue = older ? "Older activity unavailable. Try again or open the full history." :
+      entries.length ? "Refresh failed. Showing previously loaded activity." : "Activity unavailable. Refresh or open the full history.";
   } finally {
     if (pending === request) {
       pending = undefined;
+      loadingOlder = false;
       renderFeed();
     }
   }
@@ -135,6 +184,9 @@ export function setupAccounts(open: typeof openWallet) {
     find("#account-feed").scrollIntoView({ block: "start" });
   };
   search.oninput = statusFilter.onchange = () => { visible = pageSize; renderFeed(); };
-  more.onclick = () => { visible += pageSize; renderFeed(); };
+  more.onclick = () => {
+    if (visible >= matches().length) void fetchPage(true);
+    else { visible += pageSize; renderFeed(); }
+  };
   clearActivity();
 }

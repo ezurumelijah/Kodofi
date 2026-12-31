@@ -1190,6 +1190,52 @@ test("connected balance and activity load automatically, refresh while open and 
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
 
+test("older activity is reachable through filters, survives outages and clears with the account", async t => {
+  const p = await phone(t, android, 320);
+  await p.addInitScript(inject, { address });
+  await offlineWallet(p);
+  const tx = i => ({ hash: "0x" + i.toString(16).padStart(64, "0"), block_number: 64 - i,
+    from: { hash: address }, to: { hash: "0x" + "a".repeat(40) }, value: "123", status: i === 12 ? "error" : "ok",
+    timestamp: new Date(1798000000000 - i * 15000).toISOString() });
+  let fail = true;
+  let headFails = false;
+  const first = { items: Array.from({ length: 12 }, (_, i) => tx(i)), next_page_params: { block_number: 53, index: 0 } };
+  await p.route("https://eth-sepolia.blockscout.com/api/v2/**", r => {
+    const url = r.request().url();
+    const older = url.includes("block_number=53");
+    if (older ? fail : headFails) return r.abort();
+    const json = url.endsWith("/blocks/0") ? { hash: "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9" } :
+      older ? { items: [tx(11), tx(12)] } : first;
+    return r.fulfill({ json, headers: { "access-control-allow-origin": "*" } });
+  });
+  await p.goto(site);
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#feed-more:enabled");
+  assert.equal(await p.innerText("#feed-count"), "Showing 6 of 12");
+  await p.tap("#feed-more");
+  assert.equal(await p.innerText("#feed-count"), "Showing 12 of 12");
+  await p.selectOption("#feed-status", "Failed");
+  assert.equal(await p.innerText("#feed-more"), "Load older");
+  await p.tap("#feed-more");
+  await p.waitForFunction(() => document.querySelector("#feed-note").textContent.includes("Older activity unavailable"));
+  fail = false;
+  await p.tap("#feed-more");
+  await p.waitForSelector("#feed-entries button");
+  assert.match(await p.innerText("#feed-entries"), /Failed/);
+  await p.selectOption("#feed-status", "");
+  assert.equal(await p.innerText("#feed-count"), "Showing 6 of 13");
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.tap("#net-submit");
+  await p.waitForFunction(() => document.querySelector("#feed-note").textContent.includes("13 transactions"));
+  headFails = true;
+  await p.tap("#net-submit");
+  await p.waitForFunction(() => document.querySelector("#feed-note").textContent.includes("Refresh failed"));
+  assert.equal(await p.innerText("#feed-count"), "Showing 6 of 13");
+  await p.tap("#net-connect");
+  assert.equal(await p.locator("#feed-entries button").count(), 0);
+});
+
 test("token scan excludes an imitation USDC, rejects a wrong network and clears results when edited", async t => {
   const p = await phone(t, android, 320);
   const endpoints = {

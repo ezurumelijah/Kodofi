@@ -149,7 +149,8 @@ button.feed-line:hover { background: #f3faef; }
 .feed-state.state-failed { background: #ffece8; color: #a13828; }
 .feed-state.state-pending { background: #fff2d6; color: #854f0c; }
 .feed-bottom { border-top: 1px solid var(--line); padding: 18px 26px; }
-#feed-more { color: var(--green); }
+#feed-more { color: var(--green); min-height: 44px; }
+.feed-bottom { flex-wrap: wrap; gap: 4px 12px; }
 .accounts-meta { margin-top: 18px; }
 @media (max-width: 1020px) {
   .feed-line { padding-inline: 16px; gap: 7px; }

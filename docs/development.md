@@ -75,9 +75,11 @@ The [activity reader](../src/activity.ts) checks each provider's network before 
 | Network | What the activity row means |
 | --- | --- |
 | Ethereum Sepolia | [Blockscout](https://docs.blockscout.com/api-reference/get-address-transactions) lists transactions involving the address. Successful transfers show the ETH value before gas. Failed and pending rows have no settled amount. |
-| BNB Smart Chain Testnet | A batch reads the latest 32 blocks and checks matching direct transactions against receipts. [BNB tests](../test/bnb.test.mjs) cover shuffled responses, failed execution and mismatched block hashes. The window can miss transfers between refreshes. |
+| BNB Smart Chain Testnet | A batch reads the latest 32 blocks and checks matching direct transactions against receipts. [BNB tests](../test/bnb.test.mjs) cover shuffled responses, failed execution and mismatched block hashes. Each scan covers up to 32 blocks. The cursor resumes within a busy block after checking its hash. The window can miss transfers between refreshes. |
 | Solana Devnet | [Solana RPC](https://solana.com/docs/rpc/http/getsignaturesforaddress) lists signatures referencing the account. Open a row to check execution, fees and any supported direct SOL or USDC transfer. |
 | Bitcoin Signet | [Blockstream](https://github.com/Blockstream/esplora/blob/master/API.md) returns inputs and outputs. The net change equals outputs to the tracked address minus inputs spent from it. A pending change is excluded from the confirmed balance. |
+
+Activity uses Blockscout’s address cursor, Solana's previous signature or the last confirmed Signet transaction to fetch older pages on demand. BNB steps back through blocks. The list removes duplicates and keeps previously loaded pages across overlapping updates. Refresh failures leave a visible warning. Receive monitoring still checks only ten recent transactions per poll.
 
 The [activity tests](../test/activity.test.mjs) cover chain identity checks, integer amounts, failed transfers and unavailable history. Wallet refreshes connected balances and the selected network’s activity every minute while visible. Manual address lookups run on demand.
 
