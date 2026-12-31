@@ -162,7 +162,12 @@ for (const [index, source] of names.entries()) {
     const wallet = await withProfile(source, 1100, create);
     await withProfile(target, 360, async p => {
       // Intercept the public probes when the restored account opens on Wallet.
-      await p.route("https://ethereum-sepolia.publicnode.com/", r => r.abort());
+      for (const origin of ["https://ethereum-sepolia.publicnode.com/", "https://sepolia.drpc.org/"]) {
+        await p.route(origin, r => {
+          assert.equal(r.request().postDataJSON().method, "eth_chainId");
+          return r.abort();
+        });
+      }
       await p.route("https://eth-sepolia.blockscout.com/api/v2/blocks/0", r => r.abort());
       await p.click("#net-connect");
       await inspect(p, wallet, true);

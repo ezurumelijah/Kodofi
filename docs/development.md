@@ -21,6 +21,10 @@ After building, run `npm run test:browser` with Google Chrome installed. Playwri
 
 To repeat the cross-browser recovery checks locally with Chrome already installed, run `./node_modules/.bin/playwright-core install firefox webkit` followed by `KODOFI_RECOVERY_BROWSERS=chrome,firefox,webkit npm run test:browser`.
 
+### Browser policy
+
+[The build](../scripts/build.mjs) generates the content security policy from the bundled script, CSS and optional WalletConnect file. The browser checks the SDK’s integrity on demand. Publish the HTML and SDK together. When adding a network or market data source, review the disclosure in the wallet and add only the required origins to the policy. Open Kodofi in its own tab. The wallet does not start inside a frame.
+
 ### Configure WalletConnect
 
 1. Create a project in the [Reown dashboard](https://dashboard.reown.com/). Add the deployment origin to the [relay allowlist](https://docs.reown.com/cloud/relay). For this repository use `https://ezurumelijah.github.io` without the repository path. The public Project ID is visible in the browser. Never put a secret key in this setting.
@@ -43,12 +47,14 @@ The router keeps the selected address, transfer details and transaction ID out o
 
 | Network | Optional browser wallet | Balance and transaction data | Explorer |
 | --- | --- | --- | --- |
-| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia or [WalletConnect](wallet-guide.md#walletconnect) | [PublicNode](https://ethereum-sepolia.publicnode.com) for wei, receipt outcome and block confirmations | [Blockscout](https://eth-sepolia.blockscout.com/) |
+| Ethereum Sepolia | Injected [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193) wallet set to Sepolia or [WalletConnect](wallet-guide.md#walletconnect) | [PublicNode](https://ethereum-sepolia.publicnode.com) and [dRPC](https://sepolia.drpc.org) for backup balance and transaction reads | [Blockscout](https://eth-sepolia.blockscout.com/) |
 | BNB Smart Chain Testnet | Injected wallet or WalletConnect on chain ID 97 | [BNB Chain RPC](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/json-rpc-endpoint/) for native balances, blocks, fees and receipts | [BscScan Testnet](https://testnet.bscscan.com/) |
 | Solana Devnet | [Solana Wallet Standard](wallet-guide.md#solana-wallets) or [WalletConnect](wallet-guide.md#walletconnect) with Devnet signing | [Devnet RPC](https://solana.com/docs/references/clusters) for balances, fees and [signature status](https://solana.com/docs/rpc/http/getsignaturestatuses) | [Solana Explorer](https://explorer.solana.com/?cluster=devnet) |
 | Bitcoin Signet | [UniSat](https://docs.unisat.io/developer-support/open-api-documentation/unisat-wallet/supported-chains) set to Signet | [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) for confirmed satoshis and block confirmations | [Blockstream](https://blockstream.info/signet/) |
 
 **Connect wallet** opens the chooser. Selecting an extension requests a public account. Creating or unlocking a local wallet works without an extension. The Wallet overview checks a connected account automatically. A Receive click can reuse an unambiguous MetaMask provider after checking the existing permission with `eth_accounts` and the selected chain. An opt-out flag in session storage prevents automatic reconnection after Disconnect. Paste a public address in Wallet or a transaction identifier in Wallet → Look up a transaction. The [reader](../src/testnets.ts) checks the endpoint's chain ID or genesis hash before sending the identifier to the provider. Signet shares its address format with other Bitcoin test networks. Solana public keys also work across clusters. Always check the selected network.
+
+[Wallet reads](../src/wallet-reads.ts) can retry once on a transport failure, timeout or selected HTTP errors. The backup repeats the chain check before receiving a public address or transaction ID. Sepolia uses dRPC and BNB uses a second BNB Chain endpoint. A network mismatch, malformed result or cancellation stops the lookup. Signing, simulation, submission and history queries use their original providers.
 
 Results are snapshots. The larger balance rounds to six decimal places when needed, with the exact base units beneath it. A confirmed transaction can still have failed execution. A missing result can mean the provider lacks that history. Public endpoints may rate-limit requests and test networks may reset.
 

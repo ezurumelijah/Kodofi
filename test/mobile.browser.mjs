@@ -49,6 +49,32 @@ async function phone(t, userAgent = android, width = 390) {
   return page;
 }
 
+test("published policy runs the built wallet but blocks unsigned inline scripts and embedded startup", async t => {
+  const p = await phone(t);
+  // Test a parser-inserted tag. A Playwright evaluation is already trusted by the browser.
+  await p.addInitScript(() => {
+    window.blockedDirectives = [];
+    document.addEventListener("securitypolicyviolation", event => window.blockedDirectives.push(event.effectiveDirective));
+  });
+  await p.route(site, route => route.fulfill({ contentType: "text/html",
+    body: html.replace("</body>", "<script>window.extraScriptRan = true</script></body>") }));
+  await p.goto(site);
+  await p.waitForSelector("#spot-refresh:enabled");
+  assert.equal(await p.evaluate(() => document.styleSheets.length), 1);
+  const policy = await p.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  assert.match(policy, /default-src 'none'/);
+  assert.match(policy, /form-action 'none'/);
+  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval|\*/);
+  await p.waitForFunction(() => window.blockedDirectives.length > 0);
+  assert.deepEqual(await p.evaluate(() => window.blockedDirectives), ["script-src-elem"]);
+  assert.equal(await p.evaluate(() => window.extraScriptRan), undefined);
+  await p.goto("about:blank");
+  await p.setContent('<iframe src="' + site + '"></iframe>');
+  const frame = p.frameLocator("iframe");
+  assert.match(await frame.locator("body").innerText(), /Open Kodofi directly/);
+  assert.equal(await frame.locator("button").count(), 0);
+});
+
 // Allow only the identity probes expected on a connected Wallet overview.
 // The activity tests supply full responses. Other tests exercise outages.
 async function offlineWallet(p) {
@@ -1494,6 +1520,26 @@ test("leaving Wallet keeps late submission updates separate from actual network 
   assert.equal(await p.inputValue("#net-input"), address);
 });
 
+test("WalletConnect refuses a changed SDK before it runs", async t => {
+  const p = await phone(t);
+  let loads = 0;
+  await p.route(site + "walletconnect.js", route => {
+    loads++;
+    return route.fulfill({ contentType: "text/javascript", body: "window.wrongSdk = true" });
+  });
+  await p.goto(site);
+  await p.tap("#net-connect");
+  await p.tap("#wc-open");
+  if (await p.isVisible("#wc-setup")) {
+    await p.fill("#wc-project", "1".repeat(32));
+    await p.tap("#wc-setup button");
+  }
+  await p.waitForFunction(() => document.querySelector("#wc-status").textContent.includes("Pairing failed"));
+  assert.equal(loads, 1);
+  assert.equal(await p.evaluate(() => window.wrongSdk), undefined);
+  assert(await p.isHidden("#wc-qr"));
+});
+
 test("WalletConnect pairs two wallets, clears stale drafts on switch and removes private codes", async t => {
   const p = await phone(t, android, 320);
   await offlineWallet(p);
@@ -1501,12 +1547,18 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   let loads = 0;
   await p.route(sdk, route => {
     loads++;
-    return route.fulfill({ contentType: "text/javascript", body: `
+    return route.fulfill({ contentType: "text/javascript", path: "dist/walletconnect.js" });
+  });
+  // Use the real integrity-checked bundle, replacing only the session API
+  // before it can contact the relay.
+  await p.addInitScript(url => {
+    document.addEventListener("load", event => {
+      if (event.target.src !== url || !event.target.signClient?.init) return;
       let i = 0;
       window.closedSessions = [];
       const sessions = new Map();
       window.expireWallet = topic => sessions.get(topic).expiry = 1;
-      export const SignClient = { async init(options) {
+      event.target.signClient = { async init(options) {
         if (options.telemetryEnabled || !options.storage || !options.projectId) throw Error();
         return {
           on() {}, off() {}, session: sessions, core: {pairing: {async disconnect() {}}},
@@ -1531,8 +1583,8 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
           async disconnect({topic}) { window.closedSessions.push(topic); sessions.delete(topic); }
         };
       } };
-    ` });
-  });
+    }, true);
+  }, sdk);
   await p.goto(site);
   await p.tap("#net-connect");
   assert.equal(loads, 0);
