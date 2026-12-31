@@ -6,7 +6,7 @@
 
 | Tab | What you can do |
 | --- | --- |
-| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | See current USD prices, [connect](#connect-or-create-a-wallet), [send](#transfer-review), [receive](#receive-test-assets), [scan tokens](#token-scanner) or [check activity for each coin](#wallet-balances-and-activity). |
+| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | See total assets, allocation and live prices, [connect](#connect-or-create-a-wallet), [send](#transfer-review), [receive](#receive-test-assets), [scan tokens](#token-scanner) or [check activity for each coin](#wallet-balances-and-activity). |
 | [Swap](https://ezurumelijah.github.io/Kodofi/#swap) | [Compare quotes and exchange test ETH and USDC](#swap-eth-and-usdc) on Ethereum Sepolia. |
 | [Charts](https://ezurumelijah.github.io/Kodofi/#prices) | [Compare historical prices](#prices-and-holdings) and estimate the value of quantities you enter. |
 
@@ -14,15 +14,17 @@
 
 Wallet shows the USD price per ETH, SOL, BTC, BNB and USDC and the change over 24 hours. Prices refresh every minute while Wallet is visible, even before you connect. Select the refresh icon beside the time for a new check. These prices describe the real market. Test tokens have no cash value.
 
-1. Choose a network under **Wallet** and select **Connect wallet**. The balance and recent transactions load automatically for your connected address. **Refresh** checks both immediately. They also refresh every minute while the overview is visible.
+1. Choose a network under **Wallet** and select **Connect wallet**. Balances and recent activity load automatically. **Refresh** checks them immediately. They also refresh every minute while the overview is visible.
 2. Scroll to your coin’s activity or use the shortcut, such as **View ETH activity**. Select a transaction to check its status. **Back to activity** restores your filters. **Full history** opens the account in the network explorer.
 3. To check a separate transfer, use [Wallet → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction). On a phone, tap the magnifying glass next to **Wallet overview**. Paste the transaction ID or Solana signature.
 
-While disconnected, use **Address lookup** for a read-only check. Paste validates the format on your device. **Check balance** shares the address with the named providers for balance and activity. **Try example** checks an example immediately. Neither an example nor a manually entered address becomes your receiving account.
+**Total assets** estimates the USD value of ETH, SOL, BTC, BNB and USDC in the selected account on each connected network. **Allocation** shows the quantities, dollar values and percentage shares. USDC on Sepolia and Devnet appears as one asset here. Select either network for its own balance. The estimate excludes custom tokens, other paired accounts and entries in Charts. Missing balances or required prices suppress the total until the next successful check.
+
+A public lookup shows a separate estimate for that address only. While disconnected, use **Address lookup** for a read-only check. Paste validates the format on your device. **Check balance** shares the address with the named providers for balance and activity. **Try example** checks an example immediately. Neither an example nor a manually entered address becomes your receiving account.
 
 [![Wallet overview and recent ETH activity for one public Sepolia example](balances.png)](https://ezurumelijah.github.io/Kodofi/#wallet)
 
-[Search activity](history-live.png) by transaction ID, coin, status or action. **Export CSV** includes all matching loaded rows and UTC timestamps. The feed shows up to ten recent transactions. BNB covers the latest 32 blocks. Token transfers can appear as contract calls. Open a record to check a supported USDC receipt. See [how balances and activity are calculated](development.md#balances-and-activity).
+[Search activity](history-live.png) by transaction ID, coin, status or action. **Export CSV** includes all matching loaded rows and UTC timestamps. The feed shows up to ten recent transactions. BNB covers the latest 32 blocks. On Sepolia, search for **Swap USDC** to see ETH paid and verified USDC received. If the token credit cannot be verified, the original ETH transaction stays visible. Other token transfers can appear as contract calls. Open a record to check a supported USDC receipt. See [how balances and activity are calculated](development.md#balances-and-activity).
 
 ## Swap ETH and USDC
 
@@ -30,7 +32,7 @@ While disconnected, use **Address lookup** for a read-only check. Paste validate
 2. Check the estimated output, minimum received and pool fee. The quote lasts 60 seconds and allows at most 0.5% less output. Use **Refresh** beside the estimate for a new quote. Sepolia pool prices can differ substantially from real market prices.
 3. Connect a Sepolia wallet with test ETH for gas. Select **Review swap**. PublicNode checks the balance, fee and simulation using your public address and the trade details. Verify the account, minimum received, router and maximum network fee. The output goes back to that account. If a check fails before signing, read the message beside the estimate. Use **Retry review** while the quote is valid or **Refresh** if it has expired.
 4. When paying USDC, review any requested permission separately. Kodofi first resets a different nonzero allowance to zero, then requests only the amount entered. Each step costs gas and requires its own confirmation and a fresh quote before the next step. An unused approval can remain active until spent or revoked.
-5. Check the confirmation box and continue to your wallet, or use the local wallet password. Verify each prompt before signing. Wait for **Swap confirmed** and check final amounts in Blockscout. If interrupted, check your wallet or the notification bell before trying again. See [how the swap is built](development.md#sepolia-swaps).
+5. Check the confirmation box and continue to your wallet, or use the local wallet password. Verify each prompt before signing. Wait for **Swap confirmed**. For ETH to USDC, check the actual USDC received and select **View balance in Wallet**. If the transfer amount is unavailable, check Blockscout. If interrupted, check your wallet or the notification bell before trying again. See [how the swap is built](development.md#sepolia-swaps).
 
 [![Live Sepolia ETH to USDC quote with minimum received and pool fee](swap.png)](https://ezurumelijah.github.io/Kodofi/#swap)
 
@@ -174,7 +176,7 @@ Kodofi supports the two [test USDC deployments listed by Circle](https://develop
 | Ethereum Sepolia · [ERC-20](https://eips.ethereum.org/EIPS/eip-20) | `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` | Test ETH |
 | Solana Devnet · [SPL Token](https://solana.com/docs/tokens/basics/transfer-tokens) | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | Test SOL |
 
-1. Choose **Wallet → Check USDC** after loading an address to read the token balance. **Try example** also works for read-only checks. Devnet uses the owner's associated token account.
+1. Choose **Wallet → Ethereum** or **Wallet → Solana**. The **USDC balance** loads automatically below the address. Use its refresh icon to retry an unavailable balance. **Try example** also works for read-only checks. Devnet uses the owner's associated token account.
 2. To receive, copy your public wallet address from **Receive**. The receive QR and incoming monitor cover native assets only.
 3. Choose **Send → USDC**, enter a recipient wallet and amount with up to six decimal places, then review the token amount and native fees. On Devnet, creating a missing recipient token account requires additional SOL for rent. The review lists that cost separately. Sepolia includes a 20% gas limit buffer on USDC calls.
 4. Approve in Kodofi or the connected extension. Check the transaction result before retrying. The [token code](../src/usdc.ts) restricts sends to the listed deployments. Sepolia receipts check the transfer event. Devnet uses a checked transfer and verifies the associated accounts when reading the receipt.
