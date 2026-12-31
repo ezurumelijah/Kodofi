@@ -1,7 +1,7 @@
 import { balanceText } from "./portfolio.ts";
 import { chains, networkName, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
-import { checkEthereum, WrongNetwork, type Connection } from "./wallets.ts";
+import { AccountChanged, checkEthereum, WrongNetwork, type Connection } from "./wallets.ts";
 import { authorizedMetaMask, chooseWallet } from "./connect-ui.ts";
 import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
 import { find, icon } from "./ui.ts";
@@ -12,6 +12,8 @@ import { providers } from "./activity.ts";
 import { resetSwap, attachSwap } from "./swap-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
+import { setBalances } from "./holdings-ui.ts";
+import type { Balances } from "./holdings.ts";
 
 const networkButtons = document.querySelectorAll<HTMLButtonElement>("[data-chain]");
 export type WalletView = "#wallet" | "#swap" | "#send" | "#receive" | "#transaction";
@@ -62,6 +64,9 @@ function rememberDisconnect(disconnected: boolean) {
   } catch { /* Storage may be disabled. */ }
 }
 let tokenRequest: AbortController | undefined;
+let summaryRequest: AbortController | undefined;
+let summary = new Map<Chain, Balances>();
+let watchOnly = false;
 let refresh: number | undefined;
 const checkLabel = () => kind === "address" ? "Check balance" : "Check transaction";
 
@@ -98,6 +103,10 @@ function networkLabels() {
 }
 
 function clearReading() {
+  summaryRequest?.abort();
+  summary = new Map();
+  watchOnly = false;
+  setBalances(summary, "");
   clearTimeout(poll);
   clearTimeout(refresh);
   transferCheck?.abort();
@@ -152,7 +161,7 @@ function describeView() {
     intro = "Check a transfer on " + destination + " using its " + (chain === "devnet" ? "signature." : "transaction ID.");
   } else {
     title = "Wallet overview";
-    intro = "Select a network to manage your test funds. USD prices and 24-hour changes reflect the real market.";
+    intro = "Market prices and 24-hour changes are live. Test tokens have no cash value.";
   }
   const overview = action === "lookup" && kind === "address";
   find("#testnets").dataset.view = overview ? "wallet" : kind === "tx" ? "transaction" : action;
@@ -266,6 +275,77 @@ function reset(keepWallet = false, preserveFeed = false) {
   if (balance && action === "lookup" && !find("#testnets").hidden && lookupAddress) {
     input.value = lookupAddress;
     void run(false, preserveFeed);
+  } else if (balance && action === "lookup" && !find("#testnets").hidden && inactive.size) {
+    startSummary(false);
+    scheduleRefresh();
+  }
+}
+
+function renderSummary() {
+  const names = [...summary.keys()].map(id => chains[id].name).sort().join(", ");
+  const scope = watchOnly ? providerLabel.textContent + " · " : "Connected · ";
+  setBalances(summary, scope + names);
+}
+
+async function tokenBalance(network: "sepolia" | "devnet", id: string, signal: AbortSignal) {
+  const { rpc } = await networkClient(network, signal);
+  return network === "devnet" ? (await solUsdc(rpc, id)).balance : ethUsdc(rpc, id);
+}
+
+async function validSession(network: Chain, session: Connection, signal: AbortSignal) {
+  if (session.ethereum && (network === "sepolia" || network === "bnb")) {
+    await checkEthereum(session.ethereum, session.address, signal, network);
+    return true;
+  }
+  if (session.solana && network === "devnet") return session.solana.active();
+  return await session.checkReadOnly?.() === true;
+}
+
+// The current network supplies its existing reads. Inactive wallets only
+// contribute verified public balances, never addresses or signers in the UI.
+function startSummary(includeSelected: boolean) {
+  summaryRequest?.abort();
+  summaryRequest = new AbortController();
+  const job = summaryRequest;
+  summary = new Map();
+  watchOnly = includeSelected && !connection;
+  if (includeSelected) summary.set(chain, {});
+  if (!watchOnly) for (const [network, saved] of inactive) {
+    if (network === chain) continue;
+    const balances: Balances = {};
+    summary.set(network, balances);
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([job.signal, cancel.signal]);
+    const current = () => !job.signal.aborted && inactive.get(network) === saved;
+    const unavailable = (error?: unknown) => {
+      if (!current()) return;
+      if (error instanceof AccountChanged || error instanceof WrongNetwork) { removeInactive(saved); return; }
+      balances.native = balances.usdc = null;
+      renderSummary();
+    };
+    const timer = window.setTimeout(() => { cancel.abort(); unavailable(); }, 15_000);
+    job.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    void validSession(network, saved, signal).then(async valid => {
+      if (!current() || signal.aborted) return;
+      if (!valid) throw new AccountChanged();
+      const [native, token] = await Promise.all([
+        lookup(network, "address", saved.address, signal).catch(() => null),
+        network === "sepolia" || network === "devnet" ? tokenBalance(network, saved.address, signal).catch(() => null) : null,
+      ]);
+      if (!current() || signal.aborted) return;
+      balances.native = native?.kind === "address" ? native.units : null;
+      balances.usdc = token;
+      renderSummary();
+    }).catch(unavailable).finally(() => clearTimeout(timer));
+  }
+  renderSummary();
+}
+
+function updateSelected(asset: keyof Balances, amount: bigint | null) {
+  const balance = summary.get(chain);
+  if (balance) {
+    balance[asset] = amount;
+    renderSummary();
   }
 }
 
@@ -280,11 +360,16 @@ async function loadTokenBalance(id: string, background = false) {
   tokenCheck.disabled = true;
   if (!background) tokenValue.textContent = "Checking…";
   try {
-    const { rpc } = await networkClient(network, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
-    const units = network === "devnet" ? (await solUsdc(rpc, id)).balance : await ethUsdc(rpc, id);
-    if (tokenRequest === pending) tokenValue.textContent = usdcText(units);
+    const units = await tokenBalance(network, id, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
+    if (tokenRequest === pending) {
+      tokenValue.textContent = usdcText(units);
+      updateSelected("usdc", units);
+    }
   } catch {
-    if (tokenRequest === pending) tokenValue.textContent = "Unavailable";
+    if (tokenRequest === pending) {
+      tokenValue.textContent = "Unavailable";
+      updateSelected("usdc", null);
+    }
   } finally {
     if (tokenRequest === pending) {
       tokenCheck.disabled = false;
@@ -304,6 +389,7 @@ function show(reading: Reading, id: string, keepPosition: boolean) {
   const net = chains[chain];
   value.className = "";
   if (reading.kind === "address") {
+    updateSelected("native", reading.units);
     netPanel.dataset.state = "loaded";
     find("#balance-label").textContent = connection ? "Wallet balance" : "Address balance";
     providerLabel.textContent = sourceFor(id);
@@ -353,9 +439,11 @@ copy.onclick = async () => {
 
 function scheduleRefresh() {
   clearTimeout(refresh);
-  if (!connection || action !== "lookup" || kind !== "address" || find("#testnets").hidden || document.hidden) return;
+  if ((!connection && !inactive.size) || watchOnly || action !== "lookup" || kind !== "address" || find("#testnets").hidden || document.hidden) return;
   refresh = window.setTimeout(() => {
-    if (!document.hidden && !submit.disabled) void run(true);
+    if (document.hidden || submit.disabled || watchOnly) return;
+    if (connection) void run(true);
+    else if (!input.value && !resuming) { startSummary(false); scheduleRefresh(); }
   }, 60_000);
 }
 
@@ -377,6 +465,7 @@ async function run(background = false, keepPosition = false) {
   submit.textContent = "Checking…";
   if (kind === "address") {
     providerLabel.textContent = sourceFor(id);
+    startSummary(true);
     void loadTokenBalance(id, background);
     void loadActivity(chain, id, providerLabel.textContent);
   }
@@ -412,6 +501,7 @@ async function run(background = false, keepPosition = false) {
     if (revision !== version) return;
     showReceipt();
     netPanel.dataset.state = "error";
+    if (kind === "address") updateSelected("native", null);
     value.textContent = "Lookup unavailable";
     detail.textContent = pending.signal.aborted ? "The network took too long. Try again."
       : reason instanceof TypeError || reason instanceof SyntaxError ? "Check your connection or try again later."
@@ -444,6 +534,7 @@ function removeInactive(session: Connection) {
   for (const [network, saved] of inactive) {
     if (saved !== session) continue;
     inactive.delete(network);
+    if (summary.delete(network)) renderSummary();
     forgetWallet(saved);
     if (network === chain && resuming) reset();
     else networkLabels();
@@ -485,8 +576,15 @@ connectButton.onclick = () => {
     return;
   }
   if (transferCheck) reset();
-  clearReading();
-  clearActivity();
+  if (watchOnly || !inactive.size) {
+    clearReading();
+    clearActivity();
+    if (inactive.size && action === "lookup" && kind === "address") {
+      input.value = "";
+      startSummary(false);
+      scheduleRefresh();
+    }
+  }
   const version = revision;
   let current: Connection | undefined;
   chooseWallet(chain, () => {
@@ -543,11 +641,7 @@ async function resumeNetwork(session: Connection) {
   const timeout = window.setTimeout(() => finish(false), 8000);
   signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
   try {
-    if (session.ethereum && (network === "sepolia" || network === "bnb")) {
-      await checkEthereum(session.ethereum, session.address, signal, network);
-      finish(true);
-    } else if (session.solana && network === "devnet") finish(session.solana.active());
-    else finish(await session.checkReadOnly?.() === true);
+    finish(await validSession(network, session, signal));
   } catch { finish(false); }
 }
 

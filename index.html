@@ -141,6 +141,18 @@
       <a href="#wallet" id="wallet-return" hidden><svg class="icon back" aria-hidden="true"><use href="#arrow"/></svg><span>Back to wallet</span></a>
     </div>
     <p class="page-intro" id="wallet-intro"></p>
+    <section class="surface" id="wallet-summary" aria-labelledby="assets-heading" hidden>
+      <div class="asset-value">
+        <h2 id="assets-heading">Total assets <span>USD estimate</span></h2>
+        <strong id="assets-total" role="status"></strong>
+        <p id="assets-scope"></p>
+      </div>
+      <div id="allocation-ring" aria-hidden="true" hidden></div>
+      <div class="asset-weights">
+        <h3>Allocation</h3>
+        <div id="allocation-list"></div>
+      </div>
+    </section>
     <h2 class="network-label">Choose a network</h2>
     <div class="networks" role="group" aria-label="Test network">
       <button data-chain="sepolia" aria-pressed="true"><svg class="coin" aria-hidden="true"><use href="#ETH"/></svg><span>Ethereum<small>Sepolia</small></span><span class="network-session" hidden>Connected</span><span class="network-quote"></span></button>

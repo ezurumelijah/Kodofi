@@ -174,7 +174,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
 
   find("#wallet-title").textContent = "Connect wallet";
   const sources = [...new Set([net.service, providers[chain]])].join(" and ");
-  find("#wallet-data").textContent = "Wallet automatically checks your public balance and activity with " + sources + ".";
+  find("#wallet-data").textContent = "Wallet checks your public balances and activity with " + sources +
+    ". Balances refresh across connected networks while Wallet is open.";
   find("#wallet-network").replaceChildren(icon(net.asset, "coin"), element("strong", "", networkName(chain)),
     element("span", "", "Test " + net.asset));
   choices.hidden = false;

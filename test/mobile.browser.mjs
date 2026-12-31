@@ -3,7 +3,9 @@ import { after, before, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { fulfillPrices, spotUrl } from "./spot-fixture.mjs";
-import { usdc } from "../src/usdc.ts";
+import { usdc, tokenAddress } from "../src/usdc.ts";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { devnetGenesis } from "../src/testnets.ts";
 
 const site = "https://ezurumelijah.github.io/Kodofi/";
 const landing = site + "?connect=metamask";
@@ -718,6 +720,57 @@ test("MetaMask and Phantom stay connected independently and only restore their o
     [1, 1, false, false]);
 });
 
+test("Wallet totals only connected accounts, merges USDC by value and isolates a public lookup", async t => {
+  const p = await phone(t, android, 320);
+  await offlineWallet(p);
+  await p.addInitScript(inject, { address });
+  const reply = (route, result) => route.fulfill({ headers: { "access-control-allow-origin": "*" },
+    json: { jsonrpc: "2.0", id: 1, result } });
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method } = r.request().postDataJSON();
+    return reply(r, { eth_chainId: "0xaa36a7", eth_getBalance: "0xde0b6b3a7640000",
+      eth_call: "0x" + (25000000).toString(16).padStart(64, "0") }[method]);
+  });
+  const ata = await tokenAddress(solAddress);
+  await p.route("https://api.devnet.solana.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    const info = { mint: usdc.devnet, owner: solAddress, state: "initialized", tokenAmount: { amount: "75000000", decimals: 6 } };
+    return reply(r, { getGenesisHash: devnetGenesis, getSignaturesForAddress: [],
+      getBalance: { context: { slot: 2 }, value: 1000000000 },
+      getAccountInfo: { value: params[0] === ata ? { owner: TOKEN_PROGRAM_ADDRESS, data: { parsed: { info } } } : null } }[method]);
+  });
+  const total = async text => p.waitForFunction(expected => document.querySelector("#assets-total").textContent === expected, text);
+  await p.goto(site);
+  assert(await p.isHidden("#wallet-summary"));
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await total("$2,125.00");
+  await p.tap("[data-chain=devnet]");
+  await total("$2,125.00");
+  await p.tap("#net-example");
+  await total("$125.00");
+  assert.match(await p.innerText("#assets-scope"), /Example address.*Solana/);
+  await p.tap("#net-connect");
+  await p.evaluate(registerSolana, { name: "Phantom", address: solAddress });
+  await p.tap(".extension-option");
+  await total("$2,324.99");
+  assert.equal(await p.innerText("#token-value"), "75 USDC");
+  assert.deepEqual(await p.locator(".allocation-item .flex").allTextContents(), ["ETH", "SOL", "USDC"]);
+  assert.deepEqual(await p.locator(".allocation-units").allTextContents(), ["1", "1", "100"]);
+  assert.equal(await p.locator(".allocation-share").evaluateAll(nodes =>
+    nodes.reduce((sum, node) => sum + Math.round(parseFloat(node.innerText) * 10), 0)), 1000);
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await p.tap("[data-chain=sepolia]");
+  await total("$2,324.99");
+  assert.equal(await p.innerText("#token-value"), "25 USDC");
+  await p.evaluate(() => PhantomState.listener({ accounts: [] }));
+  await total("$2,125.00");
+  assert.doesNotMatch(await p.innerText("#assets-scope"), /Solana/);
+  await p.tap("#net-connect");
+  assert(await p.isHidden("#wallet-summary"));
+  assert.equal(await p.textContent("#assets-total"), "");
+});
+
 test("a late Ethereum check cannot replace Solana and silent chain changes invalidate saved accounts", async t => {
   const p = await phone(t);
   await offlineWallet(p);
@@ -979,11 +1032,14 @@ test("connected balance and activity load automatically, refresh while open and 
   await p.tap("#token-check");
   await p.waitForSelector("#token-check:enabled");
   assert.equal(await p.innerText("#token-value"), "Unavailable");
+  assert.equal(await p.innerText("#assets-total"), "—");
+  assert.match(await p.innerText("#allocation-list"), /USDC balance/);
   assert.equal(await p.innerText("#net-value"), "2 ETH");
   await p.tap("#token-check");
   await p.waitForSelector("#token-check:enabled");
   assert.equal(await p.innerText("#token-value"), "127.354321 USDC");
   assert.equal(tokenReads, 4);
+  assert.equal(await p.innerText("#assets-total"), "$4,327.34");
   assert.equal(await p.inputValue("#feed-search"), "Received");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await p.tap("#feed-entries button");

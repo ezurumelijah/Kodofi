@@ -1,6 +1,7 @@
 import { walletPrices, type Spot, type SpotAsset } from "./spot.ts";
 import { chains, type Chain } from "./testnets.ts";
 import { element, find } from "./ui.ts";
+import { setPrices } from "./holdings-ui.ts";
 
 const status = find("#spot-status");
 const refresh = find<HTMLButtonElement>("#spot-refresh");
@@ -43,6 +44,7 @@ async function update() {
   pending = undefined;
   refresh.disabled = false;
   for (const [symbol, host] of labels) display(symbol, host, quotes.get(symbol));
+  setPrices(quotes);
   const sources = [...new Set(Array.from(quotes.values(), q => q.source))].join(" + ");
   const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   status.textContent = quotes.size ? sources + " · Checked " + time : "Prices unavailable";
@@ -51,6 +53,7 @@ async function update() {
 
 function visibility() {
   pending?.abort();
+  setPrices();
   pending = undefined;
   clearTimeout(timer);
   if (bar.hidden || document.hidden) return;
