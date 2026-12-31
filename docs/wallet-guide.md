@@ -35,7 +35,7 @@ A public lookup shows a separate estimate for that address only. While disconnec
 4. When paying USDC, **Approve** only grants spending permission. A different nonzero allowance requires a reset first. Each step costs gas. After approval, select **Review swap** for a fresh ETH quote. If you left the app, check Activity for a completed or pending swap first. If you only approved USDC, choose USDC → ETH and enter the same amount to use the existing permission. Unused permission can remain until spent or revoked.
 5. Check the amounts and fee, tick the box and confirm the swap separately in your wallet. Wait for **Swap confirmed**. The receipt shows the amount received before gas. Select **View balance in Wallet** to check both balances. If the credit is unavailable, check the transaction on Blockscout before retrying. See [how the swap is built](development.md#sepolia-swaps).
 
-[![Live Sepolia ETH to USDC quote with minimum received and pool fee](swap.png)](https://ezurumelijah.github.io/Kodofi/#swap)
+[![Sepolia quote showing the market equivalent, price gap, pool impact and minimum received](swap.png)](https://ezurumelijah.github.io/Kodofi/#swap)
 
 ## Token scanner
 
