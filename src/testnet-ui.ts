@@ -42,6 +42,10 @@ let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | nul
 let poll: number | undefined;
 let controller: AbortController | null = null;
 let connection: Connection | null = null;
+// Keep only external sessions in memory. Never carry an address or a draft
+// between networks. An inactive session must pass a fresh check before use.
+const inactive = new Map<Chain, Connection>();
+let resuming: AbortController | undefined;
 let recheck: AbortController | undefined;
 let revision = 0;
 let transferCheck: AbortController | undefined;
@@ -67,7 +71,30 @@ function announce(message = "") {
 }
 
 function balanceHelp() {
-  return connection ? "Loading your wallet balance and recent activity." : "Connect a wallet or look up a public address.";
+  if (connection) return "Loading your wallet balance and recent activity.";
+  if (resuming) return "Checking the connected account…";
+  if (inactive.size) return "Connect a wallet for " + networkName(chain) + " to see its balance and activity.";
+  return "Connect a wallet or look up a public address.";
+}
+
+function networkLabels() {
+  const others: string[] = [];
+  for (const button of networkButtons) {
+    const id = button.dataset.chain as Chain;
+    const connected = id === chain ? !!connection : inactive.has(id);
+    button.classList.toggle("has-wallet", connected);
+    button.querySelector<HTMLElement>(".network-session")!.hidden = !connected;
+    if (connected && id !== chain) others.push(chains[id].name);
+  }
+  const hint = find("#other-networks");
+  hint.hidden = !others.length || action === "swap";
+  hint.textContent = others.length ? "Also connected · " + others.join(", ") : "";
+  if (!connection && others.length) hint.textContent = "Still connected · " + others.join(", ");
+  const label = find("#net-connect span");
+  label.textContent = resuming ? "Checking…" : connection?.local ? "Lock wallet" : connection ? "Disconnect"
+    : others.length ? "Connect " + chains[chain].asset : "Connect wallet";
+  connectButton.title = (connection?.local ? "Lock wallet on " : connection ? "Disconnect from " : "Connect to ") + networkName(chain);
+  if (!connection && kind === "address" && netPanel.dataset.state === "idle") detail.textContent = balanceHelp();
 }
 
 function clearReading() {
@@ -125,7 +152,7 @@ function describeView() {
     intro = "Check a transfer on " + destination + " using its " + (chain === "devnet" ? "signature." : "transaction ID.");
   } else {
     title = "Wallet overview";
-    intro = "Select a test network to manage your assets.";
+    intro = "Select a network to manage your test funds. USD prices and 24-hour changes reflect the real market.";
   }
   const overview = action === "lookup" && kind === "address";
   find("#testnets").dataset.view = overview ? "wallet" : kind === "tx" ? "transaction" : action;
@@ -173,10 +200,12 @@ function connectionLabel() {
   info.textContent = connection?.local ? "Account " + connection.account + " · Locks after 5 minutes of inactivity"
     : connection?.paired ? connection.paired.name + " via WalletConnect · Until " + new Date(connection.paired.expiry).toLocaleTimeString()
     : connection?.walletName ? connection.walletName + (connection.solana ? " · Devnet" : " · Read only") : "";
-  find("#net-connect span").textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
+  networkLabels();
 }
 
 function reset(keepWallet = false, preserveFeed = false) {
+  resuming?.abort();
+  resuming = undefined;
   const sending = action === "send";
   const receiving = action === "receive";
   clearReading();
@@ -185,8 +214,7 @@ function reset(keepWallet = false, preserveFeed = false) {
   tracking = null;
   if (!keepWallet) {
     recheck?.abort();
-    if (!connection?.paired) connection?.release();
-    disconnectPaired(kind === "tx" ? undefined : chain);
+    if (connection) forgetWallet(connection);
     connection = null;
   }
   const balance = kind === "address";
@@ -229,6 +257,11 @@ function reset(keepWallet = false, preserveFeed = false) {
     : "Checking sends the " + identifier + " to " + net.service + ". Kodofi clears the lookup when you leave this view.";
   find(".privacy").hidden = balance && action === "lookup";
   resetReceive(receiving, chain, connection, transaction => openRecord({ network: chain, transaction }));
+  const saved = inactive.get(chain);
+  if (saved && balance && !connection && !find("#testnets").hidden) {
+    void resumeNetwork(saved);
+    return;
+  }
   const lookupAddress = owner ?? (preserveFeed ? activityAddress() : undefined);
   if (balance && action === "lookup" && !find("#testnets").hidden && lookupAddress) {
     input.value = lookupAddress;
@@ -407,8 +440,20 @@ switchAccount.onclick = () => {
   reset();
   connectButton.click();
 };
+function removeInactive(session: Connection) {
+  for (const [network, saved] of inactive) {
+    if (saved !== session) continue;
+    inactive.delete(network);
+    forgetWallet(saved);
+    if (network === chain && resuming) reset();
+    else networkLabels();
+    return true;
+  }
+  return false;
+}
+
 function pairingEnded(session: Connection) {
-  if (connection !== session) return;
+  if (removeInactive(session) || connection !== session) return;
   find<HTMLDialogElement>("#wallet-dialog").close();
   connection = null;
   reset();
@@ -445,7 +490,7 @@ connectButton.onclick = () => {
   const version = revision;
   let current: Connection | undefined;
   chooseWallet(chain, () => {
-    if (!current || connection !== current) return;
+    if (!current || removeInactive(current) || connection !== current) return;
     reset();
     announce(current.local ? "Wallet locked after 5 minutes of inactivity." : "Wallet or network changed. Reconnect to check this account.");
   }, session => {
@@ -469,10 +514,47 @@ connectButton.onclick = () => {
   }, pairingEnded);
 };
 
+function switchNetwork(next: Chain) {
+  recheck?.abort();
+  if (connection?.local) connection.release();
+  else if (connection) inactive.set(chain, connection);
+  connection = null;
+  chain = next;
+}
+
+async function resumeNetwork(session: Connection) {
+  const network = chain;
+  const job = resuming = new AbortController();
+  const { signal } = job;
+  connectButton.disabled = true;
+  find("#connect-prompt").hidden = true;
+  const task = find(".testnet-panels");
+  task.inert = true;
+  signal.addEventListener("abort", () => { task.inert = false; }, { once: true });
+  networkLabels();
+  const finish = (valid: boolean) => {
+    if (signal.aborted || inactive.get(network) !== session || network !== chain) return;
+    inactive.delete(network);
+    if (valid) connection = session;
+    else forgetWallet(session);
+    reset(true);
+    if (!valid) announce("Could not verify the previous account on " + networkName(network) + ". Connect again.");
+  };
+  const timeout = window.setTimeout(() => finish(false), 8000);
+  signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+  try {
+    if (session.ethereum && (network === "sepolia" || network === "bnb")) {
+      await checkEthereum(session.ethereum, session.address, signal, network);
+      finish(true);
+    } else if (session.solana && network === "devnet") finish(session.solana.active());
+    else finish(await session.checkReadOnly?.() === true);
+  } catch { finish(false); }
+}
+
 for (const button of networkButtons) button.onclick = () => {
   if (button.dataset.chain === chain) return;
-  chain = button.dataset.chain as Chain;
-  reset();
+  switchNetwork(button.dataset.chain as Chain);
+  reset(true);
 };
 find("#connect-here").onclick = () => connectButton.click();
 
@@ -519,11 +601,11 @@ find<HTMLFormElement>("#net-form").onsubmit = event => {
 // A browser may still have permission after a reload. On a Receive click
 // check the extension without opening a prompt, switching chains or signing.
 export async function restoreReceive() {
-  if (!allowRestore || action !== "receive" || connection) return;
+  if (!allowRestore || action !== "receive" || connection || resuming) return;
   const check = new AbortController();
   let restored: Connection | undefined;
   const attempt = authorizedMetaMask(chain, () => {
-    if (!restored || connection !== restored) return;
+    if (!restored || removeInactive(restored) || connection !== restored) return;
     reset();
     announce("Account or network changed. Select your wallet again.");
   }, check.signal);
@@ -562,6 +644,10 @@ export async function restoreReceive() {
   reset(true);
 }
 
+export function walletAsset() {
+  return chains[chain].asset;
+}
+
 export function pauseWallet() {
   action = "lookup";
   kind = "address";
@@ -569,6 +655,8 @@ export function pauseWallet() {
 }
 
 function leaveTestnets() {
+  for (const saved of inactive.values()) forgetWallet(saved);
+  inactive.clear();
   disconnectPaired();
   action = "lookup";
   chain = "sepolia";
@@ -612,9 +700,9 @@ export function showWalletView(view: WalletView, request?: RecordRequest) {
   const nextKind = view === "#transaction" ? "tx" : "address";
   const network = view === "#swap" ? "sepolia" : request?.network ?? chain;
   const changingNetwork = network !== chain;
-  const keepWallet = !changingNetwork && !(connection?.local && nextKind === "tx");
-  const preserveFeed = keepWallet && (request?.fromActivity || kind === "tx" && view === "#wallet" && !!activityAddress());
-  chain = network;
+  if (changingNetwork) switchNetwork(network);
+  const keepWallet = !(connection?.local && nextKind === "tx");
+  const preserveFeed = !changingNetwork && keepWallet && (request?.fromActivity || kind === "tx" && view === "#wallet" && !!activityAddress());
   action = next;
   kind = nextKind;
   reset(keepWallet, preserveFeed);

@@ -19,7 +19,7 @@ export function assetFor(symbol: string): Asset {
   return asset;
 }
 
-export function parseAmount(input: string, asset: Asset): bigint {
+export function parseAmount(input: string, asset: { symbol: string; decimals: number }): bigint {
   const text = input.trim();
   if (text.length > 40 || !/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) {
     throw new Error("Enter a decimal amount without commas.");

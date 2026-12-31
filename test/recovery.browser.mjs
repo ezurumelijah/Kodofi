@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit, firefox } from "playwright-core";
+import { fulfillPrices, spotUrl } from "./spot-fixture.mjs";
 
 const site = "https://kodofi.test/";
 const html = await readFile("dist/index.html", "utf8");
@@ -16,6 +17,7 @@ async function withProfile(name, width, check) {
     p.on("pageerror", e => errors.push(e.name));
     p.setDefaultTimeout(12000);
     await p.route("**/*", route => {
+      if (route.request().url() === spotUrl) return fulfillPrices(route);
       if (route.request().url() === site) return route.fulfill({ contentType: "text/html", body: html });
       errors.push("Unexpected external request");
       return route.abort();

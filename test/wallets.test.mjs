@@ -132,6 +132,9 @@ test("legacy Solflare only shares its public account for reads", async () => {
   const session = await connect("devnet", choice.providers, assert.fail);
   assert.equal(session.address, chains.devnet.address);
   assert.equal(session.solana, undefined);
+  assert.equal(await session.checkReadOnly(), true);
+  solflare.publicKey = null;
+  assert.equal(await session.checkReadOnly(), false);
   session.release();
   assert.deepEqual(solflare.eventNames(), []);
 });
@@ -158,6 +161,11 @@ test("UniSat must report Signet even if the account uses a shared test prefix", 
   name = "BITCOIN_SIGNET";
   const active = await connect("signet", { unisat }, assert.fail);
   assert.equal(active.address, chains.signet.address);
+  assert.equal(await active.checkReadOnly(), false);
+  unisat.getAccounts = async () => [chains.signet.address];
+  assert.equal(await active.checkReadOnly(), true);
+  name = "BITCOIN_TESTNET";
+  assert.equal(await active.checkReadOnly(), false);
   active.release();
   unisat.emit("networkChanged");
   assert.deepEqual(unisat.eventNames(), []);

@@ -1,6 +1,7 @@
 import { find } from "./ui.ts";
-import { pauseWallet, restoreReceive, setupWalletViews, showWalletView, type WalletView, type RecordRequest } from "./testnet-ui.ts";
+import { pauseWallet, restoreReceive, setupWalletViews, showWalletView, walletAsset, type WalletView, type RecordRequest } from "./testnet-ui.ts";
 import { showMarkets } from "./market-ui.ts";
+import { showWalletPrices } from "./spot-ui.ts";
 import "./tokens-ui.ts";
 
 if (location.protocol === "file:") find("#download").remove();
@@ -33,7 +34,8 @@ function navigate(request?: RecordRequest) {
   } else {
     showWalletView(route, request);
   }
-  showMarkets(route === "#prices");
+  showWalletPrices(route === "#wallet");
+  showMarkets(route === "#prices", route === "#prices" && previous === "#wallet" ? walletAsset() : undefined);
   const active = route === "#prices" || route === "#swap" ? route : "#wallet";
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");

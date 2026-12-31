@@ -11,6 +11,30 @@
   background: #fff; border: 1px solid var(--line); font-size: 16px; font-weight: 610; letter-spacing: -.02em;
 }
 .networks small { display: block; font-weight: 440; font-size: 13px; margin-top: 1px; color: var(--muted); letter-spacing: normal; }
+.networks button { position: relative; }
+.network-session { font-size: 11px; color: var(--green); }
+.network-session::before { content: ""; display: inline-block; margin-right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #0a955e; }
+.networks .network-session { position: absolute; right: 14px; top: 14px; }
+.networks button.has-wallet::after { display: none; }
+#other-networks { color: var(--green); font-size: 14px; margin: -6px 0 16px; }
+.networks .network-quote { display: none; }
+[data-view=wallet] .networks { margin-bottom: 0; }
+[data-view=wallet] .networks button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 13px; }
+[data-view=wallet] .networks button::after { grid-column: 3; grid-row: 1; }
+[data-view=wallet] .networks .network-quote, #stable-price .network-quote {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  grid-row: 2; grid-column: 1/-1; color: var(--muted); font-size: 13px; font-weight: 550; letter-spacing: 0;
+}
+[data-view=wallet] .networks .network-quote { min-height: 23px; }
+.network-quote strong { font-weight: 620; color: var(--ink); font-size: 19px; letter-spacing: -.025em; overflow-wrap: anywhere; }
+#wallet-prices, #stable-price, .price-source { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#wallet-prices { justify-content: space-between; margin: 6px 0 16px; color: var(--muted); font-size: 13px; }
+#stable-price { font-weight: 580; color: var(--ink); }
+#stable-price .coin { width: 19px; height: 19px; }
+#stable-price .network-quote strong { font-size: 14px; }
+#spot-refresh { width: 32px; height: 32px; color: var(--green); border-radius: 50%; }
+#spot-refresh:hover { background: #e6f3eb; }
+#spot-refresh .icon { width: 16px; height: 16px; }
 .networks button:hover { border-color: #9ebcab; }
 .networks [aria-pressed=true] { box-shadow: inset 0 0 0 .5px var(--green); background: #effaf2; border-color: var(--green); }
 .networks [aria-pressed=true]::after {
@@ -182,4 +206,28 @@
   #wallet-actions .icon { width: 15px; height: 15px; }
   #wallet-return .icon { display: none; }
   .testnet-panels section, [data-view=wallet] #net-lookup { padding: 16px; }
+}
+@media (max-width: 1060px) {
+  .networks .network-session { font-size: 0; right: 6px; top: 8px; }
+  .network-session::before { outline: 2px solid #fff; }
+  .network-quote strong { font-size: 16px; }
+}
+@media (max-width: 790px) {
+  [data-view=wallet] .networks { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  [data-view=wallet] .networks button { padding: 12px; column-gap: 8px; row-gap: 10px; text-align: left; }
+  [data-view=wallet] .networks button[aria-pressed=true]:not(.has-wallet)::after { display: block; width: 15px; height: 15px; }
+  .networks .network-session { right: 4px; }
+  #wallet-prices { margin-top: 9px; gap: 2px; }
+  .price-source { margin-left: auto; }
+  #other-networks { margin: 0 0 13px; font-size: 13px; }
+}
+@media (max-width: 420px) {
+  [data-view=wallet] .networks { gap: 7px; }
+  [data-view=wallet] .networks button { padding: 10px 8px; column-gap: 6px; row-gap: 9px; }
+  [data-view=wallet] .networks .network-quote { font-size: 12px; gap: 3px; min-height: 17px; }
+  .network-quote strong { font-size: 14px; }
+  #wallet-prices { font-size: 12px; }
+}
+@media (max-width: 355px) {
+  [data-view=wallet] .networks .network-quote { flex-direction: column; gap: 1px; }
 }

@@ -30,6 +30,7 @@ export type Providers = {
   standard?: StandardWallet;
   unisat?: Events & {
     requestAccounts(): Promise<unknown>;
+    getAccounts?(): Promise<unknown>;
     getChain(): Promise<{ enum: string }>;
   };
 };
@@ -43,6 +44,7 @@ export type LocalApproval = {
 };
 export type Connection = {
   address: string; release(): void; ethereum?: Ethereum; solana?: SolanaSigner; bitcoin?: BitcoinSigner;
+  checkReadOnly?(): Promise<boolean>;
   local?: LocalApproval; account?: number;
   walletName?: string;
   paired?: { name: string; expiry: number; chain: EvmChain | "devnet"; active(): boolean };
@@ -224,6 +226,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
   const wrongChain = new WrongNetwork("Select " + label + " in your wallet, then reconnect.");
   let provider: Events;
   let ethereum: Ethereum | undefined;
+  let checkReadOnly: Connection["checkReadOnly"];
   let events: string[];
   let account: string;
   if (isEvm(chain)) {
@@ -242,6 +245,8 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     account = first(await btc.requestAccounts());
     signal?.throwIfAborted();
     if ((await btc.getChain()).enum !== "BITCOIN_SIGNET") throw wrongChain;
+    checkReadOnly = async () => (await btc.getChain()).enum === "BITCOIN_SIGNET" &&
+      !!btc.getAccounts && first(await btc.getAccounts()) === account;
     provider = btc;
     events = ["accountsChanged", "networkChanged"];
   } else {
@@ -257,6 +262,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     const key = result && typeof result === "object" ? result.publicKey : sol.publicKey;
     if (result === false || !key) throw new AccountChanged();
     account = key.toString();
+    checkReadOnly = async () => sol.publicKey?.toString() === account;
     provider = sol;
     events = ["accountChanged", "disconnect"];
   }
@@ -303,6 +309,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     signal?.removeEventListener("abort", release);
   }
   return { address, release, ...(ethereum ? { ethereum } : {}),
+    ...(checkReadOnly ? { checkReadOnly } : {}),
     ...(chain === "devnet" ? { walletName: providers.solflare ? "Solflare" : "Phantom" } : {}) };
 }
 

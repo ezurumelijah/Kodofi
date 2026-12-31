@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { fulfillPrices, spotUrl } from "./spot-fixture.mjs";
 
 const site = "https://ezurumelijah.github.io/Kodofi/";
 const landing = site + "?connect=metamask";
@@ -27,6 +28,7 @@ async function phone(t, userAgent = android, width = 390) {
   // Exercise the built document, blocking every external request including the app link.
   await page.route("**/*", route => {
     const url = route.request().url();
+    if (url === spotUrl) return fulfillPrices(route);
     if (url.split("?")[0] === site) return route.fulfill({ contentType: "text/html", body: html });
     if (url === handoff || Object.values(appLinks).includes(url)) return route.fulfill({ status: 204 });
     errors.push("Unexpected request to " + new URL(url).origin);
@@ -651,6 +653,72 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   assert(await p.isHidden("#swap-proceed"));
 });
 
+test("MetaMask and Phantom stay connected independently and only restore their own addresses", async t => {
+  const p = await phone(t, "desktop", 1134);
+  await offlineWallet(p);
+  await p.addInitScript(inject, { address });
+  await p.goto(site);
+  await p.click("#net-connect");
+  await p.click(".extension-option");
+  await p.waitForSelector("#net-connect.connected");
+  await p.click("#net-send");
+  await p.fill("#sepolia-amount", "0.012");
+  await p.click("[data-chain=devnet]");
+  assert.equal(await p.inputValue("#sepolia-amount"), "");
+  assert.equal(await p.inputValue("#net-input"), "");
+  assert.equal(await p.innerText("#net-connect"), "Connect SOL");
+  assert.match(await p.innerText("#other-networks"), /Still connected.*Ethereum/);
+  assert(!await p.isVisible("#sepolia-estimate"));
+  await p.click("#net-connect");
+  await p.evaluate(registerSolana, { name: "Phantom", address: solAddress });
+  await p.click(".extension-option");
+  await p.waitForSelector("#net-connect.connected");
+  await p.click("#wallet-return");
+  assert.equal(await p.inputValue("#net-input"), solAddress);
+  await p.click("[data-chain=sepolia]");
+  await p.waitForSelector("#net-connect.connected");
+  assert.equal(await p.inputValue("#net-input"), address);
+  assert.match(await p.innerText("#other-networks"), /Also connected.*Solana/);
+  await p.click("#net-receive");
+  assert.equal(await p.innerText("#receive-address"), address);
+  await p.click("#wallet-return");
+  await p.click("[data-chain=devnet]");
+  assert.equal(await p.inputValue("#net-input"), solAddress);
+  await p.evaluate(() => wallet.emit("accountsChanged", []));
+  assert(await p.isHidden("#other-networks"));
+  assert.equal(await p.inputValue("#net-input"), solAddress);
+  await p.click("[data-chain=sepolia]");
+  assert.equal(await p.inputValue("#net-input"), "");
+  assert(!await p.isVisible("#net-connect.connected"));
+  assert.deepEqual(await p.evaluate(() => [wallet.calls.filter(m => m === "eth_requestAccounts").length,
+    PhantomState.prompts, wallet.calls.includes("wallet_switchEthereumChain"), wallet.calls.includes("eth_sendTransaction")]),
+    [1, 1, false, false]);
+});
+
+test("a late Ethereum check cannot replace Solana and silent chain changes invalidate saved accounts", async t => {
+  const p = await phone(t);
+  await offlineWallet(p);
+  await p.addInitScript(inject, { address });
+  await p.goto(site);
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#net-connect.connected");
+  await p.tap("[data-chain=devnet]");
+  await p.evaluate(() => { wallet.delay = new Promise(resolve => { wallet.finish = resolve; }); });
+  await p.tap("[data-chain=sepolia]");
+  await p.waitForSelector("#net-connect:disabled");
+  assert.equal(await p.inputValue("#net-input"), "");
+  await p.tap("[data-chain=devnet]");
+  await p.evaluate(() => { wallet.finish(wallet.chain); wallet.delay = undefined; wallet.chain = "0x1"; });
+  assert.equal(await p.inputValue("#net-input"), "");
+  assert.equal(await p.innerText("#net-connect"), "Connect SOL");
+  await p.tap("[data-chain=sepolia]");
+  await p.waitForSelector("#net-connect:enabled");
+  assert(await p.isHidden("[data-chain=sepolia] .network-session"));
+  assert.equal(await p.inputValue("#net-input"), "");
+  assert.equal(await p.innerText("#net-connect"), "Connect wallet");
+});
+
 test("BNB wallet uses chain 97 for balance, receive and native transfer review", async t => {
   const p = await phone(t, android, 320);
   await offlineWallet(p);
@@ -674,7 +742,8 @@ test("BNB wallet uses chain 97 for balance, receive and native transfer review",
   assert.match(await p.innerText("#sepolia-facts"), /BNB/);
   assert.doesNotMatch(await p.innerText("#sepolia-facts"), /ETH/);
   await p.tap("[data-chain=sepolia]");
-  assert.equal(await p.innerText("#net-connect"), "Connect wallet");
+  assert.equal(await p.innerText("#net-connect"), "Connect ETH");
+  assert(await p.isVisible("[data-chain=bnb] .network-session"));
   assert(await p.isHidden("#sepolia-approve"));
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));
 });
@@ -839,7 +908,7 @@ test("connected balance and activity load automatically, refresh while open and 
     }] } });
   });
   await p.goto(site);
-  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Swap", "Prices"]);
+  assert.deepEqual(await p.locator(".views a").allTextContents(), ["Wallet", "Swap", "Charts"]);
   assert.equal(await p.locator("#simulator, #dashboard, #history-list").count(), 0);
   assert.equal(await p.evaluate(() => localStorage.getItem("kodofi.demo.v1")), null);
   assert.equal(await p.locator("#track-account, #watch-connected, #accounts-examples").count(), 0);
@@ -941,6 +1010,34 @@ test("token scan excludes an imitation USDC, rejects a wrong network and clears 
   assert.equal(await p.locator("#custom-list code").count(), 0);
 });
 
+test("Wallet shows live unit prices and daily changes without a connection, refreshing only on the overview", async t => {
+  const p = await phone(t, android, 320);
+  let requests = 0;
+  await p.clock.install();
+  await p.route(spotUrl, r => { requests++; return fulfillPrices(r); });
+  await p.goto(site);
+  await p.waitForSelector("#spot-refresh:enabled");
+  assert.equal(requests, 1);
+  assert.deepEqual(await p.locator(".network-quote strong").allTextContents(),
+    ["$2,100.00", "$125.00", "$61,000.00", "$635.00", "$0.9999"]);
+  assert.equal(await p.innerText("[data-chain=devnet] .loss"), "-2.40%");
+  assert.equal(await p.innerText("[data-chain=sepolia] .gain"), "+1.25%");
+  assert.doesNotMatch(await p.innerText("#net-value"), /\$/);
+  assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await p.tap("[data-chain=devnet]");
+  assert.equal(requests, 1);
+  await p.clock.fastForward(61_000);
+  await p.waitForSelector("#spot-refresh:enabled");
+  assert.equal(requests, 2);
+  await p.tap("#spot-refresh");
+  await p.waitForSelector("#spot-refresh:enabled");
+  assert.equal(requests, 3);
+  await p.tap("#net-send");
+  assert(await p.isHidden("#wallet-prices"));
+  await p.clock.fastForward(61_000);
+  assert.equal(requests, 3);
+});
+
 test("markets keep manual holdings separate and withhold partial totals until all prices return", async t => {
   const p = await phone(t, android, 320);
   const urls = [];
@@ -957,13 +1054,17 @@ test("markets keep manual holdings separate and withhold partial totals until al
   });
   await p.goto(site + "#portfolio");
   assert.equal(urls.length, 0);
+  await p.tap("[data-chain=bnb]");
   await p.tap('.views a[href="#prices"]');
-  assert.equal(await p.innerText("main:visible h1"), "Crypto prices");
-  assert.equal(await p.innerText(".views [aria-current=page]"), "Prices");
+  assert.equal(await p.innerText("main:visible h1"), "Price charts");
+  assert.equal(await p.innerText(".views [aria-current=page]"), "Charts");
   await p.waitForSelector("#market-chart input");
+  assert.equal(await p.innerText("#market-name"), "BNB / USD");
+  assert.equal(await p.inputValue("#market-product"), "BNB");
   assert.equal(await p.innerText("#market-range"), "24H change");
-  assert.equal(await p.locator("#market-assets .spark").count(), 4);
+  assert.equal(await p.locator("#market-assets .spark").count(), 5);
   assert.match(await p.innerText("#market-assets .trend"), /5\.26%/);
+  await p.selectOption("#market-product", "BTC");
   await p.fill("#market-quantity", "2.12345");
   await p.fill("#market-cost", "75");
   await p.tap("#market-form button");
@@ -1141,11 +1242,24 @@ test("WalletConnect pairs two wallets, clears stale drafts on switch and removes
   await p.tap("#net-send");
   assert(await p.isVisible("#wc-manage"));
   await p.tap("[data-chain=sepolia]");
-  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1", "3"]);
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1"]);
   assert.equal(await p.inputValue("#net-input"), "");
   await p.tap("#net-connect");
   assert.equal(await p.locator(".wc-account").count(), 0);
-  await p.tap("#wallet-close");
+  await connect();
+  await p.tap("[data-chain=devnet]");
+  await p.waitForSelector("#net-connect.connected");
+  assert.equal(await p.inputValue("#net-input"), solAddress);
+  await p.tap("#wc-manage");
+  assert.equal(await p.locator(".wc-account").count(), 1);
+  assert.match(await p.innerText("#wc-clear"), /on Devnet/);
+  await p.tap("#wc-clear");
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1", "3"]);
+  await p.tap("[data-chain=sepolia]");
+  await p.waitForSelector("#net-connect.connected");
+  assert.equal(await p.inputValue("#net-input"), "0x" + "4".repeat(40));
+  await p.tap("#net-connect");
+  assert.deepEqual(await p.evaluate(() => window.closedSessions), ["2", "1", "3", "4"]);
   assert.equal(loads, 1);
   await p.tap("[data-chain=signet]");
   await p.tap("#net-connect");

@@ -1,7 +1,6 @@
 import { drawChart, sparkline } from "./chart.ts";
-import { assetFor } from "./payments.ts";
 import { changeBps, dollars, percent, quantityText } from "./portfolio.ts";
-import { intervals, performance, position, prices, products, type Interval, type Position, type Prices, type Product } from "./markets.ts";
+import { intervals, marketAsset, performance, position, prices, products, type Interval, type Position, type Prices, type Product } from "./markets.ts";
 import { element, find, icon } from "./ui.ts";
 
 const positions = new Map<Product, Position>();
@@ -22,7 +21,7 @@ let timer: number | undefined;
 let visible = false;
 
 function displayName(product: Product | "Holdings") {
-  return product === "Holdings" ? "Entered holdings" : assetFor(product).name + " / USD";
+  return product === "Holdings" ? "Entered holdings" : marketAsset(product).name + " / USD";
 }
 function render() {
   const total = performance([...positions.values()], quotes);
@@ -72,7 +71,7 @@ function render() {
     const { product, quantity, unitCost } = item;
     const row = element("div", "market-position");
     const balance = performance([item], quotes);
-    const units = quantityText(quantity, assetFor(product).decimals);
+    const units = quantityText(quantity, marketAsset(product).decimals);
     const info = element("span", "", units + " " + product);
     info.append(element("small", "", "Avg. " + dollars(unitCost)));
     const pnl = element("span", "", balance ? dollars(balance.value) : "Unavailable");
@@ -139,20 +138,24 @@ form.onsubmit = e => {
 };
 refresh.onclick = () => void update();
 
-export function showMarkets(show: boolean, clear = false) {
+export function showMarkets(show: boolean, product?: Product) {
   visible = show;
   controller?.abort();
   controller = undefined;
   clearTimeout(timer);
   quotes.clear();
-  if (clear) {
-    positions.clear();
-    form.reset();
-    selected = "BTC";
-    message.textContent = "";
+  if (product) {
+    selected = product;
+    if (!amount.value && !cost.value) asset.value = product;
   }
   if (show && !document.hidden) void update();
   render();
 }
 document.addEventListener("visibilitychange", () => { if (visible) showMarkets(true); });
-window.addEventListener("pagehide", () => showMarkets(false, true));
+window.addEventListener("pagehide", () => {
+  positions.clear();
+  form.reset();
+  selected = "BTC";
+  message.textContent = "";
+  showMarkets(false);
+});

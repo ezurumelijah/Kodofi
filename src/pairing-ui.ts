@@ -32,9 +32,9 @@ export function forgetWallet(wallet: Connection) {
   wallets.delete(wallet);
   wallet.release();
 }
-export function disconnectPaired(keepChain?: Chain) {
+export function disconnectPaired(chain?: Chain) {
   for (const wallet of wallets) {
-    if (wallet.paired?.chain !== keepChain) forgetWallet(wallet);
+    if (!chain || wallet.paired?.chain === chain) forgetWallet(wallet);
   }
 }
 
@@ -68,11 +68,13 @@ export function pairingChooser(chain: Chain, active: Connection | undefined, sel
   }
   function render() {
     title.textContent = heading;
-    clear.hidden = !wallets.size;
-    find("#wc-label").textContent = wallets.size ? "Pair another wallet"
+    const matches = Array.from(wallets).filter(wallet => wallet.paired?.chain === chain);
+    clear.hidden = !matches.length;
+    clear.textContent = "Disconnect all paired wallets on " + label;
+    find("#wc-label").textContent = matches.length ? "Pair another wallet"
       : !configured ? "Pair with a Reown Project ID"
       : chain === "devnet" ? "Scan or copy a code for Devnet" : "Scan a QR code or open a wallet app";
-    list.replaceChildren(...Array.from(wallets, wallet => {
+    list.replaceChildren(...matches.map(wallet => {
       const row = element("div", "row");
       const pick = element("button", "wc-option wc-account");
       const address = wallet.address;
@@ -204,7 +206,7 @@ export function pairingChooser(chain: Chain, active: Connection | undefined, sel
     };
     back.onclick = backToChoices;
     clear.onclick = () => {
-      disconnectPaired();
+      disconnectPaired(chain);
       if (active) { dialog.close(); invalidated(active); }
       else render();
     };

@@ -1,12 +1,16 @@
 import { assetFor, parseAmount } from "./payments.ts";
 import { changeBps, valueInCents, type Point } from "./portfolio.ts";
 
-export const products = ["BTC", "ETH", "SOL", "AVAX"] as const;
+export const products = ["BTC", "ETH", "SOL", "BNB", "AVAX"] as const;
 export type Product = typeof products[number];
 export const intervals = { "24H": [3600, 24], "7D": [3600, 168], "30D": [21600, 120], "90D": [86400, 90] } as const;
 export type Interval = keyof typeof intervals;
 export type Position = { product: Product; quantity: bigint; unitCost: bigint };
 export type Prices = Map<Product, Point[]>;
+
+export function marketAsset(product: Product) {
+  return product === "BNB" ? { symbol: "BNB", name: "BNB", decimals: 18 } : assetFor(product);
+}
 
 function usd(value: unknown) {
   const match = /^(0|[1-9]\d{0,10})(?:\.(\d{1,12}))?$/.exec(String(value));
@@ -22,8 +26,9 @@ export function position(product: Product, amount: string, price: string): Posit
     throw new Error("Enter an average cost in USD with up to two decimal places.");
   }
   const unitCost = usd(price.trim());
-  const quantity = parseAmount(amount, assetFor(product));
-  if (valueInCents(quantity, assetFor(product).decimals, unitCost) === 0n) throw new Error("Enter a holding worth at least one cent.");
+  const asset = marketAsset(product);
+  const quantity = parseAmount(amount, asset);
+  if (valueInCents(quantity, asset.decimals, unitCost) === 0n) throw new Error("Enter a holding worth at least one cent.");
   return { product, quantity, unitCost };
 }
 
@@ -78,7 +83,7 @@ export function performance(positions: Position[], quotes: Prices) {
   for (const { product, quantity, unitCost } of positions) {
     const series = quotes.get(product);
     if (!series?.length) return;
-    const decimals = assetFor(product).decimals;
+    const decimals = marketAsset(product).decimals;
     cost += valueInCents(quantity, decimals, unitCost);
     if (!data.length) for (const p of series) data.push({ time: p.time, cents: 0n });
     if (series.length !== data.length) return;
