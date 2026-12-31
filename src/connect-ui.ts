@@ -1,6 +1,7 @@
 import { chains, networkName, isEvm, type Chain } from "./testnets.ts";
 import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchEvmNetwork, watchSolana, WrongNetwork,
   type Choice, type Connection, type Providers } from "./wallets.ts";
+import { providers } from "./activity.ts";
 import { element, find, icon } from "./ui.ts";
 import { setupLocal } from "./local-ui.ts";
 import { pairingChooser } from "./pairing-ui.ts";
@@ -27,6 +28,16 @@ const solanaApp = /Phantom|Solflare/i.test(navigator.userAgent);
 let detected: (() => void) | undefined;
 const discover = discoverEthereum(window, () => detected?.());
 let finish: (() => void) | undefined;
+
+// Only try a single unambiguous MetaMask provider after an explicit transfer
+// action. Never open a permission prompt or switch networks during this check.
+export function authorizedMetaMask(chain: Chain, changed: () => void, signal: AbortSignal) {
+  if (!isEvm(chain)) return;
+  const choices = extensionChoices(chain, window as Providers, discover);
+  const [choice] = choices;
+  if (choices.length !== 1 || !choice || !isMetaMask(choice)) return;
+  return connect(chain, choice.providers, changed, signal, "authorized");
+}
 
 export function showMessage(text = "") {
   message.textContent = text;
@@ -162,6 +173,8 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   }
 
   find("#wallet-title").textContent = "Connect wallet";
+  const sources = [...new Set([net.service, providers[chain]])].join(" and ");
+  find("#wallet-data").textContent = "Wallet automatically checks your public balance and activity with " + sources + ".";
   find("#wallet-network").replaceChildren(icon(net.asset, "coin"), element("strong", "", networkName(chain)),
     element("span", "", "Test " + net.asset));
   choices.hidden = false;

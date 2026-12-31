@@ -159,6 +159,9 @@ for (const [index, source] of names.entries()) {
   test("encrypted backup from " + source + " restores in fresh " + target + " profile only after confirmation", async () => {
     const wallet = await withProfile(source, 1100, create);
     await withProfile(target, 360, async p => {
+      // Intercept the public probes when the restored account opens on Wallet.
+      await p.route("https://ethereum-sepolia.publicnode.com/", r => r.abort());
+      await p.route("https://eth-sepolia.blockscout.com/api/v2/blocks/0", r => r.abort());
       await p.click("#net-connect");
       await inspect(p, wallet, true);
       assert(await p.isVisible("#local-save"));
@@ -171,6 +174,12 @@ for (const [index, source] of names.entries()) {
       await p.waitForSelector("#local-use");
       await p.click("#local-use");
       assert.equal(await p.inputValue("#net-input"), wallet.addresses[0]);
+      await p.click("#net-receive");
+      assert.equal(await p.textContent("#receive-address"), wallet.addresses[0]);
+      assert(await p.isHidden("#connect-prompt"));
+      await p.click("#net-send");
+      assert.equal(await p.textContent("#sepolia-from"), wallet.addresses[0]);
+      await p.click("#wallet-return");
       await p.reload();
       assert.equal(await p.inputValue("#net-input"), "");
       await p.click("#net-connect");

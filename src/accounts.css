@@ -106,50 +106,23 @@
   #token-totals:not(:empty), #token-results:not(:empty) { grid-template-columns: 1fr; }
 
 }
-/* Live account balances and activity */
-#track-account, #watch-connected {
-  color: var(--green); font-weight: 600; padding: 12px; min-height: 44px; width: 100%;
+/* Activity for the selected wallet or read-only address. */
+#view-activity {
+  color: var(--green); padding: 12px; min-height: 44px; width: 100%;
   margin-top: 18px; border-radius: 12px; background: var(--soft);
 }
-#track-account:hover, #watch-connected:hover { background: #e2f6e6; }
-#track-description, #watch-description { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.5; }
-#accounts-refresh { background: white; padding: 11px 15px; border: 1px solid var(--line); border-radius: 12px; }
-#accounts-refresh:hover { background: #eaf6e6; }
-#account-feed { scroll-margin-top: 20px; }
+#view-activity:hover { background: #e2f6e6; }
+#view-activity .icon:last-child { transform: rotate(90deg); margin-left: auto; }
+#activity-owner { color: var(--muted); font-size: 13px; margin-top: 5px; line-height: 1.45; overflow-wrap: anywhere; }
+#activity-explorer { color: var(--green); min-height: 36px; gap: 5px; }
+#account-feed { scroll-margin-top: 20px; margin-top: 22px; }
 #feed-title:focus { outline: none; }
-#lookup-link, .coin-activity { min-height: 44px; color: var(--green); gap: 6px; }
-#lookup-link { margin-left: auto; }
-#lookup-link:hover { text-decoration: underline; }
-.coin-activity { justify-content: space-between; width: 100%; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
-.coin-activity:hover { text-decoration: underline; }
+#lookup-link { min-height: 44px; color: var(--green); gap: 6px; margin-left: auto; }
+#lookup-link:hover, #feed-more:hover, #activity-explorer:hover { text-decoration: underline; }
 @media (max-width: 580px) {
   #lookup-link { margin: 0; width: 44px; font-size: 0; gap: 0; background: white; border: 1px solid var(--line); border-radius: 12px; }
-  .followed-heading { gap: 2px; }
 }
-#balances { margin: 32px 0 22px; }
-.followed-heading { margin-bottom: 16px; flex-wrap: wrap; }
-#accounts-title { font-size: clamp(20px, 2vw, 23px); scroll-margin-top: 22px; }
-#accounts-welcome { display: flex; gap: 16px; align-items: center; padding: 24px; }
-.history-symbol { color: var(--green); background: var(--soft); margin: 0; }
-#accounts-welcome p { font-size: 14px; line-height: 1.5; color: var(--muted); margin-top: 5px; }
-#accounts-examples { color: var(--green); min-height: 44px; margin-left: auto; padding-inline: 14px; border: 1px solid var(--line); border-radius: 11px; flex-shrink: 0; }
-.sources summary { cursor: pointer; width: fit-content; }
-.sources summary:hover { color: var(--green); }
-.sources p { margin-top: 7px; }
-#accounts-examples:hover, .account-remove:hover, #feed-more:hover, #accounts-clear:hover { text-decoration: underline; }
-#account-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(235px,1fr)); gap: 14px; margin-bottom: 18px; }
-.account-card:has([aria-pressed=true]) { border-color: #619a86; box-shadow: 0 0 0 1px #619a86; }
-.account-card { padding: 18px 18px 12px; display: flex; flex-direction: column; }
-.account-card :is(p, span), #feed-note, .feed-bottom, .accounts-meta { font-size: 13px; color: var(--muted); line-height: 1.45; }
-.account-card h2 { font-size: 17px; }
-.account-card .coin { flex-shrink: 0; }
-.account-remove { margin-left: auto; color: var(--muted); font-size: 13px; padding: 10px 0 10px 8px; }
-
-.account-amount { font-size: clamp(17px,1.48vw,19px); font-weight: 620; letter-spacing: -.04em; overflow-wrap: anywhere; margin: 21px 0 4px; }
-.account-card .row { padding-top: 13px; margin-top: 15px; border-top: 1px solid var(--line); flex-wrap: wrap; }
-.account-card a { color: var(--green); font-size: 13px; gap: 5px; }
-.account-card a .icon { transform: rotate(-45deg); width: 16px; }
-.account-card .account-issue { color: #8d4911; margin-top: 8px; }
+#feed-note, .feed-bottom, .accounts-meta { font-size: 13px; color: var(--muted); line-height: 1.45; }
 .feed-heading { padding: 22px 26px 0; }
 .feed-search { padding: 15px 26px 0; flex-wrap: wrap; }
 #feed-search { min-width: 0; flex: 1 1 180px; padding: 10px 12px; font-size: 14px; border-color: var(--line); }
@@ -176,41 +149,11 @@ button.feed-line:hover { background: #f3faef; }
 .feed-bottom { border-top: 1px solid var(--line); padding: 18px 26px; }
 #feed-more { color: var(--green); }
 .accounts-meta { margin-top: 18px; }
-#accounts-clear { color: #a13828; flex-shrink: 0; }
-@media (min-width: 791px) {
-  .account-card:only-child {
-    display: grid; grid-template-columns: 36px minmax(110px,1fr) minmax(165px,1.3fr) 1fr auto;
-    align-items: center; gap: 5px 18px; padding: 18px 22px;
-  }
-  .account-card:only-child .flex { display: contents; }
-  .account-card:only-child .coin { grid-area: 1 / 1 / 3 / 2; }
-  .account-card:only-child .flex > div { grid-area: 1 / 2 / 3 / 3; }
-  .account-card:only-child .account-remove { grid-area: 1 / 5 / 3 / 6; }
-  .account-card:only-child .account-amount { margin: 0; grid-area: 1 / 3; }
-  .account-card:only-child p:first-of-type { grid-area: 2 / 3; }
-  .account-card:only-child .row { grid-area: 1 / 4; }
-  .account-card:only-child .coin-activity { grid-area: 2 / 4; min-height: 30px; }
-  .account-card:only-child .row, .account-card:only-child .coin-activity { margin: 0; padding: 0; border: none; }
-  .account-card:only-child .account-issue { grid-column: 1/-1; }
-}
 @media (max-width: 1020px) {
-  .account-card { padding: 16px; }
-  #account-cards { gap: 10px; }
   .feed-line { padding-inline: 16px; gap: 7px; }
   .feed-action small, .feed-time { font-size: 12px; }
 }
 @media (max-width: 790px) {
-  #accounts-welcome { display: grid; grid-template-columns: auto 1fr; align-items: start; padding: 18px; gap: 13px; }
-  .history-symbol { width: 38px; height: 38px; border-radius: 12px; }
-  .history-symbol .icon { width: 21px; height: 21px; }
-  #accounts-examples { margin: 0; grid-column: 1/-1; }
-
-  #account-cards { grid-template-columns: minmax(0,1fr); margin-bottom: 16px; }
-  .account-card { gap: 4px; }
-  .account-card .row { padding-top: 10px; margin-top: 5px; }
-  .account-amount { font-size: 19px; margin: 6px 0; }
-  .coin-activity { margin-top: 3px; }
-  #accounts-refresh { padding: 10px 12px; font-size: 13px; gap: 6px; white-space: nowrap; }
   .feed-heading { flex-wrap: wrap; padding: 18px 16px 0; }
   .feed-heading .flex { width: 100%; }
   .feed-heading select { flex: 1; min-width: 0; font-size: 13px; }
@@ -230,10 +173,8 @@ button.feed-line:hover { background: #f3faef; }
 }
 @media (max-width: 460px) {
 
-  #accounts-refresh { padding: 10px 8px; font-size: 12px; }
   .feed-action small { display: block; margin-left: 0; }
 }
 @media (max-width: 355px) {
-  #accounts-refresh .icon { display: none; }
   .feed-heading select { padding-inline: 5px; }
 }

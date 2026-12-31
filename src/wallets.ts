@@ -215,7 +215,9 @@ function first(accounts: unknown): string {
 }
 
 // Only a wallet selection may request an account. Switching is a separate action.
-export async function connect(chain: Chain, providers: Providers, changed: () => void, signal?: AbortSignal): Promise<Connection> {
+export async function connect(chain: Chain, providers: Providers, changed: () => void, signal?: AbortSignal,
+  mode: "request" | "authorized" = "request"): Promise<Connection> {
+  if (mode === "authorized" && !isEvm(chain)) throw new AccountChanged();
   signal?.throwIfAborted();
   const { label, wallet } = chains[chain];
   const missing = new Error("No " + wallet + " detected. Use a compatible browser extension or paste a public address.");
@@ -229,7 +231,7 @@ export async function connect(chain: Chain, providers: Providers, changed: () =>
     if (!eth?.request) throw missing;
     if (await eth.request({ method: "eth_chainId" }) !== evmIds[chain]) throw wrongChain;
     signal?.throwIfAborted();
-    account = first(await eth.request({ method: "eth_requestAccounts" }));
+    account = first(await eth.request({ method: mode === "authorized" ? "eth_accounts" : "eth_requestAccounts" }));
     signal?.throwIfAborted();
     provider = eth;
     ethereum = eth;

@@ -1,13 +1,14 @@
 import { balanceText } from "./portfolio.ts";
 import { chains, networkName, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
 import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
-import { checkEthereum, type Connection } from "./wallets.ts";
-import { chooseWallet } from "./connect-ui.ts";
+import { checkEthereum, WrongNetwork, type Connection } from "./wallets.ts";
+import { authorizedMetaMask, chooseWallet } from "./connect-ui.ts";
 import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
 import { find, icon } from "./ui.ts";
 import { attachSigner, resetSend, showReceipt } from "./transfer-ui.ts";
 import type { Transfer } from "./sepolia.ts";
-import { followedBalance, offerTracking, offerConnected, setupAccounts } from "./accounts-ui.ts";
+import { activityAddress, clearActivity, loadActivity, pauseActivity, setupAccounts } from "./accounts-ui.ts";
+import { providers } from "./activity.ts";
 import { resetSwap, attachSwap } from "./swap-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
 import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
@@ -43,6 +44,21 @@ let controller: AbortController | null = null;
 let connection: Connection | null = null;
 let recheck: AbortController | undefined;
 let revision = 0;
+let transferCheck: AbortController | undefined;
+// Retain only an opt-out flag across reloads in this tab. Never persist an
+// account address, selected provider, permission or signing session.
+const disconnectedKey = "kodofi.disconnected";
+let allowRestore = true;
+try { allowRestore = !sessionStorage.getItem(disconnectedKey); } catch { /* Memory only. */ }
+
+function rememberDisconnect(disconnected: boolean) {
+  try {
+    if (disconnected) sessionStorage.setItem(disconnectedKey, "1");
+    else sessionStorage.removeItem(disconnectedKey);
+  } catch { /* Storage may be disabled. */ }
+}
+let tokenRequest: AbortController | undefined;
+let refresh: number | undefined;
 const checkLabel = () => kind === "address" ? "Check balance" : "Check transaction";
 
 function announce(message = "") {
@@ -51,12 +67,14 @@ function announce(message = "") {
 }
 
 function balanceHelp() {
-  return connection ? "Select Check balance to load this account." : "Connect a wallet or look up a public address.";
+  return connection ? "Loading your wallet balance and recent activity." : "Connect a wallet or look up a public address.";
 }
 
 function clearReading() {
   clearTimeout(poll);
-  offerTracking();
+  clearTimeout(refresh);
+  transferCheck?.abort();
+  tokenRequest?.abort();
   providerLabel.textContent = "";
   netPanel.dataset.state = "idle";
   find("#token-panel").hidden = true;
@@ -115,24 +133,35 @@ function describeView() {
   find("#net-help").hidden = action !== "lookup";
   find("#wallet-heading").textContent = title;
   find("#wallet-intro").textContent = intro;
-  find("#wallet-actions").hidden = find("#balances").hidden = !overview;
+  // Keep the same links and router listeners when switching transfer screens.
+  const actions = find("#wallet-actions");
+  const bar = find("#transfer-actions");
+  const transfer = action === "send" || action === "receive";
+  bar.hidden = !transfer;
+  if (transfer) bar.append(actions);
+  else find("#net-receipt").before(actions);
+  actions.hidden = !transfer && !overview;
+  find("#token-link").hidden = !overview;
+  for (const link of actions.querySelectorAll<HTMLAnchorElement>("a")) {
+    if (transfer && link.hash === "#" + action) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  find("#balances").hidden = !overview;
   find("#lookup-link").hidden = !overview;
   find("#wallet-return").hidden = action === "swap" || overview;
   find(".network-label").hidden = find(".networks").hidden = action === "swap";
 }
 
 function connectionLabel() {
-  offerConnected(connection && action === "lookup" ? { chain, address: connection.address } : undefined);
   const overview = kind === "address" && action === "lookup";
   paste.hidden = !!connection || kind === "tx";
-  connectButton.hidden = kind === "tx" || find("#testnets").hidden;
+  connectButton.hidden = !connection && (kind === "tx" || find("#testnets").hidden);
   connectButton.classList.toggle("connected", !!connection);
   find("#connect-prompt").hidden = !!connection || action === "lookup" || action === "swap";
   find("#lookup-title h2").textContent = kind === "tx" ? "Transaction details" : connection ? "Connected wallet" : "Address lookup";
   if (overview && netPanel.dataset.state === "idle") {
     detail.textContent = balanceHelp();
     providerLabel.textContent = connection ? "Connected" : "";
-    if (connection) syncBalance(chain);
   }
   find("#net-wallet").classList.toggle("connected", !!connection);
   if (connection) connectButton.removeAttribute("aria-haspopup");
@@ -147,10 +176,12 @@ function connectionLabel() {
   find("#net-connect span").textContent = connection?.local ? "Lock wallet" : connection ? "Disconnect" : "Connect wallet";
 }
 
-function reset(keepWallet = false) {
+function reset(keepWallet = false, preserveFeed = false) {
   const sending = action === "send";
   const receiving = action === "receive";
   clearReading();
+  if (preserveFeed) pauseActivity();
+  else clearActivity();
   tracking = null;
   if (!keepWallet) {
     recheck?.abort();
@@ -158,24 +189,27 @@ function reset(keepWallet = false) {
     disconnectPaired(kind === "tx" ? undefined : chain);
     connection = null;
   }
-  input.value = connection?.address ?? "";
-  input.readOnly = !!connection;
-  example.hidden = !!connection;
+  const balance = kind === "address";
+  const owner = balance ? connection?.address : undefined;
+  input.value = owner ?? "";
+  input.readOnly = !!owner;
+  example.hidden = !!owner;
   const net = chains[chain];
   describeView();
   find("#net-form").hidden = find("#net-lookup").hidden = action !== "lookup";
   find("#net-extension").hidden = !!connection || receiving;
   resetSend(sending, connection, track, chain);
   resetSwap(action === "swap", connection);
-  const balance = kind === "address";
   const field = balance ? "Public address" : chain === "devnet" ? "Transaction signature" : "Transaction ID";
   for (const button of networkButtons) button.setAttribute("aria-pressed", String(button.dataset.chain === chain));
   find("#net-label").textContent = balance && connection ? "Connected address" : field;
   find("#net-output").replaceChildren(icon(net.asset, "coin"), balance ? networkName(chain) : net.label + " transaction");
   input.placeholder = balance ? { bnb: "0x… BNB address", sepolia: "0x… Ethereum address", devnet: "Solana public key", signet: "tb1…, m…, n… or 2…" }[chain]
     : { bnb: "0x followed by 64 hex digits", sepolia: "0x followed by 64 hex digits", devnet: "Base58 signature", signet: "64 hex digits" }[chain];
+  const sources = [...new Set([net.service, providers[chain]])].join(" and ");
   find("#net-help").textContent = !balance ? "Refresh to check for new confirmations."
-    : "Checking shares the address with " + net.service + ".";
+    : connection ? "Balances and activity refresh every minute on Wallet."
+    : "Balance and activity checks share the address with " + sources + ".";
   find("#net-wallet").hidden = !balance;
   connectionLabel();
   connectButton.disabled = false;
@@ -195,13 +229,18 @@ function reset(keepWallet = false) {
     : "Checking sends the " + identifier + " to " + net.service + ". Kodofi clears the lookup when you leave this view.";
   find(".privacy").hidden = balance && action === "lookup";
   resetReceive(receiving, chain, connection, transaction => openRecord({ network: chain, transaction }));
+  const lookupAddress = owner ?? (preserveFeed ? activityAddress() : undefined);
+  if (balance && action === "lookup" && !find("#testnets").hidden && lookupAddress) {
+    input.value = lookupAddress;
+    void run(false, preserveFeed);
+  }
 }
 
 function offerTokenBalance(id: string) {
   if (chain === "signet" || chain === "bnb") return;
   const network = chain;
   const version = revision;
-  const pending = controller = new AbortController();
+  const pending = tokenRequest = new AbortController();
   find("#token-panel").hidden = false;
   tokenCheck.onclick = async () => {
     tokenCheck.disabled = true;
@@ -221,30 +260,25 @@ function offerTokenBalance(id: string) {
   };
 }
 
-// Only reflect an opted-in refresh in the matching connected or checked view.
-// Never fill an empty address field, replace an edited lookup or move focus.
-function syncBalance(network: Chain) {
-  if (network !== chain || kind !== "address" || action !== "lookup" || submit.disabled) return;
-  const id = connection?.address || reference.textContent;
-  if (!id || id !== input.value.trim()) return;
-  const latest = followedBalance(network, id);
-  if (latest) show(latest.balance, id, latest.checked);
+function sourceFor(id: string) {
+  if (connection) return "Connected";
+  const sample = chains[chain].address;
+  const example = (chain === "sepolia" || chain === "bnb") ? id.toLowerCase() === sample.toLowerCase() : id === sample;
+  return example ? "Example address" : "Watch only";
 }
 
-function show(reading: Reading, id: string, followedAt?: Date) {
+function show(reading: Reading, id: string, keepPosition: boolean) {
   const net = chains[chain];
   value.className = "";
   if (reading.kind === "address") {
     netPanel.dataset.state = "loaded";
-    const sample = (chain === "sepolia" || chain === "bnb") ? id.toLowerCase() === net.address.toLowerCase() : id === net.address;
     find("#balance-label").textContent = connection ? "Wallet balance" : "Address balance";
-    providerLabel.textContent = connection ? "Connected" : sample ? "Example address" : "Watch only";
+    providerLabel.textContent = sourceFor(id);
     value.textContent = balanceText(reading.units, net.decimals) + " " + net.asset;
     if (value.textContent.length > 16) value.className = "long-balance";
     const base = { bnb: "wei", sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
-    offerTracking({ chain, address: id, balance: reading }, followedAt);
-    if (!followedAt || find("#token-panel").hidden) offerTokenBalance(id);
+    if (find("#token-panel").hidden) offerTokenBalance(id);
   } else {
     netPanel.dataset.state = "loaded";
     providerLabel.textContent = net.service;
@@ -264,11 +298,11 @@ function show(reading: Reading, id: string, followedAt?: Date) {
   }
   reference.textContent = id;
   copy.hidden = kind !== "tx";
-  timestamp.textContent = "Checked " + (followedAt ?? new Date()).toLocaleTimeString();
+  timestamp.textContent = "Checked " + new Date().toLocaleTimeString();
   link.href = explorerLink(chain, kind, id);
   link.hidden = false;
   submit.textContent = "Refresh";
-  if (!followedAt && !tracking && matchMedia("(max-width: 790px)").matches) {
+  if (!keepPosition && !connection && !tracking && matchMedia("(max-width: 790px)").matches) {
     netPanel.scrollIntoView({ block: "nearest" });
   }
 }
@@ -285,11 +319,20 @@ copy.onclick = async () => {
   }
 };
 
-async function run(background = false) {
+function scheduleRefresh() {
+  clearTimeout(refresh);
+  if (!connection || action !== "lookup" || kind !== "address" || find("#testnets").hidden || document.hidden) return;
+  refresh = window.setTimeout(() => {
+    if (!document.hidden && !submit.disabled) void run(true);
+  }, 60_000);
+}
+
+async function run(background = false, keepPosition = false) {
   if (!background) clearReading();
   let id: string;
   try {
-    id = publicId(chain, kind, input.value);
+    const target = kind === "address" && connection ? connection.address : input.value;
+    id = publicId(chain, kind, target);
   } catch (error) {
     announce((error as Error).message);
     input.focus();
@@ -300,6 +343,10 @@ async function run(background = false) {
   const timeout = setTimeout(() => pending.abort(), 15000);
   submit.disabled = true;
   submit.textContent = "Checking…";
+  if (kind === "address") {
+    providerLabel.textContent = sourceFor(id);
+    void loadActivity(chain, id, providerLabel.textContent);
+  }
   if (!background) {
     netPanel.dataset.state = "loading";
     value.textContent = "Checking " + chains[chain].label + "…";
@@ -317,7 +364,7 @@ async function run(background = false) {
   try {
     const result = await lookup(chain, kind, id, pending.signal);
     if (revision !== version) return;
-    show(result, id);
+    show(result, id, background || keepPosition);
     if (tracking && result.kind === "tx") {
       if (result.status !== "Not found") {
         tracking.uncertain = false;
@@ -343,6 +390,7 @@ async function run(background = false) {
     if (revision === version) {
       if (controller === pending) controller = null;
       submit.disabled = false;
+      if (kind === "address") scheduleRefresh();
       const seconds = chain === "devnet" ? 5 : 15;
       if (tracking && again && tracking.attempts++ < 24) {
         announce(tracking.uncertain ? "Submission unconfirmed. Save the " + (chain === "devnet" ? "signature" : "transaction ID") + " and check its status before retrying."
@@ -378,7 +426,9 @@ manage.onclick = () => {
   }, pairingEnded, previous);
 };
 connectButton.onclick = () => {
+  allowRestore = false;
   if (connection) {
+    rememberDisconnect(true);
     const local = !!connection.local;
     if (connection.paired) {
       forgetWallet(connection);
@@ -389,7 +439,9 @@ connectButton.onclick = () => {
     announce(local ? "Wallet locked." : "Account cleared from Kodofi. Manage site permissions in your wallet.");
     return;
   }
+  if (transferCheck) reset();
   clearReading();
+  clearActivity();
   const version = revision;
   let current: Connection | undefined;
   chooseWallet(chain, () => {
@@ -402,22 +454,18 @@ connectButton.onclick = () => {
       return;
     }
     current = connection = session;
+    rememberDisconnect(!session.ethereum || !!session.local || !!session.paired);
+    if (action === "lookup" || action === "receive") {
+      reset(true);
+      return;
+    }
     find("#net-extension").hidden = true;
     input.value = session.address;
     input.readOnly = true;
     example.hidden = true;
     connectionLabel();
-    if (action === "receive") {
-      reset(true);
-      if (matchMedia("(max-width: 790px)").matches) find("#receive-panel").scrollIntoView({ block: "nearest" });
-    } else if (action === "swap") {
-      attachSwap(session);
-    } else if (action === "send") {
-      attachSigner(session);
-    } else {
-      find("#net-label").textContent = "Connected address";
-      announce();
-    }
+    if (action === "swap") attachSwap(session);
+    else attachSigner(session);
   }, pairingEnded);
 };
 
@@ -454,6 +502,7 @@ paste.onclick = async () => {
   input.focus();
 };
 input.oninput = () => {
+  clearActivity();
   tracking = null;
   clearReading();
 };
@@ -467,7 +516,59 @@ find<HTMLFormElement>("#net-form").onsubmit = event => {
   if (!submit.disabled) void run();
 };
 
-export function leaveTestnets() {
+// A browser may still have permission after a reload. On a Receive click
+// check the extension without opening a prompt, switching chains or signing.
+export async function restoreReceive() {
+  if (!allowRestore || action !== "receive" || connection) return;
+  const check = new AbortController();
+  let restored: Connection | undefined;
+  const attempt = authorizedMetaMask(chain, () => {
+    if (!restored || connection !== restored) return;
+    reset();
+    announce("Account or network changed. Select your wallet again.");
+  }, check.signal);
+  if (!attempt) return;
+  transferCheck = check;
+  const prompt = find("#connect-prompt");
+  const waiting = find("#receive-empty strong");
+  const heading = waiting.textContent;
+  prompt.hidden = true;
+  waiting.textContent = "Checking MetaMask…";
+  find("#receive-intro").textContent = "Checking for an authorized account on " + networkName(chain) + ".";
+  const cancel = () => {
+    waiting.textContent = heading;
+    if (transferCheck === check) transferCheck = undefined;
+  };
+  const timeout = window.setTimeout(() => {
+    check.abort();
+    reset();
+    announce("MetaMask did not respond. Unlock it and select Connect wallet.");
+  }, 5000);
+  check.signal.addEventListener("abort", () => { clearTimeout(timeout); cancel(); }, { once: true });
+  try {
+    restored = await attempt;
+  } catch (reason) {
+    if (!check.signal.aborted) {
+      reset();
+      if (reason instanceof WrongNetwork) announce("Select " + networkName(chain) + " in MetaMask, then connect.");
+    }
+    return;
+  }
+  if (check.signal.aborted) { restored.release(); return; }
+  clearTimeout(timeout);
+  cancel();
+  allowRestore = false;
+  connection = restored;
+  reset(true);
+}
+
+export function pauseWallet() {
+  action = "lookup";
+  kind = "address";
+  reset(!connection?.local);
+}
+
+function leaveTestnets() {
   disconnectPaired();
   action = "lookup";
   chain = "sepolia";
@@ -495,11 +596,14 @@ function verifyOnReturn() {
   void checkEthereum(session.ethereum, session.address, check.signal, chain === "bnb" ? "bnb" : "sepolia")
     .catch(invalidate).finally(() => clearTimeout(timeout));
 }
-document.addEventListener("visibilitychange", verifyOnReturn);
+document.addEventListener("visibilitychange", () => {
+  verifyOnReturn();
+  scheduleRefresh();
+});
 window.addEventListener("pagehide", leaveTestnets);
 export function setupWalletViews(open: typeof openRecord) {
   openRecord = open;
-  setupAccounts((network, transaction) => open({ network, transaction, fromActivity: true }), syncBalance);
+  setupAccounts((network, transaction) => open({ network, transaction, fromActivity: true }));
   setupUpdates((network, transaction) => open({ network, transaction }));
 }
 
@@ -508,11 +612,12 @@ export function showWalletView(view: WalletView, request?: RecordRequest) {
   const nextKind = view === "#transaction" ? "tx" : "address";
   const network = view === "#swap" ? "sepolia" : request?.network ?? chain;
   const changingNetwork = network !== chain;
-  const keep = kind === "address" && nextKind === "address" && !changingNetwork;
+  const keepWallet = !changingNetwork && !(connection?.local && nextKind === "tx");
+  const preserveFeed = keepWallet && (request?.fromActivity || kind === "tx" && view === "#wallet" && !!activityAddress());
   chain = network;
   action = next;
   kind = nextKind;
-  reset(keep);
+  reset(keepWallet, preserveFeed);
   if (view === "#transaction" && request?.transaction) {
     tracking = request.tracking ?? null;
     input.value = request.transaction;

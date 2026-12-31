@@ -1,6 +1,5 @@
 import { find } from "./ui.ts";
-import { leaveTestnets, setupWalletViews, showWalletView, type WalletView, type RecordRequest } from "./testnet-ui.ts";
-import { showAccounts } from "./accounts-ui.ts";
+import { pauseWallet, restoreReceive, setupWalletViews, showWalletView, type WalletView, type RecordRequest } from "./testnet-ui.ts";
 import { showMarkets } from "./market-ui.ts";
 import "./tokens-ui.ts";
 
@@ -30,12 +29,11 @@ function navigate(request?: RecordRequest) {
   const page = find(pages[route]);
   for (const main of document.querySelectorAll("main")) main.hidden = main !== page;
   if (route === "#prices" || route === "#tokens") {
-    leaveTestnets();
+    pauseWallet();
   } else {
     showWalletView(route, request);
   }
   showMarkets(route === "#prices");
-  showAccounts(route);
   const active = route === "#prices" || route === "#swap" ? route : "#wallet";
   for (const link of document.querySelectorAll(".views a")) {
     if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
@@ -75,7 +73,10 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>("main a[href^='#
       !Object.hasOwn(pages, link.hash)) return;
     event.preventDefault();
     if (link.hash === previous) window.scrollTo(0, 0);
-    else go(link.hash as Route);
+    else {
+      go(link.hash as Route);
+      if (event.isTrusted && link.hash === "#receive") void restoreReceive();
+    }
   });
 }
 window.addEventListener("hashchange", () => {

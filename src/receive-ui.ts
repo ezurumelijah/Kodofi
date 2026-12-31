@@ -137,7 +137,9 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
   note.textContent = address.textContent = status.textContent = "";
   find("#receive-controls").hidden = find("#receive-panel").hidden = !visible;
   find("#receive-monitor").hidden = find("#receive-details").hidden = true;
-  find("#receive-empty").hidden = false;
+  find("#receive-empty").hidden = !!connection;
+  find("#receive-error").hidden = find("#receive-qr-note").hidden = true;
+  canvas.hidden = save.hidden = true;
   if (!visible) return;
   const net = chains[chain];
   const label = networkName(chain);
@@ -160,16 +162,34 @@ export function resetReceive(visible: boolean, chain: Chain, connection: Connect
   let id: string;
   try {
     id = receiveAddress(chain, connection.address);
-    drawReceive(canvas, chain, id);
   } catch {
-    find("#receive-intro").textContent = "Unable to create a receive QR. Disconnect and choose a personal test account.";
+    find("#receive-intro").textContent = "Select a personal test account in your wallet to receive assets.";
+    const error = find("#receive-error");
+    error.textContent = "Receiving is unavailable for this account. Example and program addresses cannot receive here.";
+    error.hidden = false;
     return;
   }
   session = new AbortController();
   const { signal } = session;
   address.textContent = id;
-  save.download = "Kodofi-" + net.label + "-test-" + net.asset + ".png";
-  save.href = canvas.toDataURL("image/png");
+  // A browser can restrict canvas rendering or image export. The validated
+  // address remains usable even if the wallet cannot display or save the QR.
+  try {
+    drawReceive(canvas, chain, id);
+    canvas.hidden = false;
+    const png = canvas.toDataURL("image/png");
+    if (png.startsWith("data:image/png")) {
+      save.download = "Kodofi-" + net.label + "-test-" + net.asset + ".png";
+      save.href = png;
+      save.hidden = false;
+    }
+  } catch {
+    if (canvas.hidden) {
+      const help = find("#receive-qr-note");
+      help.textContent = "QR unavailable in this browser. Verify and copy the address below.";
+      help.hidden = false;
+    }
+  }
   explorer.href = explorerLink(chain, "address", id);
   find("#receive-empty").hidden = true;
   find("#receive-details").hidden = find("#receive-monitor").hidden = false;

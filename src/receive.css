@@ -20,6 +20,8 @@
 #receive-empty strong { font-size: 23px; letter-spacing: -.03em; }
 #receive-empty p, #receive-copy-note { color: #d6ebdf; font-size: 14px; line-height: 1.55; }
 #receive-details { margin: auto 0; }
+#receive-qr-note, #receive-error { color: #fff3d7; text-align: center; line-height: 1.5; font-size: 14px; }
+#receive-error { margin: auto; }
 #receive-qr { display: block; margin: auto; width: min(238px, 100%); border-radius: 13px; image-rendering: pixelated; }
 #receive-address { font: 14px/1.5 ui-monospace, monospace; text-align: center; overflow-wrap: anywhere; user-select: all; margin: 16px 0; background: #082a2480; border-radius: 10px; padding: 12px; }
 #receive-details .flex > * { flex: 1; gap: 7px; }
@@ -33,7 +35,11 @@
   #receive-details .icon { width: 16px; }
 }
 @media (max-width: 790px) {
-  #receive-qr { width: min(218px, 100%); }
+  #receive-panel:has(#receive-details:not([hidden])) { order: -1; }
+  #receive-qr { width: min(210px, 100%); }
+  #receive-address { margin: 12px 0; }
+  #receive-controls { margin: 0; }
+  #net-wallet:has(#connect-prompt:not([hidden])) ~ #receive-controls { margin-top: 20px; }
 }
 @media (max-width: 390px) {
   #receive-details .flex > * { font-size: 12px; }

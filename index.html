@@ -148,6 +148,7 @@
       <button data-chain="signet" aria-pressed="false"><svg class="coin" aria-hidden="true"><use href="#BTC"/></svg><span>Bitcoin<small>Signet</small></span></button>
       <button data-chain="bnb" aria-pressed="false"><svg class="coin" aria-hidden="true"><use href="#BNB"/></svg><span>BNB<small>Testnet</small></span></button>
     </div>
+    <div id="transfer-actions" hidden></div>
     <div class="testnet-panels">
       <section class="net-result" id="net-lookup" aria-labelledby="net-output">
         <div class="row result-heading">
@@ -166,11 +167,11 @@
           <span id="token-value" role="status">Test USDC</span>
           <button id="token-check">Check USDC</button>
         </div>
-        <div id="wallet-actions" role="group" aria-label="Wallet actions">
+        <nav id="wallet-actions" aria-label="Wallet actions">
           <a id="net-send" href="#send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>Send</a>
           <a id="net-receive" href="#receive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19M5 6v13h13"/></svg>Receive</a>
           <a href="#tokens" id="token-link"><svg class="icon" aria-hidden="true"><use href="#grid"/></svg>Scan tokens</a>
-        </div>
+        </nav>
         <button id="net-receipt" hidden><svg class="icon"><use href="#save"/></svg>Download receipt</button>
         <div class="row net-links">
           <span id="net-time"></span>
@@ -218,14 +219,7 @@
           <button class="primary" type="submit" id="net-submit">Check balance</button>
         </form>
         <div class="privacy-hint"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg><p id="net-help"></p></div>
-        <div id="net-track" hidden>
-          <button id="track-account" aria-describedby="track-description">Follow this address</button>
-          <p id="track-description"></p>
-        </div>
-        <div id="connected-watch" hidden>
-          <button id="watch-connected" aria-describedby="watch-description">Follow this address</button>
-          <p id="watch-description"></p>
-        </div>
+        <button type="button" id="view-activity" hidden><svg class="icon" aria-hidden="true"><use href="#clock-icon"/></svg><span>View activity</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
         <form id="sepolia-form" autocomplete="off" hidden>
           <div id="sepolia-account" hidden>
             <span>From your wallet</span>
@@ -291,8 +285,10 @@
           <strong>Connect to show your QR</strong>
           <p>Check the address against your wallet before sharing it.</p>
         </div>
+        <p id="receive-error" role="status" hidden></p>
         <div id="receive-details" hidden>
           <canvas id="receive-qr" role="img" aria-label="QR code for the connected test account"></canvas>
+          <p id="receive-qr-note" hidden></p>
           <p id="receive-address"></p>
           <div class="flex">
             <button id="receive-copy"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span>Copy address</span></button>
@@ -325,29 +321,12 @@
     <div class="net-info privacy">
       <svg aria-hidden="true" class="icon"><use href="#shield"/></svg><p id="net-privacy"></p>
     </div>
-    <section id="balances" aria-labelledby="accounts-title" hidden>
-      <div class="row followed-heading">
-        <h2 id="accounts-title" tabindex="-1">Balances and activity</h2>
-        <button id="accounts-refresh" hidden><svg class="icon" aria-hidden="true"><use href="#restart"/></svg>Refresh all</button>
-      </div>
-      <div id="accounts-welcome" class="surface">
-        <span class="history-symbol"><svg class="icon" aria-hidden="true"><use href="#clock-icon"/></svg></span>
-        <div><h3>No addresses followed</h3><p>Follow an address to see each coin’s balance and recent transactions here.</p></div>
-        <button id="accounts-examples">Follow example accounts <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
-      </div>
+    <section id="balances" aria-labelledby="feed-title" hidden>
       <div id="accounts-content" hidden>
-        <section id="account-cards" aria-label="Tracked balances"></section>
-        <section class="surface" id="account-feed" aria-labelledby="feed-title">
+        <div class="surface" id="account-feed">
           <div class="row feed-heading">
-            <h2 id="feed-title" tabindex="-1">Activity</h2>
+            <div><h2 id="feed-title" tabindex="-1">Activity</h2><p id="activity-owner"></p></div>
             <div class="flex">
-              <select id="feed-chain" aria-label="Activity by coin">
-                <option value="">All coins</option>
-                <option value="sepolia">ETH · Sepolia</option>
-                <option value="devnet">SOL · Devnet</option>
-                <option value="signet">BTC · Signet</option>
-                <option value="bnb">BNB · Testnet</option>
-              </select>
               <select id="feed-status" aria-label="Filter by transaction status">
                 <option value="">All statuses</option>
                 <option>Pending</option><option>Confirmed</option><option>Finalized</option><option>Failed</option>
@@ -364,16 +343,12 @@
           </div>
           <div id="feed-entries"></div>
           <div class="row feed-bottom"><span id="feed-count"></span><button id="feed-more">Show more</button></div>
-        </section>
+        </div>
         <div class="row accounts-meta">
-          <p>Updates every minute on Wallet. Select an address for older activity.</p>
-          <button id="accounts-clear">Stop following all</button>
+          <p id="activity-source"></p>
+          <a id="activity-explorer" target="_blank" rel="noopener noreferrer">Full history <svg class="icon up" aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
       </div>
-      <details class="net-info sources">
-        <summary>About activity and data sources</summary>
-        <p>Follow one address per network until you reload. Sepolia uses PublicNode and Blockscout, Devnet uses Solana RPC, and Signet uses Blockstream. BNB Chain shows the latest 32 blocks.</p>
-      </details>
     </section>
   </main>
   <footer class="wrap">
@@ -415,6 +390,7 @@
       <button aria-label="Close wallet chooser" class="round" id="wallet-close"><svg class="icon"><use href="#cross"/></svg></button>
     </div>
     <div id="wallet-network" class="flex"></div>
+    <p id="wallet-data"></p>
     <div id="wallet-choices">
       <div id="wc-options" hidden>
         <div id="wc-list"></div>
