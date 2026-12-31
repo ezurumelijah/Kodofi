@@ -2,6 +2,8 @@ import { assetFor } from "./payments.ts";
 import { quantityText } from "./portfolio.ts";
 import { ethText, TransferError, UncertainSubmission } from "./sepolia.ts";
 import { quoteSwap, reviewSwap, router, swapStatus, type SwapQuote, type SwapReview } from "./swap.ts";
+import { walletPrices, type SpotAsset, type Spot } from "./spot.ts";
+import { compareOutput, poolImpact } from "./swap-prices.ts";
 import { explorerLink } from "./testnets.ts";
 import { element, find, icon } from "./ui.ts";
 import { pendingUpdate, refreshUpdate } from "./updates.ts";
@@ -20,6 +22,9 @@ const status = find("#swap-status");
 const output = find("#swap-out-amount");
 const facts = find("#swap-facts");
 const verify = find("#swap-verify");
+const comparison = find("#swap-comparison");
+const risk = find("#swap-risk");
+const riskAccepted = find<HTMLInputElement>("#swap-risk-accept");
 const accepted = find<HTMLInputElement>("#swap-accept");
 const password = find<HTMLInputElement>("#swap-password");
 const next = find<HTMLButtonElement>("#swap-proceed");
@@ -32,6 +37,8 @@ let timer: number | undefined;
 let awaitingWallet = false;
 let quote: SwapQuote | undefined;
 let review: SwapReview | undefined;
+let checkPrices: Promise<string> | undefined;
+let referencePrices: { prices: Map<SpotAsset, Spot>; until: number } | undefined;
 
 function display(value: bigint, symbol: string) {
   return quantityText(value, assetFor(symbol).decimals);
@@ -70,6 +77,9 @@ function begin(message = "Enter an amount to see a live estimate. You can check 
   cycle = new AbortController();
   clearTimeout(timer);
   quote = review = undefined;
+  comparison.hidden = risk.hidden = true;
+  riskAccepted.checked = false;
+  checkPrices = undefined;
   buttons(awaitingWallet);
   refreshButton.disabled = awaitingWallet || !amount.value.trim();
   note("");
@@ -94,6 +104,63 @@ function begin(message = "Enter an amount to see a live estimate. You can check 
 
 function showPanel() {
   if (matchMedia("(max-width: 790px)").matches) panel.scrollIntoView({ block: "nearest" });
+}
+
+const pct = (bps: bigint) => quantityText(bps, 2) + "%";
+
+async function marketReference(q: SwapQuote, signal: AbortSignal) {
+  if (referencePrices && referencePrices.until >= Date.now()) {
+    const cached = compareOutput(q, referencePrices.prices);
+    if (cached) return cached;
+  }
+  const prices = await walletPrices(signal);
+  signal.throwIfAborted();
+  const result = compareOutput(q, prices);
+  if (result) referencePrices = { prices, until: Date.now() + 45_000 };
+  return result;
+}
+
+async function comparePrices(q: SwapQuote, signal: AbortSignal) {
+  comparison.hidden = false;
+  const expected = find("#swap-reference");
+  const effect = find("#swap-impact");
+  const gap = find("#swap-difference");
+  const source = find("#swap-source");
+  expected.textContent = effect.textContent = "Checking…";
+  gap.textContent = source.textContent = "";
+  gap.classList.remove("warning");
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(6500)]);
+  const [market, impact] = await Promise.all([
+    marketReference(q, timeout).catch(() => undefined),
+    poolImpact(q, timeout).catch(() => undefined),
+  ]);
+  if (signal.aborted || quote !== q) return "";
+  const warnings: string[] = [];
+  if (market) {
+    const { reference, deviation, time } = market;
+    const places = q.output === "ETH" ? 8 : 4;
+    const scale = 10n ** BigInt(assetFor(q.output).decimals - places);
+    const rounded = (reference + scale / 2n) / scale;
+    expected.textContent = (rounded ? "≈ " + quantityText(rounded, places) : "< " + quantityText(1n, places)) + " " + q.output;
+    const distance = deviation < 0n ? -deviation : deviation;
+    const message = distance === 0n ? "The Sepolia estimate is close to the market equivalent." :
+      "The Sepolia estimate is " + pct(distance) + (deviation < 0n ? " below" : " above") + " the market equivalent.";
+    gap.textContent = message;
+    if (market.warning) warnings.push(message);
+    source.textContent = market.source + " · " + new Date(time).toLocaleTimeString() + " · Reference only";
+  } else {
+    expected.textContent = "Unavailable";
+    gap.textContent = "Market comparison unavailable. This quote uses test tokens only.";
+    warnings.push("Market comparison unavailable.");
+  }
+  effect.textContent = impact === undefined ? "Unavailable" : impact === 0n ? "< 0.01%" : pct(impact);
+  if (impact === undefined || impact >= 200n) {
+    const message = impact === undefined ? "Pool price impact unavailable." : "High pool price impact of " + pct(impact) + ".";
+    gap.textContent += " " + message;
+    warnings.push(message);
+  }
+  gap.classList.toggle("warning", !!warnings.length);
+  return warnings.join(" ");
 }
 
 function showQuote(q: SwapQuote) {
@@ -139,6 +206,7 @@ async function refresh(followUp?: "approve" | "swap") {
     if (signal.aborted) return;
     if (Date.now() >= q.expires) { expire(); return; }
     quote = q;
+    checkPrices = comparePrices(q, signal);
     refreshButton.disabled = false;
     showQuote(q);
     timer = window.setTimeout(expire, q.expires - Date.now());
@@ -161,8 +229,11 @@ async function prepare(followUp?: "approve" | "swap") {
   note("Checking your balance, fees and trade…");
   status.textContent = "Checking balances, permissions, gas and the transaction simulation…";
   try {
-    const result = await reviewSwap(connected.ethereum, connected.address, q, signal);
+    const [result, warning] = await Promise.all([
+      reviewSwap(connected.ethereum, connected.address, q, signal), checkPrices,
+    ]);
     if (signal.aborted) return;
+    if (Date.now() >= q.expires) { expire(); return; }
     if (followUp && result.step !== followUp) {
       throw new TransferError("The allowance does not match the last confirmation. Check your wallet before reviewing again.");
     }
@@ -188,6 +259,9 @@ async function prepare(followUp?: "approve" | "swap") {
       ["Uniswap router", router], ["Maximum fee", ethText(maxFee)],
       ["Maximum ETH cost", ethText(BigInt(tx.value) + maxFee)], ["Review by", new Date(q.expires).toLocaleTimeString()],
     ]);
+    risk.hidden = reset || !warning;
+    riskAccepted.checked = false;
+    find("#swap-risk-text").textContent = risk.hidden ? "" : warning + " I understand these test tokens have no cash value.";
     verify.hidden = false;
     find("#swap-local").hidden = !connected.local;
     find("#swap-agreement").textContent = trade ? "I checked the amounts, network and fee." :
@@ -211,15 +285,15 @@ async function prepare(followUp?: "approve" | "swap") {
 }
 
 async function confirm() {
-  if (awaitingWallet || !review || !accepted.checked || !connected || next.disabled) return;
+  if (awaitingWallet || !review || !consented() || !connected || next.disabled) return;
   const local = connected.local;
   if (local && !password.value) { password.focus(); return; }
   const { signal } = cycle;
   const current = review;
   const secret = password.value;
   password.value = "";
-  verify.hidden = true;
-  accepted.checked = false;
+  verify.hidden = comparison.hidden = true;
+  accepted.checked = riskAccepted.checked = false;
   clearTimeout(timer);
   action();
   buttons(true);
@@ -320,7 +394,10 @@ export function resetSwap(visible: boolean, session: Connection | null) {
   if (visible && session) attachSwap(session);
 }
 
-accepted.onchange = () => { next.disabled = !accepted.checked; };
+function consented() {
+  return accepted.checked && (risk.hidden || riskAccepted.checked);
+}
+accepted.onchange = riskAccepted.onchange = () => { next.disabled = !consented(); };
 form.onsubmit = e => { e.preventDefault(); void refresh(); };
 amount.oninput = () => {
   begin();

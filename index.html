@@ -143,9 +143,10 @@
     <p class="page-intro" id="wallet-intro"></p>
     <section class="surface" id="wallet-summary" aria-labelledby="assets-heading" hidden>
       <div class="asset-value">
-        <h2 id="assets-heading">Total assets <span>USD estimate</span></h2>
-        <strong id="assets-total" role="status"></strong>
+        <h2 id="assets-heading">Total assets <span>Testnet estimate</span></h2>
+        <strong id="assets-total" role="status" aria-label="Testnet estimate in USD"></strong>
         <p id="assets-scope"></p>
+        <p class="valuation-note">Market prices applied to test tokens. No cash value.</p>
       </div>
       <div id="allocation-ring" aria-hidden="true" hidden></div>
       <div class="asset-weights">
@@ -224,7 +225,7 @@
           <button type="button" id="swap-reverse" aria-label="Reverse swap direction"><svg class="icon" aria-hidden="true"><use href="#swap-icon"/></svg></button>
           <div class="swap-box">
             <div class="row">
-              <label for="swap-out-amount">Estimated receive</label>
+              <label for="swap-out-amount">Sepolia estimate</label>
               <button type="submit" id="swap-quote" aria-label="Refresh quote" disabled>
                 <svg class="icon" aria-hidden="true"><use href="#restart"/></svg><span>Refresh</span>
               </button>
@@ -232,6 +233,12 @@
             <div class="row"><output id="swap-out-amount" for="swap-amount" aria-describedby="swap-out">—</output><span class="swap-coin" id="swap-out"></span></div>
           </div>
           <p id="swap-hint"></p>
+          <div id="swap-comparison" aria-live="polite" hidden>
+            <div><span>Market equivalent</span><strong id="swap-reference"></strong></div>
+            <div><span>Pool price impact</span><strong id="swap-impact"></strong></div>
+            <p id="swap-difference"></p>
+            <small id="swap-source"></small>
+          </div>
         </form>
         <form id="net-form" autocomplete="off">
           <div class="row">
@@ -296,6 +303,7 @@
         </div>
         <dl class="test-facts" id="swap-facts" hidden></dl>
         <div id="swap-verify" hidden>
+          <label id="swap-risk" hidden><input id="swap-risk-accept" type="checkbox"><span id="swap-risk-text"></span></label>
           <label><input id="swap-accept" type="checkbox"><span id="swap-agreement"></span></label>
           <div id="swap-local" hidden>
             <label for="swap-password">Kodofi test wallet password</label>

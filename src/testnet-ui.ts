@@ -148,7 +148,7 @@ function describeView() {
   let title: string, intro: string;
   if (action === "swap") {
     title = "Swap tokens";
-    intro = "Exchange test ETH and USDC on Ethereum Sepolia. Review every trade before signing.";
+    intro = "Swap test ETH and USDC on Ethereum Sepolia. Pool rates can differ from real market prices.";
   } else if (action === "send") {
     title = "Send crypto";
     intro = "Send test " + net.asset + (chain === "signet" || chain === "bnb" ? "" : " or USDC") + " on " + destination +
@@ -256,7 +256,7 @@ function reset(keepWallet = false, preserveFeed = false) {
       + " or create a Kodofi test wallet.";
   const identifier = chain === "devnet" ? "transaction signature" : "transaction ID";
   find("#net-privacy").textContent = action === "swap"
-    ? "PublicNode checks Sepolia pool prices as you type. Review shares your address and trade details with PublicNode. Only your wallet can approve a trade."
+    ? "PublicNode checks Sepolia pools and receives your address at review. Market data providers receive only asset symbols. Test tokens have no cash value."
     : sending
     ? chain === "signet" ? "Kodofi verifies confirmed outputs with Blockstream and submits approved Signet transfers there. UniSat supports lookups and receiving only."
       : chain === "devnet"

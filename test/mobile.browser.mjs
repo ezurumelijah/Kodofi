@@ -490,7 +490,11 @@ test("Swap automatically quotes the latest amount in either direction and cancel
     const { method, params } = r.request().postDataJSON();
     let result = { eth_chainId: "0xaa36a7", eth_blockNumber: "0x23" }[method];
     const reply = () => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
-    if (method === "eth_call") {
+    if (method === "eth_call" && params[0].data.startsWith("0x1698ee82")) {
+      result = "0x" + "0".repeat(24) + "a".repeat(40);
+    } else if (method === "eth_call" && params[0].data === "0x3850c7bd") {
+      result = "0x" + [5450n << 96n, 0, 0, 0, 0, 0, 1].map(n => n.toString(16).padStart(64, "0")).join("");
+    } else if (method === "eth_call") {
       const amount = BigInt("0x" + params[0].data.slice(138, 202));
       quotes.push(amount);
       const out = amount === 10n ** 16n ? 331216574n : amount === 1000000n ? 44112233445566n : 123n;
@@ -511,7 +515,11 @@ test("Swap automatically quotes the latest amount in either direction and cancel
   await p.fill("#swap-amount", ".01");
   await p.waitForSelector("#swap-form #swap-proceed");
   await Promise.all(held.map(reply => reply()));
+  await p.waitForSelector("#swap-difference.warning");
   assert.equal(await p.innerText("#swap-out-amount"), "331.216574");
+  assert.equal(await p.innerText("#swap-reference"), "≈ 21.0021 USDC");
+  assert.match(await p.innerText("#swap-difference"), /above the market/);
+  assert.match(await p.innerText("#swap-impact"), /%$/);
   assert.equal(await p.innerText("#swap-out"), "USDC");
   assert.equal(await p.evaluate(() => document.activeElement.id), "swap-amount");
   assert.equal(await p.evaluate(() => scrollY), 0);
@@ -521,7 +529,10 @@ test("Swap automatically quotes the latest amount in either direction and cancel
   assert.equal(await p.innerText("#swap-out-amount"), "—");
   await p.fill("#swap-amount", "1");
   await p.waitForSelector("#swap-proceed");
+  await p.waitForSelector("#swap-difference.warning");
   assert.equal(await p.innerText("#swap-out-amount"), "0.000044112233445566");
+  assert.match(await p.innerText("#swap-reference"), /0\.00047614 ETH/);
+  assert.match(await p.innerText("#swap-difference"), /below the market/);
   assert.equal(await p.innerText("#swap-out"), "ETH");
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.fill("#swap-amount", "1.0000001");
@@ -529,6 +540,7 @@ test("Swap automatically quotes the latest amount in either direction and cancel
   assert.match(await p.innerText("#swap-hint"), /decimal/);
   assert.equal(await p.innerText("#swap-out-amount"), "—");
   assert.equal(quotes.length, 12);
+  assert(await p.isHidden("#swap-comparison"));
   await p.fill("#swap-amount", "5");
   await p.fill("#swap-amount", "");
   assert(await p.isHidden("#swap-proceed"));
@@ -558,7 +570,8 @@ test("desktop MetaMask review keeps the automatic estimate after a fee error and
   await p.fill("#swap-amount", "0.01");
   await p.waitForSelector("#swap-proceed");
   assert.equal(await p.innerText("#swap-out-amount"), "330");
-  assert.deepEqual(reads, ["eth_chainId", "eth_blockNumber", ...Array(4).fill("eth_call")]);
+  await p.waitForSelector("#swap-difference.warning");
+  assert.deepEqual(reads, ["eth_chainId", "eth_blockNumber", ...Array(4).fill("eth_call"), "eth_chainId", "eth_call"]);
   await p.click("#swap-proceed");
   await p.waitForSelector("#swap-hint.warning");
   assert.match(await p.innerText("#swap-hint"), /network fee/);
@@ -574,7 +587,12 @@ test("desktop MetaMask review keeps the automatic estimate after a fee error and
   assert.match(await p.innerText("#swap-status"), /Simulation passed/);
   assert.deepEqual(await p.evaluate(() => wallet.calls.filter(m => !["eth_requestAccounts", "eth_accounts", "eth_chainId"].includes(m))), []);
   await p.check("#swap-accept");
+  assert(await p.isDisabled("#swap-proceed"));
+  assert.match(await p.innerText("#swap-risk-text"), /above the market.*impact unavailable.*no cash value/);
+  await p.check("#swap-risk-accept");
+  assert(await p.isEnabled("#swap-proceed"));
   await p.click("#swap-quote");
+  assert(!await p.isChecked("#swap-risk-accept"));
   await p.waitForSelector("#swap-form #swap-proceed");
   assert(await p.isHidden("#swap-verify"));
   assert(!await p.isChecked("#swap-accept"));
@@ -650,6 +668,7 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   assert(!await p.isChecked("#swap-accept"));
   await p.tap("#swap-proceed");
   await p.check("#swap-accept");
+  await p.check("#swap-risk-accept");
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.tap("#swap-proceed");
   await p.waitForFunction(() => wallet.sent !== undefined);
@@ -691,6 +710,8 @@ test("USDC approval offers a fresh review, then a separate swap credits ETH in W
   const sent = () => p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length);
   const confirmInWallet = async (hash, target) => {
     await p.check("#swap-accept");
+    assert(await p.isDisabled("#swap-proceed"));
+    await p.check("#swap-risk-accept");
     await p.tap("#swap-proceed");
     await p.waitForFunction(() => !!wallet.sent);
     const tx = await p.evaluate(() => window.tx);

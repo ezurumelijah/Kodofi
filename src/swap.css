@@ -39,7 +39,14 @@
 #swap-verify label { display: flex; gap: 10px; align-items: center; margin: 0; line-height: 1.45; cursor: pointer; }
 #swap-facts .address { flex-wrap: wrap; gap: 5px 12px; }
 #swap-facts .address dd { margin-left: auto; font: 13px/1.4 ui-monospace, monospace; user-select: all; }
-#swap-accept { flex: none; width: 21px; height: 21px; accent-color: var(--lime); }
+#swap-comparison { font-size: 14px; line-height: 1.45; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
+#swap-comparison > div { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 6px; }
+#swap-comparison strong { margin-left: auto; font-weight: 600; }
+#swap-comparison p { margin: 9px 0 5px; color: var(--muted); }
+#swap-comparison p.warning { color: #804107; background: #fff3d7; padding: 10px 12px; border-radius: 10px; }
+#swap-source { color: var(--muted); font-size: 12px; }
+#swap-risk { color: #ffe5a6; padding-bottom: 14px; }
+#swap-accept, #swap-risk-accept { flex: none; width: 21px; height: 21px; accent-color: var(--lime); }
 #swap-local { margin-top: 18px; }
 #swap-password { font-size: 16px; background: #fff; color: var(--ink); margin-top: 8px; }
 #swap-explorer { color: var(--lime); }
