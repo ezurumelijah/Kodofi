@@ -4,11 +4,11 @@
 
 ## Navigation, balances and activity
 
-The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details releases the signer. Browser tests check navigation, responsive layout, address retention and draft removal. The clipboard button reads only on request. Tests cover blocked access, invalid input and a delayed result after switching networks.
+The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details locks local wallets. External wallets keep their session on the same network. Browser tests check navigation, responsive layout, address retention and draft removal. The clipboard button reads only on request. Tests cover blocked access, invalid input and a delayed result after switching networks.
 
-**Follow this address** shares the selected public address with the listed providers. Wallet keeps an in-memory, read-only list with one public address per network. Polling runs once a minute while the Wallet overview is visible. Removing or replacing an address cancels outstanding requests. The offline payment example is built separately and excluded from the published wallet.
+The Wallet overview automatically requests the active account’s native balance and recent activity from the providers named in the chooser. Polling runs once a minute while the overview is visible. Changing networks or disconnecting clears the data and cancels pending requests. An example or pasted address is read-only. The offline payment example has a separate build.
 
-[Browser checks](../test/mobile.browser.mjs) follow a connected address, advance time, check the updated balance in both views, return to filtered activity after opening a record, then clear the account. A second test checks that a refresh cannot overwrite another address lookup. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
+[Browser checks](../test/mobile.browser.mjs) verify automatic refresh, filtered activity, late results after an account change and clearing on disconnect. Desktop tests simulate a connected MetaMask extension and the case where the extension has permission after a reload. They also check the QR fallback and the Send and Receive switch. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
 
 ## BNB and swap checks
 
@@ -61,7 +61,7 @@ npm audit --audit-level=moderate
 ```
 
 - **Build and tests.** The workflow checks types, runs unit and browser tests, then verifies encrypted backup recovery across Chrome, Firefox and WebKit. Chrome uses Android and iPhone viewport, touch and user-agent settings. Both layouts run in Chromium. The test harness intercepts app links and network traffic.
-- **Additional browser checks.** Disposable profiles covered desktop provider discovery, local account creation, backup download and restore, wrong passwords, duplicate backups, account switching and idle lock. Transfer checks exercised test ETH, SOL, BTC and USDC with intercepted submissions. Other checks covered QR downloads and decoding, activity filters, CSV export, address book removal, stale tabs and clearing followed accounts.
+- **Additional browser checks.** Disposable profiles covered desktop provider discovery, local account creation, backup download and restore, wrong passwords, duplicate backups, account switching and idle lock. Transfer checks exercised test ETH, SOL, BTC and USDC with intercepted submissions. Other checks covered QR downloads and decoding, activity filters, CSV export, address book removal, stale tabs and clearing wallet activity.
 - **Dependencies and release.** Playwright Core is a development dependency. The offline payment example has its own build outside the published directory. WalletConnect loads a separate SDK bundle on demand. The lockfile audit reported zero known vulnerabilities at review time. A local secret scan passed. These checks cannot establish that every dependency or deployment is safe.
 
 ## Phone acceptance checklist
@@ -70,7 +70,7 @@ Use a disposable MetaMask test account with Sepolia enabled. No funds or signatu
 
 1. Open [Kodofi](https://ezurumelijah.github.io/Kodofi/) in Chrome on Android and iOS separately. Choose **Ethereum Sepolia → Connect wallet → Open in MetaMask**. Verify the origin and path inside the app. If the link opens a web page, paste the copied Kodofi URL into the in-app browser. Repeat with BNB Testnet and verify chain ID 97.
 2. Wait for **MetaMask** to appear. Verify that the landing page alone leaves account access untouched. Tap the wallet name and decline once. Retry and approve. If switching fails, select the chosen test network inside MetaMask and retry. Already authorised accounts may reconnect silently.
-3. Compare the full public address in both apps and choose **Check balance**. No signing prompt should appear. Open **Receive**, switch accounts or revoke permission in MetaMask, then return. The previous account and QR should disappear when access changes.
+3. Compare the full public address in both apps and check that the balance and activity load. No signing prompt should appear. Open **Receive**, switch accounts or revoke permission in MetaMask, then return. The previous account and QR should disappear when access changes.
 4. Disconnect. Verify the Chrome tab remains separate. Repeat with the phone locked during approval and with app links disabled. Record OS, browser and app versions, the last visible step and any redacted error. Never collect recovery phrases, passwords, keys or backup files.
 
 ## Remaining limits and priorities

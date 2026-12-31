@@ -2,14 +2,14 @@
 
 [**Open Kodofi**](https://ezurumelijah.github.io/Kodofi/) · [Wallet guide](docs/wallet-guide.md) · [Development](docs/development.md) · [Security review and limitations](docs/wallet-review.md)
 
-Kodofi is a browser wallet for sending and receiving crypto, checking balances and following transactions. Swap test ETH and USDC on Sepolia. Connect MetaMask, Phantom, Solflare or WalletConnect, or create an encrypted local wallet.
+Kodofi is a browser wallet for sending and receiving crypto, checking balances and reviewing transactions. Swap test ETH and USDC on Sepolia. Connect MetaMask, Phantom, Solflare or WalletConnect, or create an encrypted local wallet.
 
 **Test networks only.** Kodofi supports Ethereum Sepolia, BNB Smart Chain Testnet, Solana Devnet and Bitcoin Signet. Never use real funds or an existing recovery phrase. The local wallet is unaudited.
 
 ## Try it without connecting
 
 1. Open **Wallet** and select **Try example** to check a public Sepolia balance.
-2. Select **Follow this address → ETH activity** and choose a transaction to verify it.
+2. Select **View ETH activity** and choose a transaction to verify it.
 3. In [**Swap**](https://ezurumelijah.github.io/Kodofi/#swap), select **Try example** for a live quote without signing.
 
 [![Kodofi showing a public Sepolia account and its live balance](docs/wallet-home.png)](https://ezurumelijah.github.io/Kodofi/#wallet)
