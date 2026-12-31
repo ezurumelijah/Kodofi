@@ -24,6 +24,7 @@ const accepted = find<HTMLInputElement>("#swap-accept");
 const password = find<HTMLInputElement>("#swap-password");
 const next = find<HTMLButtonElement>("#swap-proceed");
 const explorer = find<HTMLAnchorElement>("#swap-explorer");
+const walletLink = find("#swap-wallet");
 let input: SwapQuote["input"] = "ETH";
 let connected: Connection | null = null;
 let cycle = new AbortController();
@@ -76,7 +77,7 @@ function begin(message = "Enter an amount to see a live estimate. You can check 
   output.removeAttribute("aria-busy");
   password.value = "";
   accepted.checked = false;
-  verify.hidden = explorer.hidden = true;
+  verify.hidden = explorer.hidden = walletLink.hidden = true;
   explorer.removeAttribute("href");
   action();
   rows([]);
@@ -257,20 +258,29 @@ async function track(current: SwapReview, hash: string, signal: AbortSignal, att
   try {
     const result = await swapStatus(current, hash, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
     if (signal.aborted) return;
-    if (result === "pending") {
+    if (result.status === "pending") {
       if (attempts < 18) timer = window.setTimeout(() => void track(current, hash, signal, attempts + 1), 7000);
       else action("Check receipt", () => void track(current, hash, signal));
       return;
     }
     const trade = current.step === "swap";
-    const failed = result === "failed";
-    title.textContent = failed ? "Transaction failed" : trade ? "Swap confirmed" : "Permission confirmed";
+    const failed = result.status === "failed";
+    const credit = result.status === "confirmed" ? result.usdcReceived : undefined;
+    const unverified = trade && current.quote.output === "USDC" && !credit;
+    title.textContent = failed ? "Transaction failed" : unverified ? "Transaction confirmed" :
+      trade ? "Swap confirmed" : "Permission confirmed";
     refreshUpdate("sepolia", hash, title.textContent);
     status.textContent = failed ? "Check the explorer. A failed transaction can still cost gas." :
+      credit ? "You received " + usdcText(credit) + " on Ethereum Sepolia." :
+      unverified ? "Could not verify the USDC received. Check the transfer on Blockscout before trying again." :
       trade ? "The transaction matches your review. See the final amounts on Blockscout." :
       "Request a fresh quote and review the next step. No trade is submitted automatically.";
     buttons(false);
-    if (trade && !failed) { amount.value = ""; refreshButton.disabled = true; }
+    if (trade && !failed) {
+      walletLink.hidden = false;
+      amount.value = "";
+      refreshButton.disabled = true;
+    }
   } catch (error) {
     if (signal.aborted) return;
     status.textContent = problem(error, "Receipt unavailable. Check the explorer before retrying.");

@@ -84,6 +84,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   const details = [
     ["From", from], ["To", to ?? "Contract creation"],
     [failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : nativeText(value)],
+    ...(receipt.usdcReceived ? [["Received by sender", usdcText(receipt.usdcReceived)]] : []),
     ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", nativeText(fee)],
   ];
   rows(receiptFacts, details);
@@ -91,7 +92,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   save.onclick = () => {
     const lines = [
       receipt.bnb ? "KODOFI   /   BNB SMART CHAIN TESTNET   /   RECEIPT" : "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
-      "Test " + (token ? "USDC" : chains[network].asset) + " only. No mainnet payment.",
+      "Test " + (token ? "USDC" : receipt.usdcReceived ? "ETH and USDC" : chains[network].asset) + " only. No mainnet payment.",
       "Execution  " + (failed ? "Failed. Value reverted. Gas charged." : "Successful"),
       "Transaction  " + hash, "Block  " + height, "Block hash  " + blockHash,
       "Confirmations at lookup  " + confirmations, ...details.map(pair => pair.join("  ")),

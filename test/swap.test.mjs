@@ -165,15 +165,36 @@ test("ETH swap fixes recipient, minimum, refund and deadline and submits only on
   await assert.rejects(r.submit(), /Already/);
   assert.deepEqual(state.sends, [tx]);
   assert.ok(!reviewedSwap(tx, owner));
-  assert.equal(await swapStatus(r, id, signal, rpc), "pending");
+  assert.deepEqual(await swapStatus(r, id, signal, rpc), { status: "pending" });
   const shared = { blockHash, blockNumber: "0x34", from: owner, to: router };
   state.receipts = { ...shared, transactionHash: id, status: "0x1" };
   state.tx = { ...shared, hash: id, value: tx.value, input: tx.data, chainId: sepoliaId };
-  assert.equal(await swapStatus(r, id, signal, rpc), "confirmed");
+  assert.deepEqual(await swapStatus(r, id, signal, rpc), { status: "confirmed" });
   state.receipts.status = "0x0";
-  assert.equal(await swapStatus(r, id, signal, rpc), "failed");
+  assert.deepEqual(await swapStatus(r, id, signal, rpc), { status: "failed" });
   state.tx.input = "0x";
   await assert.rejects(swapStatus(r, id, signal, rpc), /match/);
+});
+
+test("USDC received comes from the matching pool transfer, never an estimate or an unrelated log", async () => {
+  const { state, review, rpc } = setup();
+  const r = await review();
+  const shared = { blockHash, blockNumber: "0x34", from: owner, to: router };
+  state.tx = { ...shared, hash: id, value: r.tx.value, input: r.tx.data, chainId: sepoliaId };
+  const log = { address: usdc.sepolia.toLowerCase(), transactionHash: id, blockHash, removed: false,
+    topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", words(1234), words(owner)],
+    data: words(1000501) };
+  const result = (logs, status = "0x1") => {
+    state.receipts = { ...shared, transactionHash: id, status, logs };
+    return swapStatus(r, id, signal, rpc);
+  };
+  assert.deepEqual(await result([{ address: router }, log]), { status: "confirmed", usdcReceived: 1000501n });
+  assert.deepEqual(await result([log], "0x0"), { status: "failed" });
+  for (const change of [{ address: router }, { blockHash: id }, { transactionHash: blockHash }, { removed: true },
+    { data: words(r.quote.minimum - 1n) }, { data: "0xinvalid" }, { topics: [...log.topics.slice(0, 2), words(999)] }]) {
+    assert.deepEqual(await result([{ ...log, ...change }]), { status: "confirmed" });
+  }
+  assert.deepEqual(await result([log, log]), { status: "confirmed" });
 });
 
 test("USDC resets a different allowance, approves the exact input, and unwraps ETH to the same owner", async () => {

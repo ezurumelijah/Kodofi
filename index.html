@@ -172,8 +172,11 @@
         </div>
         <dl class="test-facts" id="net-facts" hidden></dl>
         <div id="token-panel" class="row" hidden>
-          <span id="token-value" role="status">Test USDC</span>
-          <button id="token-check">Check USDC</button>
+          <div class="flex"><svg class="coin" aria-hidden="true"><use href="#USDC"/></svg><span id="token-label">USDC balance</span></div>
+          <div class="flex">
+            <strong id="token-value" role="status" aria-labelledby="token-label"></strong>
+            <button type="button" id="token-check" aria-label="Refresh USDC balance" title="Refresh USDC balance"><svg class="icon" aria-hidden="true"><use href="#restart"/></svg></button>
+          </div>
         </div>
         <nav id="wallet-actions" aria-label="Wallet actions">
           <a id="net-send" href="#send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>Send</a>
@@ -288,6 +291,7 @@
           </div>
         </div>
         <button type="button" class="primary" id="swap-proceed" hidden>Review swap</button>
+        <a id="swap-wallet" href="#wallet" hidden>View balance in Wallet <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg></a>
         <a id="swap-explorer" target="_blank" rel="noopener noreferrer" hidden>View on Blockscout <svg class="icon up"><use href="#arrow"/></svg></a>
         <div id="swap-provider">Uniswap v3 · 0.5% slippage limit</div>
       </section>

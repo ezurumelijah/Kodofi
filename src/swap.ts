@@ -4,7 +4,7 @@ import { assetFor, parseAmount } from "./payments.ts";
 import { estimateFees, TransferError, UncertainSubmission, verifySigner } from "./sepolia.ts";
 import { hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
 import { networks } from "./tokens.ts";
-import { ethUsdc, usdc } from "./usdc.ts";
+import { ethUsdc, receivedUsdc, usdc } from "./usdc.ts";
 import type { Ethereum } from "./wallets.ts";
 
 // Uniswap v3 on Ethereum Sepolia. Never accept a target, recipient or
@@ -191,11 +191,13 @@ export async function reviewSwap(provider: Ethereum, account: string, quote: Swa
   return Object.freeze({ quote, step, granted, tx, deadline, maxFee, submit });
 }
 
-export async function swapStatus(review: SwapReview, id: string, signal: AbortSignal, request = fetch) {
+type SwapResult = { status: "pending" | "failed" } | { status: "confirmed"; usdcReceived?: bigint };
+
+export async function swapStatus(review: SwapReview, id: string, signal: AbortSignal, request = fetch): Promise<SwapResult> {
   const hash = publicId("sepolia", "tx", id);
   const { rpc } = await networkClient("sepolia", signal, request);
   const info = await rpc("eth_getTransactionReceipt", [hash]);
-  if (info === null) return "pending";
+  if (info === null) return { status: "pending" };
   const receipt = object(info);
   const tx = object(await rpc("eth_getTransactionByHash", [hash]));
   const expected = review.tx;
@@ -206,5 +208,10 @@ export async function swapStatus(review: SwapReview, id: string, signal: AbortSi
     tx.from.toLowerCase() === expected.from.toLowerCase() && tx.to.toLowerCase() === expected.to.toLowerCase() &&
     hex(tx.value) === hex(expected.value) && typeof tx.input === "string" && tx.input.toLowerCase() === expected.data &&
     (receipt.status === "0x0" || receipt.status === "0x1"), "Receipt does not match the review. Check the explorer.");
-  return receipt.status === "0x1" ? "confirmed" : "failed";
+  if (receipt.status === "0x0") return { status: "failed" };
+  if (review.step === "swap" && review.quote.output === "USDC") {
+    const amount = receivedUsdc(receipt.logs, expected.from, hash, tx.blockHash);
+    if (amount && amount >= review.quote.minimum) return { status: "confirmed", usdcReceived: amount };
+  }
+  return { status: "confirmed" };
 }

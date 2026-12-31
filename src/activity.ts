@@ -1,4 +1,6 @@
 import { chains, count, hex, networkClient, object, publicId, reader, type Chain } from "./testnets.ts";
+import { receivedUsdc } from "./usdc.ts";
+import { router } from "./swap.ts";
 
 export const activityLimit = 10;
 export const providers = { sepolia: "Blockscout", devnet: "Solana RPC", signet: "Blockstream", bnb: "BNB Chain" } as const;
@@ -10,8 +12,10 @@ export type Entry = Readonly<{
   time: number | null;
   height: number | null;
   status: "Confirmed" | "Finalized" | "Failed" | "Pending";
-  action: "Sent" | "Received" | "Self" | "Contract" | "Transaction" | "Net credit" | "Net debit" | "No change";
+  action: "Sent" | "Received" | "Self" | "Contract" | "Transaction" | "Net credit" | "Net debit" | "No change" | "Swap";
   amount?: bigint;
+  routerCall?: true;
+  usdcReceived?: bigint;
 }>;
 
 function check(ok: unknown): asserts ok {
@@ -54,7 +58,28 @@ function ethereum(data: unknown, address: string): Entry {
   return {
     chain: "sepolia", id: identifier("sepolia", tx.hash).toLowerCase(), time: timestamp(tx.timestamp), height,
     status, action, ...(confirmed && value > 0n ? { amount: value } : {}),
+    ...(action === "Sent" && to === router.toLowerCase() ? { routerCall: true } : {}),
   };
+}
+
+// Enrich only the wallet overview. Receive monitoring never needs swap lookups.
+export async function swapCredits(rows: Entry[], address: string, signal: AbortSignal, request = fetch): Promise<Entry[]> {
+  if (!rows.some(row => row.routerCall)) return rows;
+  const owner = publicId("sepolia", "address", address).toLowerCase();
+  const { rpc } = await networkClient("sepolia", signal, request);
+  return Promise.all(rows.map(async (row): Promise<Entry> => {
+    if (!row.routerCall || row.chain !== "sepolia" || row.status !== "Confirmed") return row;
+    try {
+      const receipt = object(await rpc("eth_getTransactionReceipt", [row.id]));
+      if (receipt.status !== "0x1" || receipt.transactionHash !== row.id ||
+        typeof receipt.from !== "string" || receipt.from.toLowerCase() !== owner ||
+        typeof receipt.to !== "string" || receipt.to.toLowerCase() !== router.toLowerCase() || Number(hex(receipt.blockNumber)) !== row.height ||
+        typeof receipt.blockHash !== "string" || !/^0x[a-f0-9]{64}$/.test(receipt.blockHash)) return row;
+      const credit = receivedUsdc(receipt.logs, owner, row.id, receipt.blockHash);
+      if (credit) return { ...row, action: "Swap", usdcReceived: credit };
+    } catch { /* Leave the original ETH record available for inspection. */ }
+    return row;
+  }));
 }
 
 function solana(data: unknown): Entry {

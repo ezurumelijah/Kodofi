@@ -1,4 +1,5 @@
-import { activityLimit, newestFirst, providers, recentActivity, type Entry } from "./activity.ts";
+import { activityLimit, newestFirst, providers, recentActivity, swapCredits, type Entry } from "./activity.ts";
+import { usdcText } from "./usdc.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, networkName, type Chain } from "./testnets.ts";
 import { downloadText, element, find, icon } from "./ui.ts";
@@ -33,9 +34,10 @@ function renderEntry(entry: Entry) {
   const type = element("span", "feed-action", action);
   type.append(element("small", "", short(id)));
   const positive = action === "Received" || action === "Net credit";
-  const sign = positive ? "+" : action === "Sent" || action === "Net debit" ? "−" : "";
+  const sign = positive ? "+" : action === "Sent" || action === "Net debit" || action === "Swap" ? "−" : "";
   const quantity = amount === undefined ? "View details" : sign + quantityText(amount, net.decimals) + " " + net.asset;
   const value = element("span", "feed-amount", quantity);
+  if (entry.usdcReceived) value.append(element("span", "swap-credit", "+" + usdcText(entry.usdcReceived)));
   if (positive && status !== "Pending") value.classList.add("credit");
   row.append(network, type, element("span", "feed-state state-" + status.toLowerCase(), status),
     element("span", "feed-time", time !== null ? date.format(time) : status === "Pending" ? "Awaiting block" : "Time unknown"),
@@ -102,7 +104,14 @@ export async function loadActivity(chain: Chain, address: string, source: string
   renderFeed();
   try {
     const rows = await recentActivity(chain, address, AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
-    if (pending === request) entries = rows.sort(newestFirst);
+    if (pending !== request) return;
+    entries = rows.sort(newestFirst);
+    if (rows.some(row => row.routerCall)) {
+      renderFeed();
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6000)]);
+      const enriched = await swapCredits(rows, address, signal).catch(() => rows);
+      if (pending === request) entries = enriched;
+    }
   } catch {
     if (pending !== request) return;
     entries = [];

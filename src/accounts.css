@@ -142,7 +142,8 @@ button.feed-line:hover { background: #f3faef; }
 .feed-action small, .feed-time { color: var(--muted); font-size: 13px; font-weight: 400; }
 .feed-action small { display: block; margin-top: 4px; }
 .feed-amount { font-weight: 550; overflow-wrap: anywhere; }
-.feed-amount.credit { color: #0e7350; }
+.feed-amount.credit, .swap-credit { color: #0e7350; }
+.swap-credit { display: block; margin-top: 4px; }
 .feed-state { padding: 5px 10px; color: #1d6746; background: #e4f6e9; border-radius: 15px; font-size: 12px; justify-self: start; }
 .feed-state.state-failed { background: #ffece8; color: #a13828; }
 .feed-state.state-pending { background: #fff2d6; color: #854f0c; }
@@ -166,6 +167,7 @@ button.feed-line:hover { background: #f3faef; }
   .feed-action small { display: inline; margin-left: 7px; }
   .feed-state { grid-column: 2; grid-row: 1; justify-self: end; }
   .feed-amount { grid-column: 2; grid-row: 2; max-width: 36vw; }
+  .feed-amount:has(.swap-credit) { max-width: 44vw; }
   .feed-time { grid-column: 1 / 3; grid-row: 3; }
   .feed-line .icon { grid-column: 3; grid-row: 1 / 4; }
   .feed-bottom { padding: 16px; }

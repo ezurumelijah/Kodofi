@@ -102,12 +102,12 @@ function clearReading() {
   clearTimeout(refresh);
   transferCheck?.abort();
   tokenRequest?.abort();
+  tokenRequest = undefined;
   providerLabel.textContent = "";
   netPanel.dataset.state = "idle";
   find("#token-panel").hidden = true;
-  tokenValue.textContent = "Test USDC";
+  tokenValue.textContent = "";
   tokenCheck.disabled = false;
-  tokenCheck.textContent = "Check USDC";
   tokenCheck.onclick = null;
   showReceipt();
   revision++;
@@ -269,28 +269,28 @@ function reset(keepWallet = false, preserveFeed = false) {
   }
 }
 
-function offerTokenBalance(id: string) {
-  if (chain === "signet" || chain === "bnb") return;
+// Load independently so a slow token read never blocks ETH, SOL or activity.
+async function loadTokenBalance(id: string, background = false) {
+  if (chain !== "sepolia" && chain !== "devnet") return;
   const network = chain;
-  const version = revision;
+  tokenRequest?.abort();
   const pending = tokenRequest = new AbortController();
   find("#token-panel").hidden = false;
-  tokenCheck.onclick = async () => {
-    tokenCheck.disabled = true;
-    tokenValue.textContent = "Checking USDC…";
-    try {
-      const { rpc } = await networkClient(network, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
-      const units = network === "devnet" ? (await solUsdc(rpc, id)).balance : await ethUsdc(rpc, id);
-      if (revision === version) tokenValue.textContent = usdcText(units);
-    } catch {
-      if (revision === version) tokenValue.textContent = "USDC unavailable";
-    } finally {
-      if (revision === version) {
-        tokenCheck.disabled = false;
-        tokenCheck.textContent = "Refresh USDC";
-      }
+  tokenCheck.onclick = () => void loadTokenBalance(id);
+  tokenCheck.disabled = true;
+  if (!background) tokenValue.textContent = "Checking…";
+  try {
+    const { rpc } = await networkClient(network, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
+    const units = network === "devnet" ? (await solUsdc(rpc, id)).balance : await ethUsdc(rpc, id);
+    if (tokenRequest === pending) tokenValue.textContent = usdcText(units);
+  } catch {
+    if (tokenRequest === pending) tokenValue.textContent = "Unavailable";
+  } finally {
+    if (tokenRequest === pending) {
+      tokenCheck.disabled = false;
+      tokenRequest = undefined;
     }
-  };
+  }
 }
 
 function sourceFor(id: string) {
@@ -311,7 +311,6 @@ function show(reading: Reading, id: string, keepPosition: boolean) {
     if (value.textContent.length > 16) value.className = "long-balance";
     const base = { bnb: "wei", sepolia: "wei", devnet: "lamports", signet: "sats" }[chain];
     detail.textContent = reading.units.toLocaleString("en-US") + " " + base + " · " + reading.basis;
-    if (find("#token-panel").hidden) offerTokenBalance(id);
   } else {
     netPanel.dataset.state = "loaded";
     providerLabel.textContent = net.service;
@@ -378,6 +377,7 @@ async function run(background = false, keepPosition = false) {
   submit.textContent = "Checking…";
   if (kind === "address") {
     providerLabel.textContent = sourceFor(id);
+    void loadTokenBalance(id, background);
     void loadActivity(chain, id, providerLabel.textContent);
   }
   if (!background) {

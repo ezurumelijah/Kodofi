@@ -10,6 +10,7 @@ export const usdc = {
 };
 export const usdcText = (amount: bigint) => quantityText(amount, 6) + " USDC";
 const word = (value: string) => value.slice(2).toLowerCase().padStart(64, "0");
+const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 export function encodeUsdc(to: string, value: bigint) {
   if (!matchesNetwork(to, "ETH") || value < 1n || value >= 2n ** 256n) throw new Error("Invalid transfer.");
@@ -25,9 +26,26 @@ export function decodeUsdc(contract: unknown, input: unknown) {
 export function usdcEvent(logs: unknown, from: string, to: string, value: bigint) {
   return Array.isArray(logs) && logs.some(log => log?.address?.toLowerCase?.() === usdc.sepolia.toLowerCase() &&
     log.removed !== true && log.topics?.length === 3 &&
-    log.topics[0] === "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef" &&
+    log.topics[0] === transferTopic &&
     log.topics[1] === "0x" + word(from) && log.topics[2] === "0x" + word(to) &&
     log.data === "0x" + value.toString(16).padStart(64, "0"));
+}
+
+// An ETH → USDC swap pays the sender from a pool. Only report a single
+// unambiguous credit from this receipt, never the quote or total balance.
+export function receivedUsdc(logs: unknown, owner: string, hash: string, blockHash: string): bigint | undefined {
+  if (!Array.isArray(logs)) return;
+  const recipient = "0x" + word(owner);
+  let amount: bigint | undefined;
+  for (const log of logs) {
+    if (typeof log?.address !== "string" || log.address.toLowerCase() !== usdc.sepolia.toLowerCase() ||
+      !Array.isArray(log.topics) || log.topics[0] !== transferTopic || log.topics[2] !== recipient) continue;
+    if (amount !== undefined || log.removed !== false || log.transactionHash !== hash || log.blockHash !== blockHash ||
+      log.topics.length !== 3 || log.topics[1] === recipient || typeof log.topics[1] !== "string" ||
+      !/^0x0{24}[a-f0-9]{40}$/.test(log.topics[1]) || typeof log.data !== "string" || !/^0x[0-9a-f]{64}$/i.test(log.data)) return;
+    amount = BigInt(log.data);
+  }
+  return amount && amount > 0n ? amount : undefined;
 }
 
 type Rpc = (method: string, params: unknown[]) => Promise<unknown>;

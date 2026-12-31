@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { fulfillPrices, spotUrl } from "./spot-fixture.mjs";
+import { usdc } from "../src/usdc.ts";
 
 const site = "https://ezurumelijah.github.io/Kodofi/";
 const landing = site + "?connect=metamask";
@@ -591,13 +592,23 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   const words = (...values) => "0x" + values.map(n => n.toString(16).padStart(64, "0")).join("");
   await p.addInitScript(inject, { address });
   let tx;
+  await p.route("https://eth-sepolia.blockscout.com/api/v2/**", r => {
+    const json = r.request().url().endsWith("/blocks/0")
+      ? { hash: "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9" }
+      : { items: [{ hash: id, block_number: 37, from: { hash: address }, to: { hash: tx.to },
+        status: "ok", timestamp: "2026-08-14T10:00:00Z", value: BigInt(tx.value).toString(), raw_input: tx.data }] };
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json });
+  });
   await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
     const { method, params } = r.request().postDataJSON();
     const shared = { from: address, to: tx?.to, blockHash, blockNumber: "0x25" };
-    const result = { eth_chainId: "0xaa36a7", eth_getBalance: "0xb1a2bc2ec50000", eth_blockNumber: "0x23",
+    const result = { eth_chainId: "0xaa36a7", eth_getBalance: "0xb1a2bc2ec50000", eth_blockNumber: "0x27",
       eth_estimateGas: "0x186a0", eth_feeHistory: { baseFeePerGas: ["0x1", "0x2"] }, eth_maxPriorityFeePerGas: "0x1",
-      eth_call: params[0]?.gas ? words(32, 2, 64, 128, 32, 1200000, 0) : words(1200000, 100, 10, 200000),
-      eth_getTransactionReceipt: { ...shared, transactionHash: id, status: "0x1" },
+      eth_call: params[0]?.to === usdc.sepolia ? words(6200123) :
+        params[0]?.gas ? words(32, 2, 64, 128, 32, 1200000, 0) : words(1200000, 100, 10, 200000),
+      eth_getTransactionReceipt: { ...shared, transactionHash: id, status: "0x1", gasUsed: "0x5208", effectiveGasPrice: "0xa",
+        logs: [{ address: usdc.sepolia, removed: false, transactionHash: id, blockHash, data: words(1200123),
+          topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", words(42), words(BigInt(address))] }] },
       eth_getTransactionByHash: { ...shared, hash: id, input: tx?.data, value: tx?.value, chainId: "0xaa36a7" } }[method];
     assert.ok(result);
     return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
@@ -644,11 +655,23 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   assert.ok(tx.data.startsWith("0x5ae401dc"));
   await p.evaluate(hash => wallet.sent(hash), id);
   await p.waitForFunction(() => document.querySelector("#swap-title").textContent === "Swap confirmed");
+  assert.match(await p.innerText("#swap-status"), /received 1\.200123 USDC/);
   assert.ok((await p.getAttribute("#swap-explorer", "href")).endsWith(id));
   assert.equal(await p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length), 1);
-  await p.tap('.views a[href="#wallet"]');
+  await p.tap("#swap-wallet");
   assert.equal(await p.inputValue("#net-input"), address);
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "6.200123 USDC");
+  await p.waitForSelector(".swap-credit");
+  assert.equal(await p.innerText(".swap-credit"), "+1.200123 USDC");
+  assert.match(await p.innerText(".feed-amount"), /−0\.01 ETH/);
+  await p.fill("#feed-search", "swap usdc");
+  await p.tap("#feed-entries button");
+  await p.waitForSelector("#net-facts");
+  assert.match(await p.innerText("#net-facts"), /Received by sender.*1\.200123 USDC/s);
+  assert(await p.isHidden("#token-panel"));
   await p.tap('.views a[href="#swap"]');
+  assert(await p.isHidden("#swap-wallet"));
   assert.equal(await p.inputValue("#swap-amount"), "");
   assert(await p.isHidden("#swap-proceed"));
 });
@@ -813,7 +836,8 @@ test("manual checks use the entered public address once and never fill a receive
   const headers = { "access-control-allow-origin": "*" };
   await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
     const { method } = r.request().postDataJSON();
-    const result = method === "eth_chainId" ? "0xaa36a7" : "0x" + (BigInt(++reads) * 10n ** 18n).toString(16);
+    const result = method === "eth_chainId" ? "0xaa36a7" : method === "eth_call" ? "0x" + "0".repeat(64)
+      : "0x" + (BigInt(++reads) * 10n ** 18n).toString(16);
     return r.fulfill({ headers, json: { jsonrpc: "2.0", id: 1, result } });
   });
   await p.route("https://eth-sepolia.blockscout.com/**", r => r.abort());
@@ -829,6 +853,8 @@ test("manual checks use the entered public address once and never fill a receive
   await p.waitForSelector("#net-submit:enabled");
   assert.equal(await p.innerText("#net-source"), "Watch only");
   assert.equal(await p.innerText("#net-value"), "2 ETH");
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "0 USDC");
   await p.clock.fastForward(61_000);
   assert.equal(reads, 2);
   await p.tap("#net-receive");
@@ -846,8 +872,10 @@ test("a late account lookup cannot replace another connected wallet's data", asy
   let pending = 0;
   await p.route("https://ethereum-sepolia.publicnode.com/**", async r => {
     const { method, params } = r.request().postDataJSON();
-    if (params[0] === address) { pending++; await gate; }
-    const result = method === "eth_chainId" ? "0xaa36a7" : params[0] === second ? "0x0" : "0xde0b6b3a7640000";
+    const firstToken = params[0]?.data?.endsWith(address.slice(2));
+    if (params[0] === address || firstToken) { pending++; await gate; }
+    const result = method === "eth_chainId" ? "0xaa36a7" : method === "eth_call" ? "0x" + (firstToken ? "1" : "2").padStart(64, "0")
+      : params[0] === second ? "0x0" : "0xde0b6b3a7640000";
     return r.fulfill({ headers, json: { jsonrpc: "2.0", id: 1, result } });
   });
   await p.route("https://eth-sepolia.blockscout.com/api/v2/**", async r => {
@@ -859,6 +887,7 @@ test("a late account lookup cannot replace another connected wallet's data", asy
   });
   await p.goto(site);
   const first = Promise.all([p.waitForRequest(r => r.postData()?.includes(address)),
+    p.waitForRequest(r => r.postData()?.includes("0x70a08231")),
     p.waitForRequest(r => r.url().includes(address))]);
   await p.tap("#net-connect");
   await p.tap(".extension-option");
@@ -870,9 +899,11 @@ test("a late account lookup cannot replace another connected wallet's data", asy
   await p.tap("#net-connect");
   await p.tap(".extension-option");
   await p.waitForSelector("#net-lookup[data-state=loaded]");
+  await p.waitForSelector("#token-check:enabled");
   release();
   await p.waitForFunction(() => document.querySelector("#feed-note").textContent.includes("No recent"));
-  assert.equal(pending, 2);
+  assert.equal(pending, 3);
+  assert.equal(await p.innerText("#token-value"), "0.000002 USDC");
   assert.equal(await p.innerText("#net-value"), "0 ETH");
   assert.equal(await p.innerText("#net-reference"), second);
   assert.match(await p.innerText("#activity-owner"), /0x77777/);
@@ -887,12 +918,18 @@ test("connected balance and activity load automatically, refresh while open and 
   const headers = { "access-control-allow-origin": "*" };
   let reads = 0;
   let history = 0;
+  let tokenReads = 0;
   await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
     const { method, params } = r.request().postDataJSON();
     let result = null;
     if (method === "eth_chainId") result = "0xaa36a7";
     if (method === "eth_getBalance" && params[0] === address) {
       result = ++reads === 1 ? "0xde0b6b3a7640000" : "0x1bc16d674ec80000";
+    }
+    if (method === "eth_call") {
+      assert.deepEqual(params, [{ to: usdc.sepolia, data: "0x70a08231" + address.slice(2).padStart(64, "0") }, "latest"]);
+      tokenReads++;
+      if (tokenReads !== 3) result = "0x" + (tokenReads === 1 ? 0 : 127354321).toString(16).padStart(64, "0");
     }
     return r.fulfill({ headers, json: { jsonrpc: "2.0", id: 1, result } });
   });
@@ -922,6 +959,8 @@ test("connected balance and activity load automatically, refresh while open and 
   assert.deepEqual([history, reads], [1, 1]);
   assert.equal(await p.textContent("#net-connect"), "Disconnect");
   assert.equal(await p.innerText("#net-value"), "1 ETH");
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "0 USDC");
   await p.tap("#view-activity");
   assert.equal(await p.innerText("#feed-title"), "ETH activity");
   assert.match(await p.innerText("#activity-owner"), /Connected.*Sepolia/);
@@ -935,6 +974,16 @@ test("connected balance and activity load automatically, refresh while open and 
     !document.querySelector("#feed-note").textContent.includes("Refreshing"));
   assert.deepEqual([history, reads], [2, 2]);
   assert.equal(await p.innerText("#net-value"), "2 ETH");
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "127.354321 USDC");
+  await p.tap("#token-check");
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "Unavailable");
+  assert.equal(await p.innerText("#net-value"), "2 ETH");
+  await p.tap("#token-check");
+  await p.waitForSelector("#token-check:enabled");
+  assert.equal(await p.innerText("#token-value"), "127.354321 USDC");
+  assert.equal(tokenReads, 4);
   assert.equal(await p.inputValue("#feed-search"), "Received");
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await p.tap("#feed-entries button");
@@ -953,6 +1002,8 @@ test("connected balance and activity load automatically, refresh while open and 
   assert.equal(await p.textContent("#net-connect"), "Connect wallet");
   await p.waitForSelector("#net-lookup");
   assert.equal(await p.locator("#feed-entries button").count(), 0);
+  assert(await p.isHidden("#token-panel"));
+  assert.equal(await p.textContent("#token-value"), "");
   assert(await p.isHidden("#accounts-content"));
   assert.equal(await p.getAttribute("#activity-explorer", "href"), null);
   assert(!await p.evaluate(() => wallet.calls.includes("eth_sendTransaction")));

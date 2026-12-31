@@ -43,6 +43,8 @@
 #swap-local { margin-top: 18px; }
 #swap-password { font-size: 16px; background: #fff; color: var(--ink); margin-top: 8px; }
 #swap-explorer { color: var(--lime); }
+#swap-wallet { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--lime); color: var(--ink); min-height: 46px; border-radius: 12px; font-weight: 600; }
+#swap-wallet .icon { width: 17px; height: 17px; }
 @media (max-width: 480px) {
   .swap-box { padding: 14px 11px; }
   .swap-box .row { gap: 5px; }
