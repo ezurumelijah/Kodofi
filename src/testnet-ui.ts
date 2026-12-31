@@ -1,6 +1,7 @@
 import { balanceText } from "./portfolio.ts";
-import { chains, networkName, explorerLink, lookup, networkClient, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
-import { ethUsdc, solUsdc, usdcText } from "./usdc.ts";
+import { chains, networkName, explorerLink, publicId, type Chain, type Kind, type Reading } from "./testnets.ts";
+import { backupNotice, walletLookup, walletToken } from "./wallet-reads.ts";
+import { usdcText } from "./usdc.ts";
 import { AccountChanged, checkEthereum, WrongNetwork, type Connection } from "./wallets.ts";
 import { authorizedMetaMask, chooseWallet } from "./connect-ui.ts";
 import { disconnectPaired, forgetWallet } from "./pairing-ui.ts";
@@ -116,6 +117,7 @@ function clearReading() {
   netPanel.dataset.state = "idle";
   find("#token-panel").hidden = true;
   tokenValue.textContent = "";
+  find("#token-label").textContent = "USDC balance";
   tokenCheck.disabled = false;
   tokenCheck.onclick = null;
   showReceipt();
@@ -246,7 +248,7 @@ function reset(keepWallet = false, preserveFeed = false) {
   const sources = [...new Set([net.service, providers[chain]])].join(" and ");
   find("#net-help").textContent = !balance ? "Refresh to check for new confirmations."
     : connection ? "Balances and activity refresh every minute on Wallet."
-    : "Balance and activity checks share the address with " + sources + ".";
+    : "Balance and activity checks share the address with " + sources + "." + backupNotice(chain);
   find("#net-wallet").hidden = !balance;
   connectionLabel();
   connectButton.disabled = false;
@@ -263,7 +265,7 @@ function reset(keepWallet = false, preserveFeed = false) {
       ? "Kodofi checks both addresses and the fee with Solana Devnet. After approval, Kodofi submits the signed transfer to Devnet."
       : chain === "bnb" ? "Use BNB Smart Chain Testnet (chain 97) only. BNB Chain checks network fees for local and WalletConnect transfers."
       : "Kodofi uses PublicNode for public lookups and for local and WalletConnect fee checks. Your paired wallet approves and submits WalletConnect transfers."
-    : "Checking sends the " + identifier + " to " + net.service + ". Kodofi clears the lookup when you leave this view.";
+    : "Checking sends the " + identifier + " to " + net.service + "." + backupNotice(chain) + " Kodofi clears the lookup when you leave.";
   find(".privacy").hidden = balance && action === "lookup";
   resetReceive(receiving, chain, connection, transaction => openRecord({ network: chain, transaction }));
   const saved = inactive.get(chain);
@@ -285,11 +287,6 @@ function renderSummary() {
   const names = [...summary.keys()].map(id => chains[id].name).sort().join(", ");
   const scope = watchOnly ? providerLabel.textContent + " · " : "Connected · ";
   setBalances(summary, scope + names);
-}
-
-async function tokenBalance(network: "sepolia" | "devnet", id: string, signal: AbortSignal) {
-  const { rpc } = await networkClient(network, signal);
-  return network === "devnet" ? (await solUsdc(rpc, id)).balance : ethUsdc(rpc, id);
 }
 
 async function validSession(network: Chain, session: Connection, signal: AbortSignal) {
@@ -329,8 +326,8 @@ function startSummary(includeSelected: boolean) {
       if (!current() || signal.aborted) return;
       if (!valid) throw new AccountChanged();
       const [native, token] = await Promise.all([
-        lookup(network, "address", saved.address, signal).catch(() => null),
-        network === "sepolia" || network === "devnet" ? tokenBalance(network, saved.address, signal).catch(() => null) : null,
+        walletLookup(network, "address", saved.address, signal).then(data => data.result).catch(() => null),
+        network === "sepolia" || network === "devnet" ? walletToken(network, saved.address, signal).then(data => data.result).catch(() => null) : null,
       ]);
       if (!current() || signal.aborted) return;
       balances.native = native?.kind === "address" ? native.units : null;
@@ -360,13 +357,15 @@ async function loadTokenBalance(id: string, background = false) {
   tokenCheck.disabled = true;
   if (!background) tokenValue.textContent = "Checking…";
   try {
-    const units = await tokenBalance(network, id, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
+    const { result: units, backup } = await walletToken(network, id, AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]));
     if (tokenRequest === pending) {
+      find("#token-label").textContent = "USDC balance" + (backup ? " · " + backup : "");
       tokenValue.textContent = usdcText(units);
       updateSelected("usdc", units);
     }
   } catch {
     if (tokenRequest === pending) {
+      find("#token-label").textContent = "USDC balance";
       tokenValue.textContent = "Unavailable";
       updateSelected("usdc", null);
     }
@@ -487,9 +486,10 @@ async function run(background = false, keepPosition = false) {
   }
   let again = false;
   try {
-    const result = await lookup(chain, kind, id, pending.signal);
+    const { result, backup } = await walletLookup(chain, kind, id, pending.signal);
     if (revision !== version) return;
     show(result, id, background || keepPosition);
+    if (backup) providerLabel.textContent = kind === "tx" ? backup : sourceFor(id) + " · " + backup;
     if (tracking && result.kind === "tx") {
       if (result.status !== "Not found") {
         tracking.uncertain = false;

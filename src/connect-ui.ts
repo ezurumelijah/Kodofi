@@ -1,6 +1,7 @@
 import { chains, networkName, isEvm, type Chain } from "./testnets.ts";
 import { AccountChanged, connect, discoverEthereum, extensionChoices, isMetaMask, switchEvmNetwork, watchSolana, WrongNetwork,
   type Choice, type Connection, type Providers } from "./wallets.ts";
+import { backupNotice } from "./wallet-reads.ts";
 import { providers } from "./activity.ts";
 import { element, find, icon } from "./ui.ts";
 import { setupLocal } from "./local-ui.ts";
@@ -175,7 +176,7 @@ export function chooseWallet(chain: Chain, changed: () => void, selected: (sessi
   find("#wallet-title").textContent = "Connect wallet";
   const sources = [...new Set([net.service, providers[chain]])].join(" and ");
   find("#wallet-data").textContent = "Wallet checks your public balances and activity with " + sources +
-    ". Balances refresh across connected networks while Wallet is open.";
+    "." + backupNotice(chain) + " Balances refresh across connected networks while Wallet is open.";
   find("#wallet-network").replaceChildren(icon(net.asset, "coin"), element("strong", "", networkName(chain)),
     element("span", "", "Test " + net.asset));
   choices.hidden = false;

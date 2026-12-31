@@ -15,6 +15,7 @@
 Wallet shows the USD price per ETH, SOL, BTC, BNB and USDC and the change over 24 hours. Prices refresh every minute while Wallet is visible, even before you connect. Select the refresh icon beside the time for a new check. These prices describe the real market. Test tokens have no cash value.
 
 1. Choose a network under **Wallet** and select **Connect wallet**. Balances and recent activity load automatically. **Refresh** checks them immediately. They also refresh every minute while the overview is visible.
+   If the primary service times out or becomes unavailable, Wallet can retry public balance and transaction lookups with dRPC on Sepolia or a second BNB Chain endpoint on BNB Testnet. This shares the public address or transaction ID with the backup provider. Kodofi checks its network first. Signing and broadcasting stay separate.
 2. Scroll to your coin’s activity or use the shortcut, such as **View ETH activity**. Select a transaction to check its status. **Back to activity** restores your filters. **Full history** opens the account in the network explorer.
 3. To check a separate transfer, use [Wallet → Look up a transaction](https://ezurumelijah.github.io/Kodofi/#transaction). On a phone, tap the magnifying glass next to **Wallet overview**. Paste the transaction ID or Solana signature.
 

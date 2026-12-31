@@ -33,6 +33,10 @@ async function phone(t, userAgent = android, width = 390) {
   await page.route("**/*", route => {
     const url = route.request().url();
     if (url === spotUrl) return fulfillPrices(route);
+    if (url === "https://sepolia.drpc.org/" || url === "https://bsc-testnet.bnbchain.org/") {
+      assert.equal(route.request().postDataJSON().method, "eth_chainId");
+      return route.abort();
+    }
     if (url.split("?")[0] === site) return route.fulfill({ contentType: "text/html", body: html });
     if (url === handoff || Object.values(appLinks).includes(url)) return route.fulfill({ status: 204 });
     errors.push("Unexpected request to " + new URL(url).origin);
