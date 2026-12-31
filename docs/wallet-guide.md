@@ -24,9 +24,9 @@ While disconnected, use **Address lookup** for a read-only check. Paste validate
 
 ## Swap ETH and USDC
 
-1. Open [Swap](https://ezurumelijah.github.io/Kodofi/#swap). Choose the direction with the arrows. Enter the amount you want to pay and select **Get quote**, or select **Try example** without connecting.
-2. Check the estimated output, minimum received and pool fee. The quote lasts 60 seconds and allows at most 0.5% less output. Sepolia pool prices can differ substantially from real market prices.
-3. Connect a Sepolia wallet with test ETH for gas. Select **Review swap**. Check the simulation, your account, the router and the maximum network fee. The output goes back to your account.
+1. Open [Swap](https://ezurumelijah.github.io/Kodofi/#swap). Choose the direction with the arrows. Enter the amount you want to pay, such as `0.01` ETH. **Estimated receive** updates automatically when you pause typing. You can also select **Try example** without connecting.
+2. Check the estimated output, minimum received and pool fee. The quote lasts 60 seconds and allows at most 0.5% less output. Use **Refresh** beside the estimate for a new quote. Sepolia pool prices can differ substantially from real market prices.
+3. Connect a Sepolia wallet with test ETH for gas. Select **Review swap**. PublicNode checks the balance, fee and simulation using your public address and the trade details. Verify the account, minimum received, router and maximum network fee. The output goes back to that account. If a check fails before signing, read the message beside the estimate. Use **Retry review** while the quote is valid or **Refresh** if it has expired.
 4. When paying USDC, review any requested permission separately. Kodofi first resets a different nonzero allowance to zero, then requests only the amount entered. Each step costs gas and requires its own confirmation and a fresh quote before the next step. An unused approval can remain active until spent or revoked.
 5. Check the confirmation box and continue to your wallet, or use the local wallet password. Verify each prompt before signing. Wait for **Swap confirmed** and check final amounts in Blockscout. If interrupted, check your wallet or the notification bell before trying again. See [how the swap is built](development.md#sepolia-swaps).
 

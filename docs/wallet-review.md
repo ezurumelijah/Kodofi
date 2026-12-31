@@ -13,8 +13,8 @@ The Wallet overview automatically requests the active account’s native balance
 ## BNB and swap checks
 
 - [BNB tests](../test/bnb.test.mjs) check chain ID 97, reject mainnet and Sepolia, and match recent blocks to receipts. [Local signing tests](../test/vault.test.mjs) decode a signed BNB transfer with submission intercepted. The last 32 blocks can miss activity. Check older transactions on BscScan Testnet.
-- [Swap tests](../test/swap.test.mjs) cover both directions, minimum output, approval amounts, account changes, expiry, rejection, form cancellation and mismatched receipts. [WalletConnect tests](../test/walletconnect.test.mjs) reject copied swap requests and replays. The mobile browser suite exercises the quote through confirmation with mocked responses.
-- Live checks used public data for quotes and unsigned simulations. No funded trade was submitted. A wallet can change a request and a permission can outlive the quote. Check the final prompt and verify any unused USDC allowance in your wallet.
+- [Swap tests](../test/swap.test.mjs) cover both directions, minimum output, approval amounts, account changes, expiry, rejection, form cancellation and mismatched receipts. [WalletConnect tests](../test/walletconnect.test.mjs) reject copied swap requests and replays. Browser tests cover automatic estimates, delayed replies, fee failures, retries and expiry. A simulated extension can review a trade by providing only its account and network. The mobile browser suite exercises the quote through confirmation with mocked responses.
+- Live checks used public data for quotes and unsigned simulations. On a local Anvil fork of Sepolia, a disposable account with 0.05 test ETH swapped 0.01 ETH. The browser reported a confirmed receipt and the account’s USDC increase matched the quote. No trade was broadcast on public Sepolia. A wallet can change a request and a permission can outlive the quote. Check the final prompt and verify any unused USDC allowance in your wallet.
 
 ## Transfer checks and recovery
 
