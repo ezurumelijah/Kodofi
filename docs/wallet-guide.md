@@ -6,11 +6,13 @@
 
 | Tab | What you can do |
 | --- | --- |
-| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | [Connect](#connect-or-create-a-wallet), [send](#transfer-review), [receive](#receive-test-assets), [scan tokens](#token-scanner) or [check activity for each coin](#wallet-balances-and-activity). |
+| [Wallet](https://ezurumelijah.github.io/Kodofi/#wallet) | See current USD prices, [connect](#connect-or-create-a-wallet), [send](#transfer-review), [receive](#receive-test-assets), [scan tokens](#token-scanner) or [check activity for each coin](#wallet-balances-and-activity). |
 | [Swap](https://ezurumelijah.github.io/Kodofi/#swap) | [Compare quotes and exchange test ETH and USDC](#swap-eth-and-usdc) on Ethereum Sepolia. |
-| [Prices](https://ezurumelijah.github.io/Kodofi/#prices) | [Compare USD prices](#prices-and-holdings) and estimate the value of quantities you enter. |
+| [Charts](https://ezurumelijah.github.io/Kodofi/#prices) | [Compare historical prices](#prices-and-holdings) and estimate the value of quantities you enter. |
 
 ## Wallet balances and activity
+
+Wallet shows the USD price per ETH, SOL, BTC, BNB and USDC and the change over 24 hours. Prices refresh every minute while Wallet is visible, even before you connect. Select the refresh icon beside the time for a new check. These prices describe the real market. Test tokens have no cash value.
 
 1. Choose a network under **Wallet** and select **Connect wallet**. The balance and recent transactions load automatically for your connected address. **Refresh** checks both immediately. They also refresh every minute while the overview is visible.
 2. Scroll to your coin’s activity or use the shortcut, such as **View ETH activity**. Select a transaction to check its status. **Back to activity** restores your filters. **Full history** opens the account in the network explorer.
@@ -42,7 +44,7 @@ Token discovery is limited. Add missing contracts by address. Kodofi excludes un
 
 ## Prices and holdings
 
-[Prices](https://ezurumelijah.github.io/Kodofi/#prices) shows live USD prices and charts for BTC, ETH, SOL and AVAX from Coinbase Exchange. Each coin’s chart and percentage change follow the selected time period. Test balances are separate. A missing or stale price prevents a combined estimate.
+[Charts](https://ezurumelijah.github.io/Kodofi/#prices) opens on the coin selected in Wallet. Compare BTC, ETH, SOL, BNB and AVAX over time. Charts uses Coinbase Exchange, so quotes can differ slightly from Wallet. Each coin’s chart and percentage change follow the selected time period. Test balances are separate. A missing or stale price prevents a combined estimate.
 
 Enter your quantity and average USD cost per coin to see estimated value and unrealized P/L. Re-entering an asset replaces its position. The chart applies current quantities to historical prices over 24 hours, 7 days, 30 days or 90 days. It excludes fees, realized trades and test balances. Quantities and costs stay in tab memory until removed or reloaded. Only product and interval requests go to Coinbase.
 
@@ -50,7 +52,11 @@ Enter your quantity and average USD cost per coin to see estimated value and unr
 
 ## Connect or create a wallet
 
-Choose a network and select **Connect wallet**. Switch directly between **Send** and **Receive** above either form. Your active account stays connected on the same network. **Swap** uses Ethereum Sepolia. Leaving a form clears the draft. Changing networks or disconnecting clears the active wallet and its activity. External wallets stay connected during a visit to **Prices**, **Scan tokens** or a transaction on the same network. Local accounts lock on those screens.
+Choose a network and select **Connect wallet**. Switch between **Send** and **Receive** above either form. Leaving a form clears the draft. **Swap** uses Ethereum Sepolia.
+
+With MetaMask connected on Ethereum, select **Solana**. A green dot and **Still connected · Ethereum** show that Kodofi kept the Ethereum session in this tab. Select **Connect SOL** to use a separate Solana account. Switch back to Ethereum to check the account and reload its balance and activity. A changed account or network, revoked permission or an expired session can require a new connection.
+
+**Disconnect** applies to the selected account. Reloading ends in-memory sessions. Local test wallets lock when you change networks or open **Charts**, **Scan tokens** or a transaction.
 
 [MetaMask on mobile](#metamask-on-mobile) · [MetaMask on desktop](#metamask-on-desktop) · [Solana wallets](#solana-wallets) · [WalletConnect](#walletconnect) · [Local wallet and backup](#local-test-wallet-and-recovery) · [Offline recovery](#offline-recovery-tool)
 
@@ -75,7 +81,7 @@ Pair a wallet from your browser on Ethereum Sepolia, BNB Smart Chain Testnet or 
 1. Select **Ethereum**, **BNB** or **Solana**, then **Connect wallet → WalletConnect**. Scan the QR with the wallet on another device. On the same phone use **Copy pairing URI** if your wallet accepts pasted codes. Ethereum and BNB also offer shortcuts to MetaMask and Trust Wallet. Keep the pairing code private.
 2. Verify the site, test network and account in the wallet, then approve and return to the **original browser tab**. Check the address. Kodofi uses the first approved account for the chosen network. You can send test ETH on Sepolia, test BNB on BNB Smart Chain Testnet, test SOL on Devnet and test USDC on either.
 3. Select **Manage wallets → WalletConnect** to pair another wallet. Select a row to switch. Only the active wallet receives transfer requests. Switching clears the draft and review. Reject any obsolete requests already open in your wallet.
-4. Select **Disconnect** for one wallet or **Disconnect all paired wallets**. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
+4. Select **Disconnect** for one wallet or **Disconnect all paired wallets** for the selected network. Other networks stay connected. Sessions in Kodofi last at most an hour. Reloading loses the tab's sessions. Check your wallet's connected sites to revoke any outstanding permissions.
 
 ### MetaMask on mobile
 
@@ -100,7 +106,7 @@ If the extension is missing, check its access to the site and select **Check aga
 1. Select **Create test wallet** and choose a unique password of at least 12 characters. The Ethereum Sepolia and BNB Smart Chain Testnet accounts share one address but have separate balances and activity. Solana Devnet and Bitcoin Signet each have their own address.
 2. Choose **Download encrypted backup** and keep the JSON file and password separately. **Recovery requires both.** There is no password reset. You can download the encrypted file again from **Connect wallet** while the wallet is locked.
 3. Select **Use on Sepolia**, **Use on BSC Testnet**, **Use on Devnet** or **Use on Signet**. Check the address before receiving test assets. For Bitcoin signing, use the local wallet on Signet.
-4. Select **Lock wallet** when done. The session locks after five minutes of inactivity, on a network change, when you open Prices, Scan tokens or a transaction, or on reload. To reconnect, select **Connect wallet → Unlock test wallet**. Each local send requires the password again.
+4. Select **Lock wallet** when done. The session locks after five minutes of inactivity, on a network change, when you open Charts, Scan tokens or a transaction, or on reload. To reconnect, select **Connect wallet → Unlock test wallet**. Each local send requires the password again.
 5. Select **Connect wallet → Check or restore backup**, choose the JSON file and enter its password. Compare the three public addresses with your records. **Back to wallets** leaves storage unchanged. **Restore as new account** saves the encrypted record. If the same backup is already here, Kodofi shows the matching account number and leaves it locked.
 6. Choose **Switch account → Create another account** or select an existing account and unlock it. Switching locks the previous account and clears its transfer review. The original v1.0 wallet stays available as Account 1.
 

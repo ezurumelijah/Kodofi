@@ -33,7 +33,9 @@ The original [offline payment example](offline-example.md) is available separate
 
 ## Navigation and signing state
 
-[The router](../src/app.ts) has three tabs. Wallet contains Send, Receive, Scan tokens, activity and transaction lookup. Swap is limited to Ethereum Sepolia. Prices works independently. Wallet, Send, Receive and Swap can keep a [signer](../src/testnet-ui.ts) on the same network. Navigation clears unfinished forms, quotes and monitoring. Changing networks releases the signer. Transaction details, Prices and Scan tokens lock local wallets. External connections remain available on the same network while those screens are open. An open wallet prompt can outlive a form. Check its status before trying again.
+[The router](../src/app.ts) has three tabs. Wallet contains market prices, Send, Receive, Scan tokens, activity and transaction lookup. Swap uses Ethereum Sepolia. Charts compares historical prices and calculates profit and loss for manual entries.
+
+[Wallet navigation](../src/testnet-ui.ts) keeps external sessions in tab memory by network. Switching clears addresses, activity, drafts, quotes and monitoring from the previous view. Returning checks account access and the network before restoring the signer. WalletConnect lists and disconnects pairings for the selected network. Changing networks or opening transaction details, Charts or Scan tokens locks local wallets. A pending wallet prompt can outlive a form. Check its status before trying again.
 
 The router keeps the selected address, transfer details and transaction ID out of navigation URLs. A direct link to `#transaction` opens an empty lookup. An activity row passes its network and ID to the lookup in memory. Returning from that record restores keyboard focus to the activity heading and preserves filters. The public address clipboard button validates locally and waits for a separate lookup action. The bell keeps transfer notifications for this tab, including IDs returned after leaving Send or Swap. Wallet reads the active address’s native balance and activity independently. Disconnecting or changing the address cancels both requests.
 
@@ -81,7 +83,9 @@ The [activity tests](../test/activity.test.mjs) cover chain identity checks, int
 
 The [scanner](../src/tokens.ts) uses listed contract addresses and up to 12 contracts you add for this tab. Base and OP also check up to 100 inbound transfer logs in the latest 200 blocks for up to five other contracts each. Ethereum Sepolia requires a contract filter at the configured provider. This limited search can miss tokens. Unverified contracts are excluded from totals regardless of the symbol they claim. Scanning cannot request a signature or enable transfers on these networks. Use **Clear scan** to forget this list.
 
-[Prices](https://ezurumelijah.github.io/Kodofi/#prices) requests [tickers](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-ticker) and [candles](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles) from Coinbase Exchange for BTC, ETH, SOL and AVAX while the page is visible. The [price reader](../src/markets.ts) checks timestamps and coverage. A missing or stale price for a holding prevents a combined estimate.
+The [Wallet price reader](../src/spot.ts) requests ETH, SOL, BTC, BNB and USDC in one [CoinGecko request](https://docs.coingecko.com/reference/simple-price) each minute while the overview is visible. It retries missing or invalid assets individually with [CoinPaprika](https://docs.coinpaprika.com/api-reference/tickers/get-ticker-for-a-specific-coin). It rejects timestamps older than ten minutes or over 90 seconds ahead. Requests omit credentials, referrers, balances and addresses. A pricing outage leaves wallet operations available.
+
+[Charts](https://ezurumelijah.github.io/Kodofi/#prices) requests [tickers](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-ticker) and [candles](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles) from Coinbase Exchange for BTC, ETH, SOL, BNB and AVAX while the page is visible. The [price reader](../src/markets.ts) checks timestamps and coverage. A missing or stale price for a holding prevents a combined estimate.
 
 ## QR formats and monitoring
 

@@ -4,11 +4,11 @@
 
 ## Navigation, balances and activity
 
-The [three tabs](wallet-guide.md) are Wallet, Swap and Prices. Wallet contains Send, Receive, token scans and activity. Moving between Wallet, Send, Receive and Swap clears drafts and keeps the signer only on the same network. Opening Prices, the token scanner or transaction details locks local wallets. External wallets keep their session on the same network. Browser tests check navigation, responsive layout, address retention and draft removal. The clipboard button reads only on request. Tests cover blocked access, invalid input and a delayed result after switching networks.
+The [three tabs](wallet-guide.md) are Wallet, Swap and Charts. Switching networks keeps external accounts separate and clears drafts. Kodofi checks the saved account before restoring it. Browser tests exercise switching between simulated MetaMask and Phantom accounts, cancelled checks, permission changes and clearing WalletConnect pairings for just one network. Local wallets lock on network changes and when opening Charts, the token scanner or transaction details. Browser tests check navigation, responsive layout, address retention and draft removal. The clipboard button reads only on request. Tests cover blocked access, invalid input and a delayed result after switching networks.
 
 The Wallet overview automatically requests the active account’s native balance and recent activity from the providers named in the chooser. Polling runs once a minute while the overview is visible. Changing networks or disconnecting clears the data and cancels pending requests. An example or pasted address is read-only. The offline payment example has a separate build.
 
-[Browser checks](../test/mobile.browser.mjs) verify automatic refresh, filtered activity, late results after an account change and clearing on disconnect. Desktop tests simulate a connected MetaMask extension and the case where the extension has permission after a reload. They also check the QR fallback and the Send and Receive switch. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase.
+[Browser checks](../test/mobile.browser.mjs) verify automatic refresh, filtered activity, late results after an account change and clearing on disconnect. Desktop tests simulate a connected MetaMask extension and the case where the extension has permission after a reload. They also check the QR fallback and the Send and Receive switch. Separate checks verify that a token using the name USDC cannot enter USDC totals, that a wrong network does not receive the address and that a missing price prevents a combined P/L estimate. Holdings are manually entered and never sent to Coinbase. [Price tests](../test/spot.test.mjs) cover stale or mismatched data, fallback requests, outages and cancellation.
 
 ## BNB and swap checks
 
@@ -29,7 +29,7 @@ The [Solana chooser](../src/connect-ui.ts) lists compatible Wallet Standard prov
 For a physical device check, use a separate test account on each device.
 
 1. In Android Chrome and iOS Chrome, choose **Solana Devnet → Connect wallet**. Open Phantom, repeat with Solflare and check that the app shows the public Kodofi URL, Devnet and a blank form. Verify the copy fallback. Access should require a wallet selection.
-2. In a wallet with Devnet support over WalletConnect, scan the code from a second screen or paste the private pairing URI. Return to the original tab and compare addresses. Switch between two paired wallets, disconnect one, then change networks. Confirm the old address and amount are cleared.
+2. In a wallet with Devnet support over WalletConnect, scan the code from a second screen or paste the private pairing URI. Return to the original tab and compare addresses. Switch between two paired wallets, disconnect one, then change networks. Confirm the old address and amount are cleared from the new network. Switch back and confirm the previous address returns with a blank draft.
 3. With test assets, reject a request, then check a separately approved test SOL transfer and a test USDC transfer against the Devnet explorer. Record the device, browser and wallet versions and the transaction results. Keep pairing codes, credentials and backup files private.
 
 ## Direct MetaMask connection
