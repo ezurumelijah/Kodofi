@@ -144,7 +144,9 @@ Busy accounts, delayed indexing and complex transactions can cause missed credit
 
 In **Send**, select **Address book**. Save a name and a public wallet address, then select the recipient. Verify the full address before signing. **Remove → Confirm** deletes the saved recipient. Names and addresses are stored unencrypted in this browser, separately for each test network. Wallet backups exclude these contacts.
 
-The **Transfer notifications** bell shows the latest status for up to 20 transfers in this tab. It records submissions, updates from the open transaction tracker and incoming native transfers detected while **Watch for transfers** is running. Select a row to check its transaction again. If you leave Send during a wallet prompt, check the bell for a late ID. Kodofi keeps the original review in tab memory with that update. **Review mismatch** or **Receipt unavailable** means you should check the explorer before retrying. Select **Clear updates** or reload to clear the list. Monitoring stops when you leave the relevant screen. No push notification permission is required.
+The **Transfer notifications** bell holds up to 20 updates. If a wallet returns an ID, you can leave the form and reopen the transaction from the bell. After a reload in the same tab, select **Check status** to resume network checks for a pending transaction. Kodofi keeps only its network, public ID, operation and time in session storage for up to 24 hours. **Clear updates** removes saved references. Keep a separate copy of the ID in case storage is unavailable.
+
+Reloading clears original reviews, completed notifications and incoming alerts. A restored ID cannot verify that a transaction matches your original intent. Compare the recipient and amounts with your wallet before retrying. If the wallet did not return an ID, check its activity first. Reopening a notification never resubmits a transaction.
 
 ## Transfer review
 

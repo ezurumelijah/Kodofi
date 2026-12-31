@@ -1364,6 +1364,72 @@ test("late hashes stay on the original network and a mismatched receipt cannot c
   assert.equal(await p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length), 1);
 });
 
+test("a pending transfer survives reload by ID only and resumes checks without wallet access or resubmission", async t => {
+  const p = await pendingSend(t);
+  const hash = "0x" + "c".repeat(64);
+  await p.tap("[data-chain=devnet]");
+  await p.evaluate(id => wallet.sent(id), hash);
+  await p.waitForSelector("#updates-count");
+  const saved = await p.evaluate(() => JSON.parse(sessionStorage.getItem("kodofi.pending.v1")));
+  assert.equal(saved.length, 1);
+  assert.deepEqual(saved[0], { chain: "sepolia", id: hash, operation: "transfer", started: saved[0].started });
+  await p.clock.install();
+  let reads = 0;
+  const common = { from: address, to: "0x" + "4".repeat(40), blockHash: "0x" + "b".repeat(64), blockNumber: "0x1" };
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    if (method === "eth_getTransactionReceipt") { reads++; assert.equal(params[0], hash); }
+    const result = { eth_chainId: "0xaa36a7", eth_blockNumber: "0x4",
+      eth_getTransactionReceipt: reads < 2 ? null : { ...common, transactionHash: hash, status: "0x1",
+        gasUsed: "0x5208", effectiveGasPrice: "0x2" },
+      eth_getTransactionByHash: reads < 2 ? { hash, blockNumber: null } : { ...common, hash, value: "0x38d7ea4c68000" },
+    }[method];
+    assert.notEqual(result, undefined);
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { jsonrpc: "2.0", id: 1, result } });
+  });
+  await p.reload();
+  await p.tap("#updates-open");
+  assert.match(await p.innerText(".update-entry"), /Sepolia transfer.*Check status/);
+  assert.equal(reads, 0);
+  await p.tap(".update-entry");
+  await p.waitForFunction(() => document.querySelector("#net-value").textContent === "Pending");
+  assert.match(await p.innerText("#net-detail"), /Restored ID/);
+  assert.equal(await p.inputValue("#net-input"), hash);
+  assert(!p.url().includes(hash));
+  await p.clock.fastForward(16000);
+  await p.waitForFunction(() => document.querySelector("#net-value").textContent === "Confirmed");
+  assert.equal(reads, 2);
+  assert.deepEqual(await p.evaluate(() => wallet.calls), []);
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("kodofi.pending.v1")), null);
+  await p.reload();
+  assert.equal(await p.locator(".update-entry").count(), 0);
+});
+
+test("clearing updates removes saved swaps and storage failures leave the in-memory list usable", async t => {
+  const p = await phone(t);
+  await p.goto(site);
+  await p.evaluate(() => sessionStorage.setItem("kodofi.pending.v1", JSON.stringify([
+    { chain: "sepolia", id: "0x" + "e".repeat(64), started: Date.now(), operation: "swap", status: "Confirmed" },
+  ])));
+  await p.reload();
+  await p.tap("#updates-open");
+  assert.match(await p.innerText("#updates-list"), /swap.*Check status/);
+  await p.tap("#updates-clear");
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("kodofi.pending.v1")), null);
+  await p.reload();
+  assert.equal(await p.locator(".update-entry").count(), 0);
+  const q = await pendingSend(t);
+  await q.tap("[data-chain=devnet]");
+  await q.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new Error("denied"); };
+    wallet.sent("0x" + "a".repeat(64));
+  });
+  await q.waitForSelector("#updates-count");
+  await q.tap("#updates-open");
+  assert.match(await q.innerText("#updates-help"), /Tab storage unavailable/);
+  assert.match(await q.innerText(".update-entry"), /Submitted/);
+});
+
 test("leaving Wallet keeps late submission updates separate from actual network history", async t => {
   const p = await pendingSend(t);
   await p.evaluate(() => location.hash = "#overview");

@@ -11,7 +11,7 @@ import { activityAddress, clearActivity, loadActivity, pauseActivity, setupAccou
 import { providers } from "./activity.ts";
 import { resetSwap, attachSwap } from "./swap-ui.ts";
 import { resetReceive } from "./receive-ui.ts";
-import { savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
+import { restoredSubmission, savedReview, refreshUpdate, setupUpdates } from "./updates.ts";
 import { setBalances } from "./holdings-ui.ts";
 import type { Balances } from "./holdings.ts";
 
@@ -40,7 +40,7 @@ const tokenValue = find("#token-value");
 let chain: Chain = "sepolia";
 let kind: Kind = "address";
 let action: "swap" | "send" | "receive" | "lookup" = "lookup";
-let tracking: { transfer: Transfer; attempts: number; uncertain: boolean } | null = null;
+let tracking: { transfer?: Transfer; attempts: number; uncertain: boolean } | null = null;
 let poll: number | undefined;
 let controller: AbortController | null = null;
 let connection: Connection | null = null;
@@ -51,7 +51,7 @@ let resuming: AbortController | undefined;
 let recheck: AbortController | undefined;
 let revision = 0;
 let transferCheck: AbortController | undefined;
-// Retain only an opt-out flag across reloads in this tab. Never persist an
+// Keep the reconnect opt-out separate from pending transaction IDs. Never persist an
 // account address, selected provider, permission or signing session.
 const disconnectedKey = "kodofi.disconnected";
 let allowRestore = true;
@@ -404,6 +404,9 @@ function show(reading: Reading, id: string, keepPosition: boolean) {
     const { confirmations } = reading;
     detail.textContent = reading.detail + (confirmations === undefined ? "" :
       " · " + confirmations.toLocaleString("en-US") + (confirmations === 1 ? " confirmation" : " confirmations"));
+    if (restoredSubmission(chain, id)) {
+      detail.textContent += " · Restored ID. Verify the recipient and amounts. The original review cleared on reload.";
+    }
     const expected = tracking?.transfer ?? savedReview(chain, id);
     const mismatch = showReceipt(reading.receipt, expected) === "mismatch";
     const missing = expected && chain === "devnet" && !reading.receipt &&
@@ -480,7 +483,7 @@ async function run(background = false, keepPosition = false) {
     copy.hidden = false;
     link.href = explorerLink(chain, kind, id);
     link.hidden = false;
-    announce("Save the transaction ID to resume tracking after you leave this view.");
+    announce("Checking transaction status. Keep the ID and check your wallet before retrying.");
   }
   let again = false;
   try {
@@ -521,6 +524,8 @@ async function run(background = false, keepPosition = false) {
         poll = window.setTimeout(() => void run(true), seconds * 1000);
       } else if (tracking && again) {
         announce("Automatic checks paused. Use Refresh or check your wallet. Keep the transaction ID.");
+      } else if (tracking) {
+        announce();
       }
     }
   }
@@ -786,7 +791,8 @@ window.addEventListener("pagehide", leaveTestnets);
 export function setupWalletViews(open: typeof openRecord) {
   openRecord = open;
   setupAccounts((network, transaction) => open({ network, transaction, fromActivity: true }));
-  setupUpdates((network, transaction) => open({ network, transaction }));
+  setupUpdates((network, transaction, track) => open({ network, transaction,
+    ...(track ? { tracking: { attempts: 0, uncertain: true } } : {}) }));
 }
 
 export function showWalletView(view: WalletView, request?: RecordRequest) {
