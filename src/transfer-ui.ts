@@ -4,6 +4,7 @@ import { quantityText } from "./portfolio.ts";
 import { downloadText, element, find } from "./ui.ts";
 import type { Connection } from "./wallets.ts";
 import { estimateSol, type SolQuote } from "./devnet.ts";
+import { router } from "./swap-receipt.ts";
 import { usdc, usdcText } from "./usdc.ts";
 import { chains, networkName, type Chain } from "./testnets.ts";
 import { estimateBtc, type BtcQuote } from "./signet.ts";
@@ -71,7 +72,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
     ].join("\n"));
     return;
   }
-  const { from, hash, failed, gas, fee, height, confirmations, blockHash, token } = receipt;
+  const { from, hash, failed, gas, fee, height, confirmations, blockHash, token, usdcApproved, reverseSwap } = receipt;
   const nativeText = receipt.bnb ? bnbText : ethText;
   const network = receipt.bnb ? "bnb" : "sepolia";
   const to = token?.to ?? receipt.to;
@@ -83,7 +84,12 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   }
   const details = [
     ["From", from], ["To", to ?? "Contract creation"],
-    [failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : nativeText(value)],
+    ...(usdcApproved !== undefined ? [
+      ["USDC allowance set", usdcText(usdcApproved)], ["Uniswap router", router],
+      ["Effect", "Permission only. No USDC was exchanged for ETH."],
+    ] : reverseSwap ? [
+      ["USDC paid", usdcText(reverseSwap.usdcPaid)], ["ETH received before gas", ethText(reverseSwap.ethReceived)],
+    ] : [[failed ? "Attempted value" : "Transaction value", token ? usdcText(value) : nativeText(value)]]),
     ...(receipt.usdcReceived ? [["Received by sender", usdcText(receipt.usdcReceived)]] : []),
     ["Gas used", gas.toLocaleString("en-US")], ["Actual fee", nativeText(fee)],
   ];
@@ -92,7 +98,7 @@ export function showReceipt(receipt?: SepoliaReceipt | DevnetReceipt, expected?:
   save.onclick = () => {
     const lines = [
       receipt.bnb ? "KODOFI   /   BNB SMART CHAIN TESTNET   /   RECEIPT" : "KODOFI   /   ETHEREUM SEPOLIA   /   TESTNET RECEIPT",
-      "Test " + (token ? "USDC" : receipt.usdcReceived ? "ETH and USDC" : chains[network].asset) + " only. No mainnet payment.",
+      "Test " + (token ? "USDC" : receipt.usdcReceived || reverseSwap || usdcApproved !== undefined ? "ETH and USDC" : chains[network].asset) + " only. No mainnet payment.",
       "Execution  " + (failed ? "Failed. Value reverted. Gas charged." : "Successful"),
       "Transaction  " + hash, "Block  " + height, "Block hash  " + blockHash,
       "Confirmations at lookup  " + confirmations, ...details.map(pair => pair.join("  ")),

@@ -4,12 +4,13 @@ import { assetFor, parseAmount } from "./payments.ts";
 import { estimateFees, TransferError, UncertainSubmission, verifySigner } from "./sepolia.ts";
 import { hex, networkClient, object, publicId, sepoliaId } from "./testnets.ts";
 import { networks } from "./tokens.ts";
-import { ethUsdc, receivedUsdc, usdc } from "./usdc.ts";
+import { router, swapDetails, type SwapDetails } from "./swap-receipt.ts";
+import { ethUsdc, usdc } from "./usdc.ts";
 import type { Ethereum } from "./wallets.ts";
 
 // Uniswap v3 on Ethereum Sepolia. Never accept a target, recipient or
 // transaction payload from an API, the address bar or an input field.
-export const router = "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E";
+export { router };
 export const quoter = "0xEd1f6473345F45b75F8179591dd5bA1888cf2FB3";
 const weth = networks.sepolia.weth;
 const coin = usdc.sepolia;
@@ -191,7 +192,7 @@ export async function reviewSwap(provider: Ethereum, account: string, quote: Swa
   return Object.freeze({ quote, step, granted, tx, deadline, maxFee, submit });
 }
 
-type SwapResult = { status: "pending" | "failed" } | { status: "confirmed"; usdcReceived?: bigint };
+type SwapResult = { status: "pending" | "failed" } | ({ status: "confirmed" } & SwapDetails);
 
 export async function swapStatus(review: SwapReview, id: string, signal: AbortSignal, request = fetch): Promise<SwapResult> {
   const hash = publicId("sepolia", "tx", id);
@@ -209,9 +210,14 @@ export async function swapStatus(review: SwapReview, id: string, signal: AbortSi
     hex(tx.value) === hex(expected.value) && typeof tx.input === "string" && tx.input.toLowerCase() === expected.data &&
     (receipt.status === "0x0" || receipt.status === "0x1"), "Receipt does not match the review. Check the explorer.");
   if (receipt.status === "0x0") return { status: "failed" };
-  if (review.step === "swap" && review.quote.output === "USDC") {
-    const amount = receivedUsdc(receipt.logs, expected.from, hash, tx.blockHash);
-    if (amount && amount >= review.quote.minimum) return { status: "confirmed", usdcReceived: amount };
+  const details = swapDetails(receipt.logs, expected.from, expected.to, hex(expected.value), hash, tx.blockHash);
+  if (review.step !== "swap") {
+    requireSwap(details.usdcApproved === (review.step === "reset" ? 0n : review.quote.amount),
+      "Could not verify the USDC permission. Check the explorer before continuing.");
+    return { status: "confirmed", ...details };
   }
+  if (review.quote.output === "USDC" && details.usdcReceived && details.usdcReceived >= review.quote.minimum ||
+    review.quote.output === "ETH" && details.reverseSwap?.usdcPaid === review.quote.amount &&
+    details.reverseSwap.ethReceived >= review.quote.minimum) return { status: "confirmed", ...details };
   return { status: "confirmed" };
 }

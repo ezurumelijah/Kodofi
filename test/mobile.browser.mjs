@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { fulfillPrices, spotUrl } from "./spot-fixture.mjs";
+import { router } from "../src/swap-receipt.ts";
 import { usdc, tokenAddress } from "../src/usdc.ts";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { devnetGenesis } from "../src/testnets.ts";
@@ -676,6 +677,109 @@ test("Swap previews quotes before connecting, clears edited reviews and waits fo
   assert(await p.isHidden("#swap-wallet"));
   assert.equal(await p.inputValue("#swap-amount"), "");
   assert(await p.isHidden("#swap-proceed"));
+});
+
+test("USDC approval offers a fresh review, then a separate swap credits ETH in Wallet and Activity", async t => {
+  const p = await phone(t, android, 320);
+  await offlineWallet(p);
+  await p.addInitScript(inject, { address });
+  const words = (...values) => "0x" + values.map(n => BigInt(n).toString(16).padStart(64, "0")).join("");
+  const transfer = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const approval = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
+  const blockHash = words(99);
+  const completed = new Map();
+  const sent = () => p.evaluate(() => wallet.calls.filter(m => m === "eth_sendTransaction").length);
+  const confirmInWallet = async (hash, target) => {
+    await p.check("#swap-accept");
+    await p.tap("#swap-proceed");
+    await p.waitForFunction(() => !!wallet.sent);
+    const tx = await p.evaluate(() => window.tx);
+    assert.equal(tx.to, target);
+    completed.set(hash, tx);
+    await p.evaluate(id => { wallet.sent(id); delete wallet.sent; }, hash);
+  };
+  await p.route("https://eth-sepolia.blockscout.com/api/v2/**", r => {
+    const json = r.request().url().endsWith("/blocks/0")
+      ? { hash: "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9" }
+      : { items: Array.from(completed, ([hash, tx]) => ({ hash, block_number: 37, from: { hash: address },
+        to: { hash: tx.to }, status: "ok", timestamp: "2026-08-14T10:00:00Z", value: "0", raw_input: tx.data })) };
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json });
+  });
+  await p.route("https://ethereum-sepolia.publicnode.com/**", r => {
+    const { method, params } = r.request().postDataJSON();
+    const [arg] = params;
+    const tx = completed.get(arg);
+    const shared = { from: address, to: tx?.to, blockHash, blockNumber: "0x25" };
+    const log = { blockHash, removed: false, transactionHash: arg, address: usdc.sepolia, data: words(100000000) };
+    const logs = tx?.to === usdc.sepolia ? [{ ...log, topics: [approval, words(address), words(router)] }] :
+      [{ ...log, topics: [transfer, words(address), words(123)] },
+        { ...log, address: "0xfffffffffffffffffffffffffffffffffffffffe", data: words(3010000000000000n),
+          topics: [transfer, words(router), words(address)] }];
+    const quote = completed.size ? 3000000000000000n : 2900000000000000n;
+    const tokenCall = arg?.data?.startsWith("0xdd62ed3e") ? words(completed.size === 1 ? 100000000 : 0) :
+      arg?.gas ? words(1) : words(completed.size === 2 ? 230000000 : 330000000);
+    const result = { eth_chainId: "0xaa36a7", eth_blockNumber: "0x27",
+      eth_getBalance: completed.size === 2 ? "0x" + (43009999999580000n).toString(16) : "0x8e1bc9bf040000",
+      eth_estimateGas: "0x186a0", eth_feeHistory: { baseFeePerGas: ["0x1", "0x2"] }, eth_maxPriorityFeePerGas: "0x1",
+      eth_call: arg?.to === usdc.sepolia ? tokenCall : arg?.gas ? words(32, 2, 64, 128, 32, quote, 0) : words(quote, 100, 10, 200000),
+      eth_getTransactionReceipt: { ...shared, transactionHash: arg, status: "0x1", gasUsed: "0x5208", effectiveGasPrice: "0xa", logs },
+      eth_getTransactionByHash: { ...shared, hash: arg, input: tx?.data, value: tx?.value, chainId: "0xaa36a7" } }[method];
+    assert.ok(result);
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { id: 1, jsonrpc: "2.0", result } });
+  });
+  await p.goto(site + "#swap");
+  await p.tap("#net-connect");
+  await p.tap(".extension-option");
+  await p.waitForSelector("#swap-owner");
+  await p.evaluate(() => {
+    const original = ethereum.request;
+    ethereum.request = async request => {
+      if (request.method === "eth_sendTransaction") window.tx = request.params[0];
+      return original(request);
+    };
+  });
+  await p.tap("#swap-reverse");
+  await p.fill("#swap-amount", "100");
+  await p.tap("#swap-proceed");
+  await p.waitForSelector("#swap-accept");
+  assert.equal(await p.innerText("#swap-out-amount"), "0.0029");
+  assert.equal(await p.innerText("#swap-proceed"), "Approve 100 USDC");
+  assert.match(await p.innerText("#swap-status"), /separate swap/);
+  await confirmInWallet(words(81), usdc.sepolia);
+  await p.waitForSelector("#swap-panel #swap-proceed:enabled");
+  assert.equal(await p.innerText("#swap-title"), "100 USDC approved");
+  assert.match(await p.innerText("#swap-status"), /No USDC was exchanged/);
+  assert.equal(await p.innerText("#swap-proceed"), "Review swap");
+  assert.equal(await sent(), 1);
+  await p.tap("#swap-proceed");
+  await p.waitForSelector("#swap-accept");
+  assert.equal(await p.innerText("#swap-heading"), "Review swap");
+  assert.equal(await p.innerText("#swap-out-amount"), "0.003");
+  assert.match(await p.innerText("#swap-status"), /existing USDC approval covers/);
+  assert(!await p.isChecked("#swap-accept"));
+  assert(await p.isDisabled("#swap-proceed"));
+  assert.equal(await sent(), 1);
+  await confirmInWallet(words(82), router);
+  await p.waitForSelector("#swap-wallet");
+  assert.match(await p.innerText("#swap-status"), /100 USDC.*0\.00301 ETH before gas/);
+  assert.equal(await sent(), 2);
+  await p.tap("#swap-wallet");
+  await p.waitForSelector(".swap-credit");
+  assert.match(await p.innerText("#net-value"), /0\.04301 ETH/);
+  assert.equal(await p.innerText("#token-value"), "230 USDC");
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.fill("#feed-search", "approval usdc");
+  assert.match(await p.innerText(".feed-amount"), /^100 USDC\s+Permission only/);
+  await p.tap("#feed-entries button");
+  await p.waitForSelector("#net-facts");
+  assert.match(await p.innerText("#net-facts"), /100 USDC.*Permission only.*No USDC was exchanged/s);
+  await p.tap("#wallet-return");
+  await p.fill("#feed-search", "swap usdc");
+  await p.waitForSelector(".swap-credit");
+  assert.match(await p.innerText(".feed-amount"), /−100 USDC.*\+0\.00301 ETH/s);
+  await p.tap("#feed-entries button");
+  await p.waitForSelector("#net-facts");
+  assert.match(await p.innerText("#net-facts"), /100 USDC.*ETH received before gas.*0\.00301 ETH.*Actual fee/s);
 });
 
 test("MetaMask and Phantom stay connected independently and only restore their own addresses", async t => {

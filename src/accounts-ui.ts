@@ -1,4 +1,4 @@
-import { activityLimit, newestFirst, providers, recentActivity, swapCredits, type Entry } from "./activity.ts";
+import { activityLimit, newestFirst, providers, recentActivity, swapActivity, type Entry } from "./activity.ts";
 import { usdcText } from "./usdc.ts";
 import { quantityText } from "./portfolio.ts";
 import { chains, explorerLink, networkName, type Chain } from "./testnets.ts";
@@ -35,8 +35,12 @@ function renderEntry(entry: Entry) {
   type.append(element("small", "", short(id)));
   const positive = action === "Received" || action === "Net credit";
   const sign = positive ? "+" : action === "Sent" || action === "Net debit" || action === "Swap" ? "−" : "";
-  const quantity = amount === undefined ? "View details" : sign + quantityText(amount, net.decimals) + " " + net.asset;
+  const quantity = entry.usdcApproved !== undefined ? usdcText(entry.usdcApproved) :
+    entry.reverseSwap ? "−" + usdcText(entry.reverseSwap.usdcPaid) :
+    amount === undefined ? "View details" : sign + quantityText(amount, net.decimals) + " " + net.asset;
   const value = element("span", "feed-amount", quantity);
+  if (entry.usdcApproved !== undefined) value.append(element("small", "", "Permission only"));
+  if (entry.reverseSwap) value.append(element("span", "swap-credit", "+" + quantityText(entry.reverseSwap.ethReceived, 18) + " ETH"));
   if (entry.usdcReceived) value.append(element("span", "swap-credit", "+" + usdcText(entry.usdcReceived)));
   if (positive && status !== "Pending") value.classList.add("credit");
   row.append(network, type, element("span", "feed-state state-" + status.toLowerCase(), status),
@@ -106,10 +110,10 @@ export async function loadActivity(chain: Chain, address: string, source: string
     const rows = await recentActivity(chain, address, AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
     if (pending !== request) return;
     entries = rows.sort(newestFirst);
-    if (rows.some(row => row.routerCall)) {
+    if (rows.some(row => row.swapContract)) {
       renderFeed();
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(6000)]);
-      const enriched = await swapCredits(rows, address, signal).catch(() => rows);
+      const enriched = await swapActivity(rows, address, signal).catch(() => rows);
       if (pending === request) entries = enriched;
     }
   } catch {

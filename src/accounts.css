@@ -143,6 +143,7 @@ button.feed-line:hover { background: #f3faef; }
 .feed-action small { display: block; margin-top: 4px; }
 .feed-amount { font-weight: 550; overflow-wrap: anywhere; }
 .feed-amount.credit, .swap-credit { color: #0e7350; }
+.feed-amount small { display: block; color: var(--muted); font-weight: 400; margin-top: 4px; }
 .swap-credit { display: block; margin-top: 4px; }
 .feed-state { padding: 5px 10px; color: #1d6746; background: #e4f6e9; border-radius: 15px; font-size: 12px; justify-self: start; }
 .feed-state.state-failed { background: #ffece8; color: #a13828; }

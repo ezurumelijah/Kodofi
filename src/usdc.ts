@@ -31,23 +31,6 @@ export function usdcEvent(logs: unknown, from: string, to: string, value: bigint
     log.data === "0x" + value.toString(16).padStart(64, "0"));
 }
 
-// An ETH → USDC swap pays the sender from a pool. Only report a single
-// unambiguous credit from this receipt, never the quote or total balance.
-export function receivedUsdc(logs: unknown, owner: string, hash: string, blockHash: string): bigint | undefined {
-  if (!Array.isArray(logs)) return;
-  const recipient = "0x" + word(owner);
-  let amount: bigint | undefined;
-  for (const log of logs) {
-    if (typeof log?.address !== "string" || log.address.toLowerCase() !== usdc.sepolia.toLowerCase() ||
-      !Array.isArray(log.topics) || log.topics[0] !== transferTopic || log.topics[2] !== recipient) continue;
-    if (amount !== undefined || log.removed !== false || log.transactionHash !== hash || log.blockHash !== blockHash ||
-      log.topics.length !== 3 || log.topics[1] === recipient || typeof log.topics[1] !== "string" ||
-      !/^0x0{24}[a-f0-9]{40}$/.test(log.topics[1]) || typeof log.data !== "string" || !/^0x[0-9a-f]{64}$/i.test(log.data)) return;
-    amount = BigInt(log.data);
-  }
-  return amount && amount > 0n ? amount : undefined;
-}
-
 type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 export async function ethUsdc(rpc: Rpc, owner: string) {
   const result = await rpc("eth_call", [{ to: usdc.sepolia, data: "0x70a08231" + word(owner) }, "latest"]);

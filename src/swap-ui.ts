@@ -111,7 +111,7 @@ function showQuote(q: SwapQuote) {
   ]);
   status.textContent = "Best output from " + q.pools + (q.pools === 1 ? " pool." : " pools.") +
     (connected ? " Check fees and permissions before signing." : " Connect a Sepolia wallet to review the trade.");
-  if (connected) action("Review swap", prepare, true);
+  if (connected) action("Review swap", () => void prepare(), true);
   else action("Connect wallet to review", () => find<HTMLButtonElement>("#net-connect").click(), true);
 }
 
@@ -126,7 +126,7 @@ function expire() {
   note(message, true);
 }
 
-async function refresh() {
+async function refresh(followUp?: "approve" | "swap") {
   if (awaitingWallet || refreshButton.disabled) return;
   const signal = begin();
   refreshButton.disabled = true;
@@ -142,6 +142,7 @@ async function refresh() {
     refreshButton.disabled = false;
     showQuote(q);
     timer = window.setTimeout(expire, q.expires - Date.now());
+    if (followUp) await prepare(followUp);
   } catch (error) {
     if (signal.aborted) return;
     const message = error instanceof Error && error.name === "Error"
@@ -151,7 +152,7 @@ async function refresh() {
   }
 }
 
-async function prepare() {
+async function prepare(followUp?: "approve" | "swap") {
   if (!connected?.ethereum || !quote || next.disabled || awaitingWallet) return;
   const { signal } = cycle;
   const q = quote;
@@ -162,6 +163,9 @@ async function prepare() {
   try {
     const result = await reviewSwap(connected.ethereum, connected.address, q, signal);
     if (signal.aborted) return;
+    if (followUp && result.step !== followUp) {
+      throw new TransferError("The allowance does not match the last confirmation. Check your wallet before reviewing again.");
+    }
     note("");
     review = result;
     const { step, tx, maxFee, deadline, granted } = result;
@@ -169,12 +173,13 @@ async function prepare() {
     const reset = step === "reset";
     const pay = display(q.amount, q.input) + " " + q.input;
     const minimum = display(q.minimum, q.output) + " " + q.output;
-    find("#swap-heading").textContent = trade ? "Review swap" : "Review USDC permission";
+    find("#swap-heading").textContent = trade ? "Review swap" : reset ? "Reset permission" : "USDC approval";
     title.textContent = trade ? pay + " → " + display(q.expected, q.output) + " " + q.output :
       reset ? "Reset USDC allowance" : "Approve " + pay;
-    status.textContent = trade ? "Simulation passed. Verify the minimum received and network fee." :
-      (reset ? "Reset the existing allowance to zero before changing it." : "Allow the router to spend this exact amount. The permission remains until used or revoked.") +
-      " This is a separate transaction. Review the swap after confirmation.";
+    status.textContent = trade ? (q.input === "USDC" ? "Your existing USDC approval covers this swap. " : "") +
+      "Simulation passed. Verify the minimum received and network fee." :
+      reset ? "First remove the old permission. Approving the new amount and swapping each require a separate confirmation." :
+      "This allows Uniswap to spend " + pay + " until used or revoked. You must confirm a separate swap to receive ETH.";
     rows([
       ["Account", tx.from],
       ...(trade ? [["Minimum received", minimum], ["Pool fee included", q.fee / 10000 + "%"],
@@ -185,9 +190,11 @@ async function prepare() {
     ]);
     verify.hidden = false;
     find("#swap-local").hidden = !connected.local;
-    find("#swap-agreement").textContent = trade ? "I checked the amounts, network and fee." : "I checked the spender, allowance and fee.";
+    find("#swap-agreement").textContent = trade ? "I checked the amounts, network and fee." :
+      "I checked the spender, allowance and fee. This changes permission only.";
     refreshButton.disabled = false;
-    action(connected.local ? trade ? "Sign & swap" : "Sign USDC permission" : "Continue to wallet", confirm);
+    action(trade ? (connected.local ? "Sign & swap" : "Continue to wallet") :
+      reset ? "Reset allowance" : "Approve " + pay, confirm);
     next.disabled = true;
   } catch (error) {
     if (signal.aborted) return;
@@ -212,13 +219,14 @@ async function confirm() {
   const secret = password.value;
   password.value = "";
   verify.hidden = true;
+  accepted.checked = false;
   clearTimeout(timer);
   action();
   buttons(true);
   awaitingWallet = true;
   review = quote = undefined;
   status.textContent = local ? "Rechecking and signing this step…" : "Verify this request in your wallet. Reject it if any detail differs.";
-  const notify = pendingUpdate("sepolia");
+  const notify = pendingUpdate("sepolia", undefined, current.step === "swap" ? "swap" : "USDC permission");
   let hash: string | undefined;
   let uncertain = false;
   try {
@@ -263,24 +271,30 @@ async function track(current: SwapReview, hash: string, signal: AbortSignal, att
       else action("Check receipt", () => void track(current, hash, signal));
       return;
     }
-    const trade = current.step === "swap";
-    const failed = result.status === "failed";
-    const credit = result.status === "confirmed" ? result.usdcReceived : undefined;
-    const unverified = trade && current.quote.output === "USDC" && !credit;
-    title.textContent = failed ? "Transaction failed" : unverified ? "Transaction confirmed" :
-      trade ? "Swap confirmed" : "Permission confirmed";
-    refreshUpdate("sepolia", hash, title.textContent);
-    status.textContent = failed ? "Check the explorer. A failed transaction can still cost gas." :
-      credit ? "You received " + usdcText(credit) + " on Ethereum Sepolia." :
-      unverified ? "Could not verify the USDC received. Check the transfer on Blockscout before trying again." :
-      trade ? "The transaction matches your review. See the final amounts on Blockscout." :
-      "Request a fresh quote and review the next step. No trade is submitted automatically.";
     buttons(false);
-    if (trade && !failed) {
+    if (result.status !== "confirmed") {
+      title.textContent = "Transaction failed";
+      status.textContent = "Check the explorer. A failed transaction can still cost gas.";
+    } else if (current.step !== "swap") {
+      const reset = current.step === "reset";
+      title.textContent = reset ? "Allowance reset" : usdcText(current.quote.amount) + " approved";
+      status.textContent = reset ? "No swap yet. Review the new USDC approval before swapping." :
+        "No USDC was exchanged. Review a fresh ETH quote and confirm the swap separately in your wallet.";
+      action(reset ? "Review USDC approval" : "Review swap", () => void refresh(reset ? "approve" : "swap"));
+      showPanel();
+    } else {
+      const { usdcReceived, reverseSwap } = result;
+      title.textContent = usdcReceived || reverseSwap ? "Swap confirmed" : "Transaction confirmed";
+      status.textContent = usdcReceived ? "You received " + usdcText(usdcReceived) + " on Ethereum Sepolia." :
+        reverseSwap ? "You paid " + usdcText(reverseSwap.usdcPaid) + " and received " +
+          ethText(reverseSwap.ethReceived) + " before gas on Ethereum Sepolia." :
+        "Could not verify the " + current.quote.output + " received. Check the transfer on Blockscout before trying again.";
       walletLink.hidden = false;
       amount.value = "";
       refreshButton.disabled = true;
     }
+    const confirmedSwap = result.status === "confirmed" && (result.usdcReceived || result.reverseSwap);
+    refreshUpdate("sepolia", hash, confirmedSwap ? "Confirmed" : title.textContent);
   } catch (error) {
     if (signal.aborted) return;
     status.textContent = problem(error, "Receipt unavailable. Check the explorer before retrying.");
@@ -314,7 +328,12 @@ amount.oninput = () => {
   if (awaitingWallet || !value || /^0*\.?0*$/.test(value)) { refreshButton.disabled = true; return; }
   timer = window.setTimeout(() => void refresh(), 400);
 };
-flip.onclick = () => { input = input === "ETH" ? "USDC" : "ETH"; amount.value = ""; begin(); amount.focus(); };
+flip.onclick = () => {
+  input = input === "ETH" ? "USDC" : "ETH";
+  amount.value = "";
+  begin(input === "USDC" ? "Already approved USDC? Enter the same amount to review the swap. Approval alone does not send ETH." : undefined);
+  amount.focus();
+};
 example.onclick = () => { amount.value = input === "ETH" ? "0.001" : "1"; begin(); void refresh(); };
 document.addEventListener("visibilitychange", () => {
   password.value = "";

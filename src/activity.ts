@@ -1,21 +1,20 @@
 import { chains, count, hex, networkClient, object, publicId, reader, type Chain } from "./testnets.ts";
-import { receivedUsdc } from "./usdc.ts";
-import { router } from "./swap.ts";
+import { usdc } from "./usdc.ts";
+import { router, swapDetails, type SwapDetails } from "./swap-receipt.ts";
 
 export const activityLimit = 10;
 export const providers = { sepolia: "Blockscout", devnet: "Solana RPC", signet: "Blockstream", bnb: "BNB Chain" } as const;
 const sepoliaGenesis = "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9";
 
-export type Entry = Readonly<{
+export type Entry = Readonly<SwapDetails & {
   chain: Chain;
   id: string;
   time: number | null;
   height: number | null;
   status: "Confirmed" | "Finalized" | "Failed" | "Pending";
-  action: "Sent" | "Received" | "Self" | "Contract" | "Transaction" | "Net credit" | "Net debit" | "No change" | "Swap";
+  action: "Sent" | "Received" | "Self" | "Contract" | "Transaction" | "Net credit" | "Net debit" | "No change" | "Swap" | "Approval" | "Allowance reset";
   amount?: bigint;
-  routerCall?: true;
-  usdcReceived?: bigint;
+  swapContract?: string;
 }>;
 
 function check(ok: unknown): asserts ok {
@@ -58,25 +57,29 @@ function ethereum(data: unknown, address: string): Entry {
   return {
     chain: "sepolia", id: identifier("sepolia", tx.hash).toLowerCase(), time: timestamp(tx.timestamp), height,
     status, action, ...(confirmed && value > 0n ? { amount: value } : {}),
-    ...(action === "Sent" && to === router.toLowerCase() ? { routerCall: true } : {}),
+    ...(confirmed && from === account && (to === router.toLowerCase() || (to === usdc.sepolia.toLowerCase() &&
+      value === 0n && typeof tx.raw_input === "string" && /^0x095ea7b3/i.test(tx.raw_input))) ? { swapContract: to } : {}),
   };
 }
 
 // Enrich only the wallet overview. Receive monitoring never needs swap lookups.
-export async function swapCredits(rows: Entry[], address: string, signal: AbortSignal, request = fetch): Promise<Entry[]> {
-  if (!rows.some(row => row.routerCall)) return rows;
+export async function swapActivity(rows: Entry[], address: string, signal: AbortSignal, request = fetch): Promise<Entry[]> {
+  if (!rows.some(row => row.swapContract)) return rows;
   const owner = publicId("sepolia", "address", address).toLowerCase();
   const { rpc } = await networkClient("sepolia", signal, request);
   return Promise.all(rows.map(async (row): Promise<Entry> => {
-    if (!row.routerCall || row.chain !== "sepolia" || row.status !== "Confirmed") return row;
+    if (!row.swapContract || row.chain !== "sepolia" || row.status !== "Confirmed") return row;
     try {
       const receipt = object(await rpc("eth_getTransactionReceipt", [row.id]));
       if (receipt.status !== "0x1" || receipt.transactionHash !== row.id ||
         typeof receipt.from !== "string" || receipt.from.toLowerCase() !== owner ||
-        typeof receipt.to !== "string" || receipt.to.toLowerCase() !== router.toLowerCase() || Number(hex(receipt.blockNumber)) !== row.height ||
+        typeof receipt.to !== "string" || receipt.to.toLowerCase() !== row.swapContract || Number(hex(receipt.blockNumber)) !== row.height ||
         typeof receipt.blockHash !== "string" || !/^0x[a-f0-9]{64}$/.test(receipt.blockHash)) return row;
-      const credit = receivedUsdc(receipt.logs, owner, row.id, receipt.blockHash);
-      if (credit) return { ...row, action: "Swap", usdcReceived: credit };
+      const details = swapDetails(receipt.logs, owner, row.swapContract, row.amount ?? 0n, row.id, receipt.blockHash);
+      if (details.usdcApproved !== undefined) {
+        return { ...row, action: details.usdcApproved ? "Approval" : "Allowance reset", ...details };
+      }
+      if (details.usdcReceived || details.reverseSwap) return { ...row, action: "Swap", ...details };
     } catch { /* Leave the original ETH record available for inspection. */ }
     return row;
   }));

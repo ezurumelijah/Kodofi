@@ -9,6 +9,16 @@ test("a swap keeps its ETH amount and exact USDC credit searchable and exportabl
   assert.match(exportActivity([swap]), /"ETH","0.01","1234.56789"/);
 });
 
+test("an allowance never appears as a debit and reverse swaps export verified amounts before gas", () => {
+  const common = { chain: "sepolia", id: "0x" + "2".repeat(64), time: null, height: 30, status: "Confirmed" };
+  const approval = { ...common, action: "Approval", usdcApproved: 100000000n };
+  const swap = { ...common, action: "Swap", reverseSwap: { usdcPaid: 100000000n, ethReceived: 3024150121859263n } };
+  assert.deepEqual(searchActivity([approval, swap], "approval usdc"), [approval]);
+  assert.deepEqual(searchActivity([approval, swap], "usdc swap"), [swap]);
+  assert.match(exportActivity([approval]), /"ETH","","","100","",""/);
+  assert.match(exportActivity([swap]), /"ETH","","","","100","0.003024150121859263"/);
+});
+
 test("activity search combines network, status, action and ID and exports every match with exact amounts", () => {
   const entries = Array.from({ length: 8 }, (_, index) => ({ chain: "sepolia", id: "0x" + "c".repeat(63) + index,
     time: null, height: null, amount: 1000000000000000000001n, status: "Pending", action: "Received" }));

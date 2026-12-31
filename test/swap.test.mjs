@@ -197,6 +197,53 @@ test("USDC received comes from the matching pool transfer, never an estimate or 
   assert.deepEqual(await result([log, log]), { status: "confirmed" });
 });
 
+test("a USDC approval or reset needs a matching permission event for this router and never counts as ETH received", async () => {
+  const { state, review, rpc } = setup();
+  const shared = { blockHash, blockNumber: "0x34", from: owner, to: usdc.sepolia };
+  for (const amount of [1000000n, 0n]) {
+    const r = await review("USDC");
+    state.tx = { ...shared, hash: id, value: r.tx.value, input: r.tx.data, chainId: sepoliaId };
+    const log = { address: usdc.sepolia, transactionHash: id, blockHash, removed: false, data: words(amount),
+      topics: ["0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925", words(owner), words(router)] };
+    state.receipts = { ...shared, transactionHash: id, status: "0x1", logs: [log] };
+    assert.deepEqual(await swapStatus(r, id, signal, rpc), { status: "confirmed", usdcApproved: amount });
+    for (const change of [{ address: router }, { data: words(42) }, { removed: true }, { blockHash: id },
+      { topics: [log.topics[0], words(321), words(router)] }, { topics: [log.topics[0], words(owner), words(123)] }]) {
+      state.receipts.logs = [{ ...log, ...change }];
+      await assert.rejects(swapStatus(r, id, signal, rpc), /permission/);
+    }
+    state.allowance = 10n;
+  }
+});
+
+test("USDC to ETH verifies the exact USDC spend and native ETH credit to the sender before gas", async () => {
+  const { state, review, rpc } = setup();
+  state.allowance = 1000000n;
+  const r = await review("USDC");
+  const shared = { blockHash, blockNumber: "0x34", from: owner, to: router };
+  state.tx = { ...shared, hash: id, value: r.tx.value, input: r.tx.data, chainId: sepoliaId };
+  const transfer = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const paid = { address: usdc.sepolia, transactionHash: id, blockHash, removed: false, data: words(1000000),
+    topics: [transfer, words(owner), words(1234)] };
+  const credit = { ...paid, address: "0xfffffffffffffffffffffffffffffffffffffffe", data: words(1000200),
+    topics: [transfer, words(router), words(owner)] };
+  const result = (logs, status = "0x1") => {
+    state.receipts = { ...shared, transactionHash: id, status, logs };
+    return swapStatus(r, id, signal, rpc);
+  };
+  assert.deepEqual(await result([paid, credit]), { status: "confirmed",
+    reverseSwap: { usdcPaid: 1000000n, ethReceived: 1000200n } });
+  assert.deepEqual(await result([paid, credit], "0x0"), { status: "failed" });
+  for (const logs of [[paid], [credit], [paid, credit, credit], [{ ...paid, data: words(1) }, credit]]) {
+    assert.deepEqual(await result(logs), { status: "confirmed" });
+  }
+  for (const change of [{ address: router }, { removed: true }, { blockHash: id }, { transactionHash: blockHash },
+    { data: words(r.quote.minimum - 1n) }, { topics: [transfer, words(123), words(owner)] },
+    { topics: [transfer, words(router), words(123)] }]) {
+    assert.deepEqual(await result([paid, { ...credit, ...change }]), { status: "confirmed" });
+  }
+});
+
 test("USDC resets a different allowance, approves the exact input, and unwraps ETH to the same owner", async () => {
   const { state, review } = setup();
   state.allowance = 10n;

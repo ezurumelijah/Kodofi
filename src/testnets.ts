@@ -1,6 +1,7 @@
 import { base58 } from "@scure/base";
 import { matchesNetwork } from "./addresses.ts";
-import { decodeUsdc, receivedUsdc, tokenAddress, usdc, usdcEvent } from "./usdc.ts";
+import { swapDetails, type SwapDetails } from "./swap-receipt.ts";
+import { decodeUsdc, tokenAddress, usdc, usdcEvent } from "./usdc.ts";
 import { TOKEN_PROGRAM_ADDRESS, ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 
 export const chains = {
@@ -74,10 +75,9 @@ export type DevnetReceipt = Readonly<{
   transfer?: { from: string; to: string; value: bigint; token?: boolean };
 }>;
 
-export type SepoliaReceipt = Readonly<{
+export type SepoliaReceipt = Readonly<SwapDetails & {
   bnb?: true;
   token?: { to: string; value: bigint };
-  usdcReceived?: bigint;
   hash: string; from: string; to: string | null; value: bigint; fee: bigint;
   gas: bigint; height: number; blockHash: string; confirmations: number; failed: boolean;
 }>;
@@ -178,11 +178,11 @@ export async function lookup(chain: Chain, kind: Kind, input: string, signal: Ab
     check((tx.to === null || typeof tx.to === "string" && validAccount(chain, tx.to)) && tx.to === receipt.to);
     const gas = hex(receipt.gasUsed);
     const token = chain === "sepolia" && hex(tx.value) === 0n ? decodeUsdc(tx.to, tx.input) : undefined;
-    const credit = chain === "sepolia" && receipt.status === "0x1" && hex(tx.value) > 0n
-      ? receivedUsdc(receipt.logs, tx.from, id.toLowerCase(), tx.blockHash) : undefined;
+    const swap = chain === "sepolia" && receipt.status === "0x1"
+      ? swapDetails(receipt.logs, tx.from, tx.to, hex(tx.value), id.toLowerCase(), tx.blockHash) : {};
     const record: SepoliaReceipt = {
       ...(chain === "bnb" ? { bnb: true as const } : {}),
-      ...(credit ? { usdcReceived: credit } : {}),
+      ...swap,
       ...(token && (receipt.status === "0x0" || usdcEvent(receipt.logs, tx.from, token.to, token.value)) ? { token } : {}),
       hash: id.toLowerCase(), from: tx.from, to: tx.to, value: hex(tx.value),
       fee: gas * hex(receipt.effectiveGasPrice), gas, height, blockHash: tx.blockHash,
